@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { parseCakto, statusForEvent } from "@/lib/cakto";
+import { parseCakto, statusForEvent, type CaktoParsed } from "@/lib/cakto";
 import { invalidateAccess } from "@/lib/access";
-import { setMemberStatus } from "@/lib/members";
+import { getMember, setMemberStatus } from "@/lib/members";
+import { planFromName } from "@/lib/plans";
 
 export type WebhookLog = {
   id: string;
@@ -21,6 +22,13 @@ function safeEqual(a?: string | null, b?: string | null) {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** A loss-of-access event for a plan the member no longer has (active on another plan). */
+async function otherPlanEvent(p: CaktoParsed) {
+  if (!p.email || !p.planId) return false;
+  const m = await getMember(p.email);
+  return !!m && m.status === "active" && !!m.plan && planFromName(m.plan) !== p.planId;
 }
 
 export async function POST(req: Request) {
@@ -45,7 +53,10 @@ export async function POST(req: Request) {
   let result = "ignored";
   if (!secretOk) result = "invalid_secret";
   else if (!parsed.email) result = "missing_email";
-  else if (status) {
+  else if (status && status !== "active" && (await otherPlanEvent(parsed))) {
+    // e.g. the old Criador subscription is cancelled right after an upgrade to Pro: keep the new plan
+    result = "ignored_other_plan";
+  } else if (status) {
     await setMemberStatus(parsed.email, status, parsed.event, {
       name: parsed.name,
       phone: parsed.phone,
