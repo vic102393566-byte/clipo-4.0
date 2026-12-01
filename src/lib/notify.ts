@@ -30,7 +30,7 @@ export function notify(kind: NotifyKind, title: string, body: string, url?: stri
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   if (!notifyPrefs()[kind] || !document.hidden) return;
   try {
-    const n = new Notification(title, { body, icon: "/icon.svg", tag: `clipo-${kind}` });
+    const n = new Notification(title, { body, icon: "/icon.png", tag: `clipo-${kind}` });
     n.onclick = () => {
       window.focus();
       if (url) window.location.assign(url);

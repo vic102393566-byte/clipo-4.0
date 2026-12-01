@@ -1,16 +1,18 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
-import { getSession } from "@/lib/session";
+import { getSession, type Session } from "@/lib/session";
 import { ZernioError } from "@/lib/zernio";
 
 /** Session + configuration guard shared by the social routes. */
-export async function socialSession() {
+type Guard = { error: NextResponse } | { session: Session };
+
+export async function socialSession(): Promise<Guard> {
   const session = await getSession();
-  if (!session) return { error: NextResponse.json({ error: "Não autenticado" }, { status: 401 }) } as const;
-  if (session.role === "demo") return { error: NextResponse.json({ error: "Conecte suas redes com a sua conta de assinante — a demonstração não publica.", code: "demo" }, { status: 403 }) } as const;
-  if (!env.zernioKey) return { error: NextResponse.json({ error: "Publicação automática não configurada", code: "not_configured" }, { status: 503 }) } as const;
-  return { session } as const;
+  if (!session) return { error: NextResponse.json({ error: "Não autenticado" }, { status: 401 }) };
+  if (session.role === "demo") return { error: NextResponse.json({ error: "Conecte suas redes com a sua conta de assinante — a demonstração não publica.", code: "demo" }, { status: 403 }) };
+  if (!env.zernioKey) return { error: NextResponse.json({ error: "Publicação automática não configurada", code: "not_configured" }, { status: 503 }) };
+  return { session };
 }
 
 export function socialError(err: unknown) {

@@ -13,6 +13,30 @@ const LIMIT = 400 * 1024 * 1024;
 
 type Normalized = { url: string; source: string } | { error: string };
 
+// Platforms whose terms do not offer the video file by link: Clipo never scrapes them.
+// The creator downloads their own original from the official app or studio.
+const PLATFORM_RULES: { re: RegExp; error: string }[] = [
+  {
+    re: /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/,
+    error: "O YouTube não permite baixar vídeos por link. No YouTube Studio, abra Conteúdo → ⋮ → Baixar e envie o arquivo aqui.",
+  },
+  {
+    re: /(^|\.)(tiktok\.com)$/,
+    error: "O TikTok não libera o arquivo por link. Salve o vídeo original pelo app do TikTok (ou o arquivo da sua galeria) e envie aqui.",
+  },
+  {
+    re: /(^|\.)(instagram\.com|instagr\.am|threads\.net|threads\.com)$/,
+    error: "O Instagram não libera o arquivo por link. Envie o arquivo original da sua galeria ou baixe seus dados pelo app do Instagram.",
+  },
+  {
+    re: /(^|\.)(facebook\.com|fb\.com|fb\.watch|kwai\.com|kw\.ai|twitter\.com|x\.com)$/,
+    error: "Essa rede não libera o arquivo por link. Baixe o vídeo original pelo app e envie o arquivo aqui.",
+  },
+];
+
+/** Hosts this importer can read directly (shown in the UI and used in errors). */
+const SUPPORTED_SOURCES = "Google Drive, Dropbox, OneDrive ou um link direto para o arquivo (.mp4, .mov, .webm)";
+
 function normalize(raw: string): Normalized {
   let u: URL;
   try {
@@ -22,11 +46,10 @@ function normalize(raw: string): Normalized {
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return { error: "Use um link http(s)." };
   const host = u.hostname.replace(/^www\./, "");
-  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host))
-    return { error: "O YouTube não permite baixar vídeos por link. No YouTube Studio, abra Conteúdo → ⋮ → Baixar e envie o arquivo aqui." };
-  if (/(^|\.)(instagram\.com|tiktok\.com|kwai\.com|facebook\.com|fb\.watch)$/.test(host))
-    return { error: "Essa rede não libera o arquivo por link. Baixe o vídeo original pelo app e envie o arquivo aqui." };
+  const rule = PLATFORM_RULES.find((r) => r.re.test(host));
+  if (rule) return { error: rule.error };
   if (host === "drive.google.com" || host === "docs.google.com") {
+    if (/\/folders\//.test(u.pathname)) return { error: "Esse é o link de uma pasta. Abra o vídeo no Drive e copie o link do arquivo." };
     const id = u.pathname.match(/\/d\/([\w-]{10,})/)?.[1] ?? u.searchParams.get("id");
     if (!id) return { error: "Não achei o arquivo nesse link do Drive." };
     return { url: `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`, source: "Google Drive" };
@@ -65,17 +88,23 @@ export async function POST(req: Request) {
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Não consegui abrir o link" }, { status: 400 });
   }
-  if (!r.ok || !r.body) return NextResponse.json({ error: `O link respondeu ${r.status}. Ele está público?` }, { status: 400 });
+  // refused below: stop the download instead of leaving the socket open
+  const refuse = (error: string, status: number) => {
+    void r.body?.cancel().catch(() => {});
+    return NextResponse.json({ error }, { status });
+  };
+  if (!r.ok || !r.body) return refuse(`O link respondeu ${r.status}. Ele está público?`, 400);
   const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (type.startsWith("text/html"))
-    return NextResponse.json(
-      { error: n.source === "Google Drive" ? "O arquivo do Drive precisa estar compartilhado como “Qualquer pessoa com o link”." : "Esse link abre uma página, não um arquivo de vídeo. Use o link direto do arquivo." },
-      { status: 422 },
+    return refuse(
+      n.source === "Google Drive"
+        ? "O arquivo do Drive precisa estar compartilhado como “Qualquer pessoa com o link”."
+        : `Esse link abre uma página, não um arquivo de vídeo. Use ${SUPPORTED_SOURCES}.`,
+      422,
     );
-  if (type && !type.startsWith("video/") && type !== "application/octet-stream" && type !== "binary/octet-stream")
-    return NextResponse.json({ error: `Esse link não é um vídeo (${type}).` }, { status: 422 });
+  if (type && !type.startsWith("video/") && type !== "application/octet-stream" && type !== "binary/octet-stream") return refuse(`Esse link não é um vídeo (${type}).`, 422);
   const length = Number(r.headers.get("content-length") ?? 0);
-  if (length > LIMIT) return NextResponse.json({ error: `O vídeo tem ${Math.round(length / 1048576)} MB — o limite por link é ${LIMIT / 1048576} MB. Envie o arquivo direto.` }, { status: 413 });
+  if (length > LIMIT) return refuse(`O vídeo tem ${Math.round(length / 1048576)} MB — o limite por link é ${LIMIT / 1048576} MB. Envie o arquivo direto.`, 413);
 
   let seen = 0;
   const counted = r.body.pipeThrough(

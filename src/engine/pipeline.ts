@@ -77,6 +77,8 @@ export async function processVideo(
   } else if (cloudEnabled() && settings.cloud !== false && file.size <= CLOUD_SOURCE_LIMIT) void backupSource(project, file);
 
   try {
+    // plan hours are charged on the server, once per project, before any processing
+    await meterProject(projectId, info.duration);
     const samples = await extractAudio(file, info.duration, (p) => onProgress({ stage: "audio", progress: p }));
 
     onProgress({ stage: "silence", progress: 0.3 });
@@ -94,13 +96,13 @@ export async function processVideo(
         settings.language,
         (d, t) => onProgress({ stage: "transcribe", progress: t ? d / t : 0, detail: `${d} de ${t} partes` }),
         settings.dictionary ?? "",
+        projectId,
       );
       project.words = words;
       project.transcriptSource = "whisper";
     } catch (err) {
       if (!(err instanceof TranscriptionUnavailable)) throw err;
-      // no server transcriber: run Whisper on the device itself (still counts toward the plan)
-      await meterLocal(info.duration);
+      // no server transcriber: run Whisper on the device itself (already charged above)
       try {
         onProgress({ stage: "transcribe", progress: 0, detail: "transcrevendo no seu aparelho (Whisper)" });
         project.words = await transcribeLocally(samples, settings.language, (stage, p) =>
@@ -200,9 +202,10 @@ export async function processVideo(
   }
 }
 
-async function meterLocal(seconds: number) {
-  const r = await fetch("/api/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seconds }) }).catch(() => null);
+async function meterProject(projectId: string, seconds: number) {
+  const r = await fetch("/api/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seconds, projectId }) }).catch(() => null);
   if (r?.status === 402) throw new UsageLimitError("Você usou todas as horas do seu plano neste mês. Faça upgrade em Planos para continuar.");
+  // offline: the server bills the project when it syncs or publishes
 }
 
 /** Uploads the original to cloud storage and records where it lives. */

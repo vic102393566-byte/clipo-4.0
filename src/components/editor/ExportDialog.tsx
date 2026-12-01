@@ -19,6 +19,7 @@ export function ExportDialog({
   clip,
   fonts,
   onDone,
+  onPublished,
 }: {
   open: boolean;
   onClose: () => void;
@@ -26,6 +27,7 @@ export function ExportDialog({
   clip: Clip;
   fonts: Record<CaptionFont, string> | null;
   onDone: (exportUrl?: string) => void;
+  onPublished?: (when: string | null, platforms: string[]) => void;
 }) {
   const [quality, setQuality] = useState<ExportQuality>("1080");
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
@@ -33,7 +35,7 @@ export function ExportDialog({
   const [label, setLabel] = useState("");
   const [result, setResult] = useState<{ url: string; blob: Blob } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string }>({ status: "off", progress: 0 });
+  const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string; error?: string }>({ status: "off", progress: 0 });
   const abortRef = useRef<AbortController | null>(null);
   const started = useRef(0);
 
@@ -57,8 +59,8 @@ export function ExportDialog({
       const url = await uploadToCloud("exports", `${project.id}-${clip.id}-${fileNameFor(clip)}`, blob, (p) => setCloud({ status: "uploading", progress: p }));
       setCloud({ status: "done", progress: 1, url });
       onDone(url);
-    } catch {
-      setCloud({ status: "error", progress: 0 });
+    } catch (err) {
+      setCloud({ status: "error", progress: 0, error: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -209,7 +211,7 @@ export function ExportDialog({
                     {cloud.status === "done" && "Salvo na sua nuvem do Clipo"}
                     {cloud.status === "error" && (
                       <>
-                        Não deu para salvar na nuvem.{" "}
+                        Não deu para salvar na nuvem{cloud.error ? ` (${cloud.error})` : ""}.{" "}
                         <button type="button" className="underline" onClick={() => void saveToCloud(result.blob)}>
                           Tentar de novo
                         </button>
@@ -217,7 +219,16 @@ export function ExportDialog({
                     )}
                   </p>
                 )}
-                {cloudEnabled() && <PublishPanel project={project} clip={clip} videoUrl={videoUrl} />}
+                {cloudEnabled() && (
+                  <PublishPanel
+                    project={project}
+                    clip={clip}
+                    videoUrl={videoUrl}
+                    cloudFailed={!videoUrl && cloud.status === "error"}
+                    onRetryCloud={() => void saveToCloud(result.blob)}
+                    onPublished={onPublished}
+                  />
+                )}
               </div>
             )}
 

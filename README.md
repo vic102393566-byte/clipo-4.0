@@ -65,6 +65,7 @@ A suíte (Vitest) fica em `test/`.
 | `CAKTO_WEBHOOK_SECRET` | validar o webhook da Cakto (sem ele, os eventos são recusados em produção) | em produção |
 | `NEXT_PUBLIC_CAKTO_CHECKOUT_URL` | botão “Assinar” | não |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | login com Google | não |
+| `USAGE_LEDGER_SINCE` | data (ISO) a partir da qual projetos são cobrados pelo novo controle de horas no servidor; use a data do deploy para não cobrar de novo projetos antigos (padrão `2026-12-01T00:00:00Z`) | não |
 | `RESEND_API_KEY`, `EMAIL_FROM` | enviar o código de acesso do login por e-mail (domínio do remetente verificado no Resend) | em produção, para o login por e-mail |
 | `GROQ_API_KEY` ou `OPENAI_API_KEY` | transcrição rápida no servidor | não |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | refinamento de cortes e títulos | não |
@@ -78,4 +79,5 @@ Na Cakto, cadastre `https://SEU_DOMINIO/api/webhooks/cakto` com os eventos de co
 ## Documentação técnica
 
 - [Correções de segurança da auditoria](docs/seguranca/correcoes-auditoria.md)
+- [Correções de bugs (nuvem, agenda, publicação, horas, importação)](docs/correcoes-bugs.md)
 - [Motor de edição — conhecimento consolidado dos 53 vídeos e das Skills](docs/motor-de-edicao/conhecimento-53-videos-e-skills.md)

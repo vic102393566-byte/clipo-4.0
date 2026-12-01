@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
 import { getSession } from "@/lib/session";
 
@@ -7,6 +8,7 @@ export const maxDuration = 60;
 
 /** Issues short-lived tokens so the browser uploads straight to Vercel Blob. */
 export async function POST(req: Request) {
+  if (!env.blobToken) return NextResponse.json({ error: "Armazenamento na nuvem não configurado neste Clipo." }, { status: 503 });
   const body = (await req.json()) as HandleUploadBody;
   const session = await getSession();
   try {

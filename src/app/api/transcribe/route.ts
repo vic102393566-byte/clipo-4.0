@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
-import { addUsage, usageSummary } from "@/lib/usage";
+import { addUsage, isProjectId, meterTranscription, projectLedger, usageSummary } from "@/lib/usage";
 
 export const maxDuration = 60;
 
@@ -51,12 +51,16 @@ export async function POST(req: Request) {
   const file = form.get("file");
   const language = String(form.get("language") ?? "pt");
   const prompt = String(form.get("prompt") ?? "").slice(0, 600);
+  const projectId = form.get("projectId");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "Arquivo de áudio ausente" }, { status: 400 });
 
   // 16 kHz mono 16-bit WAV: 32,000 bytes per second
   const seconds = Math.max(1, (file.size - 44) / 32000);
   const summary = await usageSummary(session);
-  if (summary.remainingSeconds !== null && summary.remainingSeconds < seconds) {
+  // a project already charged for its duration only needs room for audio beyond that charge
+  const ledger = isProjectId(projectId) ? await projectLedger(session.uid, projectId) : null;
+  const uncovered = ledger ? Math.max(0, ledger.transcribed + seconds - ledger.charged) : seconds;
+  if (summary.remainingSeconds !== null && uncovered > 0 && summary.remainingSeconds + 30 < uncovered) {
     return NextResponse.json({ error: "Você atingiu o limite de horas do seu plano este mês.", code: "limit", summary }, { status: 402 });
   }
 
@@ -76,7 +80,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Falha na transcrição", status: r.status, detail: detail.slice(0, 300) }, { status: r.status === 429 ? 429 : 502 });
   }
   const data = (await r.json()) as { text?: string; words?: ProviderWord[]; segments?: ProviderSegment[] };
-  await addUsage(session.uid, seconds, provider.model);
+  // with a project, the ledger bills only audio not already covered by the project's charge
+  if (isProjectId(projectId)) {
+    await meterTranscription(session, projectId, seconds, provider.model).catch((err) => console.warn("usage ledger", err));
+  } else await addUsage(session.uid, seconds, provider.model);
   const words = punctuate(data.words ?? [], data.segments ?? []);
   return NextResponse.json({ words, text: data.text ?? "" });
 }

@@ -1,18 +1,58 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { deletePost, listPosts, type ClipoPost } from "@/lib/zernio";
+import { deletePost, listPosts, ZernioError, type ClipoPost, type SocialPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
+
+/** A post Clipo recorded but the network list does not show (yet): keep its date, time and networks. */
+function fromLocal(p: ClipoPost): SocialPost & { local: true } {
+  const future = p.scheduledFor && Date.parse(p.scheduledFor) > Date.now();
+  const status = future ? "scheduled" : "publishing";
+  return {
+    id: p.id,
+    title: p.title,
+    content: p.caption,
+    status,
+    scheduledFor: p.scheduledFor ?? p.createdAt,
+    publishedAt: null,
+    platforms: p.targets.map((t) => ({ platform: t.platform, status, url: null })),
+    thumbnail: null,
+    local: true,
+  };
+}
+
+const isRecentOrUpcoming = (p: ClipoPost) =>
+  (p.scheduledFor !== null && Date.parse(p.scheduledFor) > Date.now()) || Date.now() - Date.parse(p.createdAt) < 48 * 3_600_000;
 
 export async function GET() {
   const g = await socialSession();
   if ("error" in g) return g.error;
+  const local = await db.list<ClipoPost>(`posts:${g.session.uid}`, 300);
+  const byId = new Map(local.map((p) => [p.id, p]));
+  let remote: SocialPost[] = [];
+  let warning: string | null = null;
   try {
-    const [remote, local] = await Promise.all([listPosts(g.session.uid, 100), db.list<ClipoPost>(`posts:${g.session.uid}`, 300)]);
-    const byId = new Map(local.map((p) => [p.id, p]));
-    return NextResponse.json({ posts: remote.map((p) => ({ ...p, clipo: byId.get(p.id) ?? null })) });
+    remote = await listPosts(g.session.uid, 100);
   } catch (err) {
-    return socialError(err);
+    // the calendar still shows what Clipo scheduled, flagged as not confirmed
+    if (!local.length) return socialError(err);
+    warning = "Não consegui confirmar o status com as redes agora. Os agendamentos abaixo são os registrados pelo Clipo.";
   }
+  const seen = new Set(remote.map((p) => p.id));
+  const posts = [
+    ...remote.map((p) => {
+      const rec = byId.get(p.id);
+      // the network list may omit the schedule or the targets right after creation
+      return {
+        ...p,
+        scheduledFor: p.scheduledFor ?? rec?.scheduledFor ?? null,
+        platforms: p.platforms.length ? p.platforms : (rec?.targets ?? []).map((t) => ({ platform: t.platform, status: p.status, url: null })),
+        clipo: rec ?? null,
+      };
+    }),
+    // only recent or upcoming records: an old post missing from the list was deleted on the network
+    ...local.filter((p) => !seen.has(p.id) && isRecentOrUpcoming(p)).map((p) => ({ ...fromLocal(p), clipo: p })),
+  ];
+  return NextResponse.json({ posts, warning });
 }
 
 export async function DELETE(req: Request) {
@@ -22,9 +62,11 @@ export async function DELETE(req: Request) {
   if (!id) return NextResponse.json({ error: "Post ausente" }, { status: 400 });
   try {
     await deletePost(g.session.uid, id);
-    await db.del(`posts:${g.session.uid}`, id);
-    return NextResponse.json({ ok: true });
   } catch (err) {
-    return socialError(err);
+    // a post Clipo recorded but the network no longer has: just forget it
+    const known = await db.get<ClipoPost>(`posts:${g.session.uid}`, id);
+    if (!(err instanceof ZernioError && err.status === 404 && known)) return socialError(err);
   }
+  await db.del(`posts:${g.session.uid}`, id);
+  return NextResponse.json({ ok: true });
 }

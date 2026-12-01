@@ -5,6 +5,7 @@ import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
 import type { Project } from "@/engine/types";
 import { userFolder } from "@/lib/folders";
+import { isProjectId, ledgerApplies, meterProject, UsageLimitExceeded } from "@/lib/usage";
 
 // Project metadata (transcript, cuts, edits) lives in Postgres per user;
 // the heavy video files live in Vercel Blob.
@@ -45,6 +46,17 @@ export async function PUT(req: Request) {
   if (session.role === "demo") return NextResponse.json({ ok: true, skipped: "demo" });
   const p = (await req.json().catch(() => null)) as Project | null;
   if (!p?.id || !Array.isArray(p.clips)) return NextResponse.json({ error: "Projeto inválido" }, { status: 400 });
+  // server-side check of plan hours: a processed project is billed for its duration before it is stored
+  if (p.status === "ready" && isProjectId(p.id) && ledgerApplies(p.createdAt)) {
+    const seconds = Number(p.file?.duration);
+    if (!Number.isFinite(seconds) || seconds <= 0) return NextResponse.json({ error: "Projeto inválido" }, { status: 400 });
+    try {
+      await meterProject(session, p.id, seconds, "sync");
+    } catch (err) {
+      if (err instanceof UsageLimitExceeded) return NextResponse.json({ error: err.message, code: "limit" }, { status: 402 });
+      throw err;
+    }
+  }
   await db.put(col(session.uid), p.id, p);
   return NextResponse.json({ ok: true });
 }

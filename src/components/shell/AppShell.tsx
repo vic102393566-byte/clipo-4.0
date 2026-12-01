@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { NAV, isActive } from "./nav";
 import { hours, useUsage } from "./useUsage";
 
-export type ShellUser = { name: string; email: string; avatar?: string; role: Role };
+export type ShellUser = { name: string; email: string; avatar?: string; role: Role; cloud?: boolean };
 
 function useTheme() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
@@ -55,8 +55,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const immersive = pathname.startsWith("/studio");
-  // members get their projects mirrored to the cloud; the demo stays on the device
-  setCloudEnabled(user.role !== "demo");
+  // members get their projects mirrored to the cloud when storage is configured; the demo stays on the device
+  setCloudEnabled(user.cloud ?? user.role !== "demo");
 
   useEffect(() => {
     setMoreOpen(false);
