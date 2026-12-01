@@ -8,7 +8,7 @@ Produção: https://clipo-delta.vercel.app
 
 | Área | Recursos |
 |---|---|
-| Acesso | Login com Google (Google Identity) ou com o e-mail da compra; acesso liberado/bloqueado automaticamente pelos webhooks da Cakto (aprovado, renovado, atraso com carência, cancelado, reembolso, chargeback) |
+| Acesso | Login com Google (Google Identity) ou com o e-mail da compra (confirmado por código enviado ao e-mail); acesso liberado/bloqueado automaticamente pelos webhooks da Cakto (aprovado, renovado, atraso com carência, cancelado, reembolso, chargeback) |
 | Motor de cortes | Extração de áudio, mapa de energia da voz, silêncios, transcrição palavra a palavra, vícios de linguagem, takes repetidos, buscador de ganchos em PT-BR, rastreamento de rosto |
 | Studio (edição) | Linha do tempo por trilhas (vídeo, legendas, gráficos, áudio), alças de corte, 10 estilos de legenda, gancho na tela, CTA, zoom dinâmico, layouts (preencher, desfocado, dividido com fundos animados), músicas sintetizadas, áreas seguras, simulação da interface do TikTok/Reels |
 | Exportação | MP4 (H.264 + AAC) gerado no navegador, 720p ou 1080p, com compartilhamento nativo no celular |
@@ -44,7 +44,15 @@ npm install
 npm run dev
 ```
 
-Crie `.env.local` com pelo menos `AUTH_SECRET` e `NEXT_PUBLIC_DEMO_MODE=1`.
+Crie `.env.local` com pelo menos `AUTH_SECRET` e `NEXT_PUBLIC_DEMO_MODE=1`. Sem Resend configurado, o código do login por e-mail aparece só no log do servidor de desenvolvimento.
+
+### Testes
+
+```bash
+npm test
+```
+
+A suíte (Vitest) fica em `test/`.
 
 ### Variáveis de ambiente
 
@@ -54,9 +62,10 @@ Crie `.env.local` com pelo menos `AUTH_SECRET` e `NEXT_PUBLIC_DEMO_MODE=1`.
 | `NEXT_PUBLIC_DEMO_MODE` | botão “conta de demonstração” no login | não |
 | `DATABASE_URL` | Postgres (Neon) para membros e logs | em produção |
 | `ADMIN_EMAILS` | e-mails com acesso ao painel admin | não |
-| `CAKTO_WEBHOOK_SECRET` | validar o webhook da Cakto | em produção |
+| `CAKTO_WEBHOOK_SECRET` | validar o webhook da Cakto (sem ele, os eventos são recusados em produção) | em produção |
 | `NEXT_PUBLIC_CAKTO_CHECKOUT_URL` | botão “Assinar” | não |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | login com Google | não |
+| `RESEND_API_KEY`, `EMAIL_FROM` | enviar o código de acesso do login por e-mail (domínio do remetente verificado no Resend) | em produção, para o login por e-mail |
 | `GROQ_API_KEY` ou `OPENAI_API_KEY` | transcrição rápida no servidor | não |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | refinamento de cortes e títulos | não |
 | `YOUTUBE_API_KEY` | métricas públicas do YouTube | não |
@@ -65,3 +74,8 @@ Crie `.env.local` com pelo menos `AUTH_SECRET` e `NEXT_PUBLIC_DEMO_MODE=1`.
 ### Webhook da Cakto
 
 Na Cakto, cadastre `https://SEU_DOMINIO/api/webhooks/cakto` com os eventos de compra aprovada, reembolso, chargeback e assinatura (criada, renovada, cancelada). O painel `/admin` mostra cada evento recebido e permite simular compras.
+
+## Documentação técnica
+
+- [Correções de segurança da auditoria](docs/seguranca/correcoes-auditoria.md)
+- [Motor de edição — conhecimento consolidado dos 53 vídeos e das Skills](docs/motor-de-edicao/conhecimento-53-videos-e-skills.md)
