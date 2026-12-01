@@ -33,6 +33,7 @@ export function ExportDialog({
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState("");
+  const [eta, setEta] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; blob: Blob } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string; error?: string }>({ status: "off", progress: 0 });
@@ -70,6 +71,7 @@ export function ExportDialog({
     setError(null);
     void askPermission();
     started.current = performance.now();
+    setEta(null);
     const ac = new AbortController();
     abortRef.current = ac;
     try {
@@ -85,6 +87,9 @@ export function ExportDialog({
         onProgress: (p, l) => {
           setProgress(p);
           setLabel(l);
+          // time left is estimated here (not during render) from the elapsed time
+          const elapsed = (performance.now() - started.current) / 1000;
+          setEta(p > 0.05 ? Math.max(0, elapsed / p - elapsed) : null);
         },
       });
       setResult({ blob, url: URL.createObjectURL(blob) });
@@ -110,8 +115,6 @@ export function ExportDialog({
     } catch {}
   }
 
-  const elapsed = state === "running" ? (performance.now() - started.current) / 1000 : 0;
-  const eta = progress > 0.05 ? Math.max(0, elapsed / progress - elapsed) : null;
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
   const videoUrl = cloud.url ?? clip.exportUrl ?? null;
 

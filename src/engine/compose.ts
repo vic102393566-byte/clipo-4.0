@@ -287,7 +287,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   // the category's ceiling (e.g. 1.12x edutainment, none for talk shows) applies to every camera mode
   let zoom = Math.min(cam ? cam.zoom : cameraZoom(scene, tSrc, tOut, idx), Math.max(1, scene.cal.zoomMax));
   let offsetX = cam ? cam.shakeX * W : 0;
-  let offsetY = cam ? cam.shakeY * H : 0;
+  const offsetY = cam ? cam.shakeY * H : 0;
   let blur = 0;
   if (tr?.kind === "zoom") {
     zoom *= 1 + 0.22 * (1 - easeOut(tr.p));

@@ -375,12 +375,13 @@ function TabLink({
 
 function UsageCard() {
   const usage = useUsage();
+  const [now] = useState(() => Date.now());
   if (!usage) return <div className="skeleton h-[92px] rounded-2xl" />;
   if (usage.trial) return <TrialCard trial={usage.trial} remaining={usage.remainingSeconds ?? 0} used={usage.usedSeconds} limit={usage.limitSeconds ?? 1} />;
   const used = usage.usedSeconds;
   const limit = usage.limitSeconds;
   const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
-  const days = Math.max(0, Math.ceil((new Date(usage.periodEnd).getTime() - Date.now()) / 86_400_000));
+  const days = Math.max(0, Math.ceil((new Date(usage.periodEnd).getTime() - now) / 86_400_000));
   return (
     <Link href="/planos" className="block rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-2">
       <div className="flex items-center justify-between">

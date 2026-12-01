@@ -102,3 +102,19 @@ describe("login por e-mail exige código de verificação", () => {
     expect((await verifyCode(post({ email: "ana@x.com", code: "12ab" }))).status).toBe(400);
   });
 });
+
+describe("limite de envio de códigos por rede", () => {
+  it("após 20 pedidos de código na mesma rede em 1 h, recusa (sem enviar e-mail)", async () => {
+    env.resendKey = "re_test";
+    for (let i = 0; i < 20; i++) {
+      await setMemberStatus(`m${i}@x.com`, "active", "purchase_approved");
+      const r = await requestCode(new Request("http://localhost/api/auth/email", { method: "POST", body: JSON.stringify({ email: `m${i}@x.com` }), headers: { "x-forwarded-for": "5.5.5.5" } }));
+      expect(r.status).toBe(200);
+    }
+    await setMemberStatus("m20@x.com", "active", "purchase_approved");
+    sentMail = null;
+    const r = await requestCode(new Request("http://localhost/api/auth/email", { method: "POST", body: JSON.stringify({ email: "m20@x.com" }), headers: { "x-forwarded-for": "5.5.5.5" } }));
+    expect(r.status).toBe(429);
+    expect(sentMail).toBeNull();
+  });
+});

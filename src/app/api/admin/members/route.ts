@@ -5,7 +5,8 @@ import { statusForEvent } from "@/lib/cakto";
 import { listMembers, normalizeEmail, setMemberStatus, type Member, type MemberStatus } from "@/lib/members";
 import { planById, planFromName } from "@/lib/plans";
 import { getSession } from "@/lib/session";
-import { getUsage } from "@/lib/usage";
+import { TRIAL_SECONDS } from "@/lib/trial";
+import { getTrialUsage, getUsage } from "@/lib/usage";
 import type { WebhookLog } from "@/app/api/webhooks/cakto/route";
 
 // The demo account may look at this panel (to present the product), but it
@@ -38,14 +39,16 @@ export async function GET() {
   const [members, logs] = await Promise.all([listMembers(), db.list<WebhookLog>("webhooks", 60)]);
   const safe = session.role === "demo";
   // this month's usage and what it would cost on Groq's paid tier (whisper-large-v3-turbo, US$ 0.04/h)
-  const usage = await Promise.all(members.map((m) => getUsage(m.email).catch(() => null)));
+  // trial members are metered in their own counter
+  const usage = await Promise.all(members.map((m) => (m.status === "trial" ? getTrialUsage(m.email) : getUsage(m.email)).catch(() => null)));
   return NextResponse.json({
     store: db.kind,
     demo: safe,
     members: members.map((m, i) => {
       const seconds = usage[i]?.seconds ?? 0;
       const plan = planById(planFromName(m.plan));
-      const row = { ...(safe ? anonymise(m) : m), usage: { seconds, limitSeconds: plan.hours * 3600, costUsd: Math.round((seconds / 3600) * 0.04 * 1000) / 1000, plan: plan.name } };
+      const limitSeconds = m.status === "trial" ? TRIAL_SECONDS : plan.hours * 3600;
+      const row = { ...(safe ? anonymise(m) : m), usage: { seconds, limitSeconds, costUsd: Math.round((seconds / 3600) * 0.04 * 1000) / 1000, plan: m.status === "trial" ? "Teste grátis" : plan.name } };
       return row;
     }),
     logs: logs.map((l) => (safe ? { ...l, email: l.email ? mask(l.email) : null, orderId: undefined } : l)),

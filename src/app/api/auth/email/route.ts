@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { deliverLoginCode } from "@/lib/login-code";
+import { rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/trial";
 import { normalizeEmail, resolveAccess } from "@/lib/members";
 
 // Step 1 of the e-mail login: check the subscription, then send a one-time
@@ -19,6 +21,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: access.reason, status: access.status }, { status: 403 });
   }
 
+  // e-mail codes per network: stops anyone from mass-mailing codes to many addresses
+  if (!(await rateLimit("code-ip", clientIp(req), 20, 3_600_000))) {
+    return NextResponse.json({ ok: false, error: "Muitos pedidos de código desta rede. Tente de novo mais tarde." }, { status: 429 });
+  }
   const sent = await deliverLoginCode(email);
   if (!sent.ok) return NextResponse.json({ ok: false, error: sent.error, retryInSec: sent.retryInSec }, { status: sent.status });
   return NextResponse.json({ ok: true, step: "code", email });

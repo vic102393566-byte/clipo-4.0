@@ -99,7 +99,7 @@ function shotOf(cuts: number[], t: number) {
 
 export function cropPath(faces: FaceSample[], sceneCuts: number[] = []) {
   const pts = [...faces].sort((a, b) => a.t - b.t);
-  if (!pts.length) return (_t: number) => 0.5;
+  if (!pts.length) return () => 0.5;
   const cuts = [...sceneCuts].sort((a, b) => a - b);
   // smoothing never mixes two camera shots: each shot starts fresh (no slide across a cut)
   const med = pts.map((p, i) => {
@@ -146,7 +146,7 @@ export function cropPath(faces: FaceSample[], sceneCuts: number[] = []) {
 /** Vertical position of the face (0 = top), smoothed like the horizontal path. */
 export function faceYPath(faces: FaceSample[], sceneCuts: number[] = []) {
   const pts = [...faces].sort((a, b) => a.t - b.t);
-  if (!pts.length) return (_t: number) => 0.4;
+  if (!pts.length) return () => 0.4;
   const cuts = [...sceneCuts].sort((a, b) => a - b);
   const med = pts.map((p, i) => {
     const shot = shotOf(cuts, p.t);
