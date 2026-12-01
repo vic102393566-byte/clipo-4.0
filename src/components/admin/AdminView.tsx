@@ -52,10 +52,13 @@ export function AdminView() {
   async function act(action: "grant" | "revoke" | "simulate", target = email) {
     setBusy(true);
     const r = await fetch("/api/admin/members", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: target, action, event }) });
-    const res = (await r.json().catch(() => ({}))) as { error?: string };
+    const res = (await r.json().catch(() => ({}))) as { error?: string; simulated?: boolean };
     setBusy(false);
     if (!r.ok) return toast({ title: "Não deu certo", body: res.error, tone: "error" });
-    toast({ title: action === "simulate" ? "Evento processado" : action === "grant" ? "Acesso liberado" : "Acesso revogado", body: target });
+    toast({
+      title: action === "simulate" ? "Evento processado" : action === "grant" ? "Acesso liberado" : "Acesso revogado",
+      body: res.simulated ? `${target} · simulação da demonstração, nada foi gravado` : target,
+    });
     void load();
   }
 

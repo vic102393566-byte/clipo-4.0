@@ -28,6 +28,7 @@ export const env = {
   elevenKey: process.env.ELEVENLABS_API_KEY ?? "",
   blobToken: process.env.BLOB_READ_WRITE_TOKEN ?? "",
   resendKey: process.env.RESEND_API_KEY ?? "",
+  emailFrom: process.env.EMAIL_FROM ?? "", // e.g. "Clipo <acesso@seudominio.com>" (domain verified on Resend)
   databaseUrl: process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "",
   graceDays: Number(process.env.ACCESS_GRACE_DAYS ?? 3),
 };

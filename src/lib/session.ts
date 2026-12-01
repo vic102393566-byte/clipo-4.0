@@ -1,12 +1,17 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { revalidateSession } from "./access";
 import { SESSION_COOKIE, SESSION_MAX_AGE, signSession, verifySession, type Session } from "./jwt";
 
 export type { Session, Role } from "./jwt";
 
-export async function getSession() {
+/** The signed session, only while the account still has access (re-checked on every request). */
+export async function getSession(): Promise<Session | null> {
   const store = await cookies();
-  return verifySession(store.get(SESSION_COOKIE)?.value);
+  const session = await verifySession(store.get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  const verdict = await revalidateSession(session);
+  return verdict.ok ? verdict.session : null;
 }
 
 export async function startSession(session: Session) {

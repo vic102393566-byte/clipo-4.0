@@ -7,8 +7,9 @@ import { env } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; motivo?: string }> }) {
+  const { next, motivo } = await searchParams;
+  const notice = motivo === "acesso" ? "Seu acesso foi encerrado ou mudou. Entre de novo com o e-mail da compra para continuar." : undefined;
   const supportUrl = env.supportWhatsapp
     ? `https://wa.me/${env.supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Preciso de ajuda com meu acesso ao Clipo.")}`
     : "mailto:suporte@clipo.app";
@@ -62,6 +63,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               next={next}
               supportUrl={supportUrl}
               plansUrl={plansUrl}
+              notice={notice}
             />
           </div>
         </div>

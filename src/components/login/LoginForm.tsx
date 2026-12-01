@@ -26,12 +26,15 @@ type Props = {
   next?: string;
   supportUrl: string;
   plansUrl: string;
+  notice?: string;
 };
 
-export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl }: Props) {
+export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice }: Props) {
   const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState<null | "email" | "google" | "demo">(null);
-  const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [loading, setLoading] = useState<null | "email" | "code" | "google" | "demo">(null);
+  const [error, setError] = useState<string | null>(notice ?? null);
   const [googleReady, setGoogleReady] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
 
@@ -90,18 +93,37 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
     if (window.google) renderGoogle();
   }, [renderGoogle]);
 
-  async function submitEmail(e: React.FormEvent) {
-    e.preventDefault();
+  async function requestCode(e?: React.FormEvent) {
+    e?.preventDefault();
     setLoading("email");
     setError(null);
     const r = await fetch("/api/auth/email", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email }),
-    });
-    const data = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string };
-    if (data.ok && data.redirect) return finish(data.redirect);
-    setError(data.error ?? "Algo deu errado. Tente novamente.");
+    }).catch(() => null);
+    const data = (await r?.json().catch(() => ({}))) as { ok?: boolean; error?: string; step?: string } | undefined;
+    setLoading(null);
+    if (data?.ok && data.step === "code") {
+      setCode("");
+      setStep("code");
+      return;
+    }
+    setError(data?.error ?? "Algo deu errado. Tente novamente.");
+  }
+
+  async function submitCode(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading("code");
+    setError(null);
+    const r = await fetch("/api/auth/email/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, code }),
+    }).catch(() => null);
+    const data = (await r?.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string } | undefined;
+    if (data?.ok && data.redirect) return finish(data.redirect);
+    setError(data?.error ?? "Algo deu errado. Tente novamente.");
     setLoading(null);
   }
 
@@ -147,30 +169,79 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
         <span className="h-px flex-1 bg-line-2" />
       </div>
 
-      <form onSubmit={submitEmail} className="space-y-3" noValidate>
-        <label htmlFor="email" className="sr-only">
-          E-mail da compra
-        </label>
-        <input
-          id="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          required
-          placeholder="voce@email.com"
-          className="input"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            if (error) setError(null);
-          }}
-        />
-        <button type="submit" className="btn btn-primary btn-lg w-full" disabled={!email || loading !== null}>
-          {loading === "email" ? <Spinner /> : null}
-          {loading === "email" ? "Verificando assinatura…" : "Entrar"}
-          {loading !== "email" && <ArrowRight weight="bold" className="size-4" />}
-        </button>
-      </form>
+      {step === "email" ? (
+        <form onSubmit={requestCode} className="space-y-3" noValidate>
+          <label htmlFor="email" className="sr-only">
+            E-mail da compra
+          </label>
+          <input
+            id="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            required
+            placeholder="voce@email.com"
+            className="input"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (error) setError(null);
+            }}
+          />
+          <button type="submit" className="btn btn-primary btn-lg w-full" disabled={!email || loading !== null}>
+            {loading === "email" ? <Spinner /> : null}
+            {loading === "email" ? "Verificando assinatura…" : "Entrar"}
+            {loading !== "email" && <ArrowRight weight="bold" className="size-4" />}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={submitCode} className="space-y-3" noValidate>
+          <p className="text-sm text-ink-3">
+            Enviamos um código de 6 dígitos para <span className="font-semibold text-ink">{email}</span>. Ele vale por 10 minutos.
+          </p>
+          <label htmlFor="code" className="sr-only">
+            Código de acesso
+          </label>
+          <input
+            id="code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]*"
+            maxLength={6}
+            required
+            autoFocus
+            placeholder="000000"
+            className="input text-center font-semibold tracking-[0.5em]"
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+              if (error) setError(null);
+            }}
+          />
+          <button type="submit" className="btn btn-primary btn-lg w-full" disabled={code.length !== 6 || loading !== null}>
+            {loading === "code" ? <Spinner /> : null}
+            {loading === "code" ? "Confirmando…" : "Confirmar código"}
+            {loading !== "code" && <ArrowRight weight="bold" className="size-4" />}
+          </button>
+          <div className="flex items-center justify-between text-xs text-ink-3">
+            <button
+              type="button"
+              className="underline-offset-2 hover:text-ink hover:underline"
+              onClick={() => {
+                setStep("email");
+                setCode("");
+                setError(null);
+              }}
+            >
+              Trocar e-mail
+            </button>
+            <button type="button" className="underline-offset-2 hover:text-ink hover:underline disabled:opacity-50" disabled={loading !== null} onClick={() => requestCode()}>
+              {loading === "email" ? "Enviando…" : "Reenviar código"}
+            </button>
+          </div>
+        </form>
+      )}
 
       <div
         className={cn(

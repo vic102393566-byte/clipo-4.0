@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { invalidateAccess } from "@/lib/access";
 import { env } from "@/lib/env";
 import { resolveAccess, touchUser } from "@/lib/members";
 import { startSession } from "@/lib/session";
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: access.reason, email, status: access.status }, { status: 403 });
   }
 
+  invalidateAccess(email);
   const user = await touchUser({ email, name, picture });
   await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
   return NextResponse.json({ ok: true, redirect: "/dashboard" });

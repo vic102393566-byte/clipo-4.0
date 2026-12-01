@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { lookup } from "node:dns/promises";
-import net from "node:net";
 import { put } from "@vercel/blob";
 import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
+import { safeGet, type SafeResponse } from "@/lib/safe-fetch";
 import { getSession } from "@/lib/session";
 
 // "Paste a link": the server copies a public video file into the member's
@@ -42,30 +41,7 @@ function normalize(raw: string): Normalized {
   return { url: u.toString(), source: host };
 }
 
-function privateIp(ip: string) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  const v = ip.toLowerCase();
-  return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("::ffff:");
-}
-
-/** Follows redirects by hand so no hop can point at an internal address. */
-async function safeFetch(url: string, hops = 0): Promise<Response> {
-  const u = new URL(url);
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Link inválido");
-  const addrs = await lookup(u.hostname, { all: true });
-  if (!addrs.length || addrs.some((a) => privateIp(a.address))) throw new Error("Endereço não permitido");
-  const r = await fetch(u, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; Clipo/1.0)" } });
-  if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
-    if (hops >= 6) throw new Error("Redirecionamentos demais");
-    return safeFetch(new URL(r.headers.get("location")!, u).toString(), hops + 1);
-  }
-  return r;
-}
-
-function fileName(r: Response, url: string) {
+function fileName(r: SafeResponse, url: string) {
   const cd = r.headers.get("content-disposition") ?? "";
   const m = cd.match(/filename\*=UTF-8''([^;]+)/i) ?? cd.match(/filename="?([^";]+)"?/i);
   let name = m ? decodeURIComponent(m[1]) : decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
@@ -82,9 +58,10 @@ export async function POST(req: Request) {
   const n = normalize(String(body?.url ?? ""));
   if ("error" in n) return NextResponse.json({ error: n.error }, { status: 422 });
 
-  let r: Response;
+  let r: SafeResponse;
   try {
-    r = await safeFetch(n.url);
+    // the address is checked when the socket connects (no DNS-rebinding window)
+    r = await safeGet(n.url);
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Não consegui abrir o link" }, { status: 400 });
   }
