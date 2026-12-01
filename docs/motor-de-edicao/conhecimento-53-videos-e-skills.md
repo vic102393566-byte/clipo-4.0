@@ -254,3 +254,29 @@ Decisões registradas: testes iniciais com **vídeos sintéticos**; **Vitest** a
 - `scdet`: ASL dentro da faixa da categoria.
 - Legendas 100% dentro das zonas seguras; ≤ 30% dos blocos com cor.
 - Prévia e exportação iguais quadro a quadro nos pontos de corte.
+
+---
+
+## 10. Implementado (fases 1 e 2, infraestrutura atual)
+
+| Regra | Onde |
+|---|---|
+| Calibração por categoria (8 categorias; os 8 visuais existentes mapeados) | `src/engine/calibration.ts` |
+| R-LEN-1 duração automática por categoria | `hooks.lengthRange` |
+| R-HK-1 novos mecanismos de gancho (pergunta paradoxal, número multiplicador, identidade, in media res) | `scoring.HOOK_PATTERNS` |
+| R-VAD-4 corte nunca abre em saudação | `hooks.findClips` + `scoring.GREETING` |
+| R-VAD-1 margem por categoria; detecção de pausas ≥ 0,15 s | `timing.buildTimeline`, `pipeline` |
+| R-VAD-2 emendas com 15 ms | `export.ts` |
+| R-VAD-3 pausa depois de pergunta preservada (talk show/react) | `timing.followsQuestion` |
+| R-CAP-1 bloco quebra em pausa ≥ 0,25 s | `captions.paginate` |
+| R-CAP-3/4/5 legenda fora do rosto e dentro das zonas seguras (vertical) | `placement.ts`, `compose.drawCaption` |
+| R-CAP-6 cor por significado + teto de 30% | `captions.toneOf`, `capHighlights` |
+| R-CAP-7 censura opcional (texto e bipe) | `captions.maskWord`, `export.ts`, painel de legendas |
+| R-CAM-1 teto de zoom por categoria | `director.planEdit`, `compose.drawFrame` |
+| R-CAM-3 corte seco: transições animadas por `fxRate` | `director.planEdit`, `presets.defaultEdits` |
+| R-CAM-4 enquadramento reinicia em cada troca de cena; 3 detecções/s | `face.cropPath`, `faceYPath`, `pipeline` |
+| R-AUD-1 voz: passa-altas 85 Hz + compressor 3:1 a -18 dB | `audioChain.cleanVoice` |
+| R-AUD-2 música ≈ -14 dB sob a fala; sem música/efeitos em podcast, talk show, react e autoridade | `export.ts`, `presets.defaultEdits` |
+| R-AUD-3 -14 LUFS (BS.1770) + limitador (teto -2 dBFS) | `audioChain.master` |
+
+Pendente (infraestrutura adicional): faster-whisper/Silero no servidor, `loudnorm` de 2 passadas, troca de layout 65–85% (precisa de segunda fonte), react/multicâmera (várias fontes), legenda em duas camadas por falante, mosaico de censura, seleção de categoria na interface para talk show/react/motion.

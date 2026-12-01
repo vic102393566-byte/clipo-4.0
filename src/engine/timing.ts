@@ -1,4 +1,20 @@
-import type { Clip, Project, Range } from "./types";
+import { calibrationFor } from "./calibration";
+import type { Clip, Project, Range, Word } from "./types";
+
+/** A pause right after a question (the beat before the answer or the laugh) — kept in humor/talk shows. */
+function followsQuestion(words: Word[], silenceStart: number) {
+  let lo = 0;
+  let hi = words.length - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (words[mid].e <= silenceStart + 0.15) {
+      idx = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return idx >= 0 && silenceStart - words[idx].e < 0.3 && /\?["”]?$/.test(words[idx].w.trim());
+}
 
 /**
  * The output timeline of a clip: its source range minus long silences,
@@ -21,9 +37,15 @@ export function buildTimeline(project: Pick<Project, "silences" | "retakes" | "w
 
   const cuts: Range[] = [];
   if (e.removeSilence) {
+    // speech kept on each side of a cut depends on the category: tight for fast
+    // narration (40 ms), natural breathing for conversation and podcasts (110–150 ms)
+    const cal = calibrationFor(e.preset, project.settings.category);
+    const pad = cal.silence.pad;
     for (const r of project.silences) {
-      if (r.e - r.s < e.minSilence) continue;
-      cuts.push({ s: r.s + 0.09, e: r.e - 0.09 });
+      const len = r.e - r.s;
+      if (len < e.minSilence || len <= pad * 2 + 0.06) continue;
+      if (cal.silence.protectAfterQuestion && len <= cal.silence.protectAfterQuestion && followsQuestion(project.words, r.s)) continue;
+      cuts.push({ s: r.s + pad, e: r.e - pad });
     }
   }
   if (project.settings.removeRetakes) cuts.push(...project.retakes);

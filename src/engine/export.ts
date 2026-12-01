@@ -17,6 +17,8 @@ import { buildScene, drawFrame, ensureFonts, outputSize } from "./compose";
 import { cropPath } from "./face";
 import { openInput } from "./media";
 import { renderMusic } from "./music";
+import { cleanVoice, master } from "./audioChain";
+import { isProfanity } from "./captions";
 import { mixCues } from "./sfx";
 import type { Clip, Project } from "./types";
 
@@ -45,7 +47,7 @@ export async function exportClip(opts: {
 }): Promise<Blob> {
   const { file, project, clip, fonts, quality, onProgress, signal } = opts;
   await ensureFonts(fonts, clip.edits.captionStyle);
-  const scene = buildScene(project, clip, cropPath(project.faces), fonts);
+  const scene = buildScene(project, clip, cropPath(project.faces, project.sceneCuts), fonts);
   const { timeline } = scene;
   const { width, height } = outputSize(clip.edits.format, quality === "1080" ? 1920 : 1280);
   const fps = 30;
@@ -119,8 +121,8 @@ export async function exportClip(opts: {
           }
           s.close();
         }
-        // 6 ms fades at every cut to avoid clicks
-        const fade = Math.floor(rate * 0.006);
+        // 15 ms fades at every cut: no clicks, no audible dip
+        const fade = Math.floor(rate * 0.015);
         const s0 = Math.floor(outStart * rate);
         const s1 = Math.min(total, Math.floor((outStart + range.e - range.s) * rate));
         for (let k = 0; k < fade; k++) {
@@ -132,6 +134,30 @@ export async function exportClip(opts: {
           if (s1 - 1 - k >= 0) {
             L[s1 - 1 - k] *= g;
             R[s1 - 1 - k] *= g;
+          }
+        }
+      }
+
+      // voice clean-up before anything is mixed on top (high-pass 85 Hz + 3:1 compression)
+      cleanVoice(L, R, rate);
+
+      // optional profanity censoring on the audio: a 1 kHz bleep or silence, with 15 ms ramps
+      const censor = clip.edits.censor;
+      if (censor && censor.audio !== "off") {
+        const ramp = Math.floor(rate * 0.015);
+        for (const w of project.words) {
+          if (!isProfanity(w.w)) continue;
+          const a = timeline.toOutput(w.s);
+          const b = timeline.toOutput(w.e);
+          if (a === null || b === null) continue;
+          const i0 = Math.max(0, Math.floor(a * rate));
+          const i1 = Math.min(total, Math.ceil(b * rate));
+          for (let i = i0; i < i1; i++) {
+            const edge = Math.min(1, (i - i0) / ramp, (i1 - 1 - i) / ramp);
+            const keep = 1 - Math.max(0, edge);
+            const tone = censor.audio === "beep" ? 0.2 * Math.sin((2 * Math.PI * 1000 * (i - i0)) / rate) * Math.max(0, edge) : 0;
+            L[i] = L[i] * keep + tone;
+            R[i] = R[i] * keep + tone;
           }
         }
       }
@@ -176,7 +202,8 @@ export async function exportClip(opts: {
         for (let i = 0; i < total; i++) {
           if (i % 480 === 0) {
             const talking = speech[Math.floor((i / rate) * 10)] || i < voiceEnd;
-            const target = talking ? music.volume * 0.35 : music.volume;
+            // music sits well under the voice while someone talks (≈ -14 dB), back up in the gaps
+            const target = talking ? music.volume * 0.2 : music.volume;
             env += (target - env) * 0.15;
           }
           L[i] += (m0[i] ?? 0) * env;
@@ -185,11 +212,9 @@ export async function exportClip(opts: {
       }
 
       await mixCues(L, R, rate, scene.cues);
-      // soft limiter so effects + music never clip
-      for (let i = 0; i < total; i++) {
-        if (L[i] > 1 || L[i] < -1) L[i] = Math.tanh(L[i]);
-        if (R[i] > 1 || R[i] < -1) R[i] = Math.tanh(R[i]);
-      }
+      // delivery loudness for the feeds: -14 LUFS, peaks limited below -1 dBTP after AAC
+      onProgress(0.94, "Ajustando o volume");
+      master(L, R, rate, -14, -2);
 
       const ab = new AudioBuffer({ length: total, numberOfChannels: 2, sampleRate: rate });
       ab.copyToChannel(L, 0);

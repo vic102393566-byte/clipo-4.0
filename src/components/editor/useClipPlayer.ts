@@ -31,7 +31,7 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
   const [tOut, setTOut] = useState(0);
   const [ready, setReady] = useState(false);
 
-  const cropX = useMemo(() => cropPath(project.faces), [project.faces]);
+  const cropX = useMemo(() => cropPath(project.faces, project.sceneCuts), [project.faces, project.sceneCuts]);
   const scene: Scene | null = useMemo(
     () => (fonts ? buildScene(project, clip, cropX, fonts) : null),
     [project, clip, cropX, fonts],

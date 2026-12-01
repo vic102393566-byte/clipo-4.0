@@ -82,6 +82,20 @@ export function StylePanel({ edits, set }: { edits: ClipEdits; set: SetEdits }) 
         <Toggle on={edits.uppercase && style.uppercase} onChange={(v) => set({ uppercase: v })} label="Caixa alta" />
         <Toggle on={edits.keywordHighlight} onChange={(v) => set({ keywordHighlight: v })} label="Destacar palavras-chave" hint="números, dinheiro e palavras fortes em outra cor" />
         <Toggle on={edits.emojis} onChange={(v) => set({ emojis: v })} label="Emojis automáticos" />
+        <Toggle
+          on={edits.censor?.text ?? false}
+          onChange={(v) => set({ censor: { text: v, audio: v ? (edits.censor?.audio ?? "off") : "off" } })}
+          label="Censurar palavrões na legenda"
+          hint="p**ra, c*r*lho… a fala continua igual (reduz filtros das redes)"
+        />
+        {edits.censor?.text && (
+          <Toggle
+            on={edits.censor.audio === "beep"}
+            onChange={(v) => set({ censor: { text: true, audio: v ? "beep" : "off" } })}
+            label="Bipe no áudio também"
+            hint="substitui o palavrão por um bipe no vídeo exportado"
+          />
+        )}
       </Section>
     </>
   );

@@ -76,6 +76,8 @@ export function planEdit(input: {
   bpm: number | null;
   seed: number;
   sceneCuts?: number[]; // the source's own cuts, in source time
+  zoomMax?: number; // category ceiling of the digital zoom (1 = no zoom)
+  fxRate?: number; // 0..1 share of animated transitions kept (reports: 90–100% hard cuts)
 }): EditPlan {
   const { timeline, edits } = input;
   const dur = timeline.duration;
@@ -225,11 +227,14 @@ export function planEdit(input: {
       if (angle === prev) angle = closeSide ? "wide" : "close";
     }
     let enter: Transition = "none";
-    if (b && !isPunch && fxPool.length && (b.strength >= 3 || b.jump) && t0 - lastFx > 5 && r() < pace.fx * 2.2) {
+    if (b && !isPunch && fxPool.length && (b.strength >= 3 || b.jump) && t0 - lastFx > 5 && r() < pace.fx * 2.2 * (input.fxRate ?? 1)) {
       enter = fxPool[0];
       lastFx = t0;
     }
-    const zoom = angleZoom(angle, input.wideOut);
+    // framings keep their order (wide < medium < close < extreme) but stay under the category ceiling
+    const cap = input.zoomMax ?? 1.8;
+    const raw = angleZoom(angle, input.wideOut);
+    const zoom = cap >= 1.8 ? raw : 1 + (raw - 1) * Math.max(0, cap - 1) / (angleZoom("xclose", input.wideOut) - 1);
     const dx = angle === "left" ? -0.12 : angle === "right" ? 0.12 : 0;
     shots.push({ t0, t1, angle, zoom, dx, enter, punch: isPunch });
     prev = angle;

@@ -90,18 +90,34 @@ export async function trackFaces(file: Blob, ranges: Range[], fps = 2, onProgres
  * Turns noisy detections into a calm virtual camera: median filter, then a
  * dead-zone so the frame only moves when the subject really moves.
  */
-export function cropPath(faces: FaceSample[]) {
+/** Index of the shot (between the source's own cuts) a time belongs to. */
+function shotOf(cuts: number[], t: number) {
+  let n = 0;
+  for (const c of cuts) if (c <= t) n++;
+  return n;
+}
+
+export function cropPath(faces: FaceSample[], sceneCuts: number[] = []) {
   const pts = [...faces].sort((a, b) => a.t - b.t);
   if (!pts.length) return (_t: number) => 0.5;
+  const cuts = [...sceneCuts].sort((a, b) => a - b);
+  // smoothing never mixes two camera shots: each shot starts fresh (no slide across a cut)
   const med = pts.map((p, i) => {
-    const win = pts.slice(Math.max(0, i - 2), i + 3).map((q) => q.x).sort((a, b) => a - b);
-    return { t: p.t, x: win[Math.floor(win.length / 2)] };
+    const shot = shotOf(cuts, p.t);
+    const win = pts
+      .slice(Math.max(0, i - 2), i + 3)
+      .filter((q) => shotOf(cuts, q.t) === shot)
+      .map((q) => q.x)
+      .sort((a, b) => a - b);
+    return { t: p.t, x: win[Math.floor(win.length / 2)], shot };
   });
-  const keys: { t: number; x: number }[] = [];
+  const keys: { t: number; x: number; shot: number }[] = [];
   let cur = med[0].x;
+  let curShot = med[0].shot;
   for (const p of med) {
-    if (Math.abs(p.x - cur) > 0.07) cur = p.x;
-    keys.push({ t: p.t, x: cur });
+    if (p.shot !== curShot || Math.abs(p.x - cur) > 0.07) cur = p.x;
+    curShot = p.shot;
+    keys.push({ t: p.t, x: cur, shot: p.shot });
   }
   return (t: number) => {
     if (t <= keys[0].t) return keys[0].x;
@@ -117,6 +133,8 @@ export function cropPath(faces: FaceSample[]) {
     const a = keys[lo];
     const b = keys[hi];
     if (a.x === b.x) return a.x;
+    // a cut between the two samples: hard switch at the cut, no pan
+    if (a.shot !== b.shot) return shotOf(cuts, t) === a.shot ? a.x : b.x;
     // ease between camera positions over ~0.6 s at the end of the interval
     const span = b.t - a.t;
     const k = Math.min(1, Math.max(0, (t - (b.t - Math.min(0.6, span))) / Math.min(0.6, span)));
@@ -126,12 +144,18 @@ export function cropPath(faces: FaceSample[]) {
 }
 
 /** Vertical position of the face (0 = top), smoothed like the horizontal path. */
-export function faceYPath(faces: FaceSample[]) {
+export function faceYPath(faces: FaceSample[], sceneCuts: number[] = []) {
   const pts = [...faces].sort((a, b) => a.t - b.t);
   if (!pts.length) return (_t: number) => 0.4;
+  const cuts = [...sceneCuts].sort((a, b) => a - b);
   const med = pts.map((p, i) => {
-    const win = pts.slice(Math.max(0, i - 3), i + 4).map((q) => q.y).sort((a, b) => a - b);
-    return { t: p.t, y: win[Math.floor(win.length / 2)] };
+    const shot = shotOf(cuts, p.t);
+    const win = pts
+      .slice(Math.max(0, i - 3), i + 4)
+      .filter((q) => shotOf(cuts, q.t) === shot)
+      .map((q) => q.y)
+      .sort((a, b) => a - b);
+    return { t: p.t, y: win[Math.floor(win.length / 2)], shot };
   });
   return (t: number) => {
     let lo = 0;
@@ -143,6 +167,7 @@ export function faceYPath(faces: FaceSample[]) {
       if (med[mid].t <= t) lo = mid;
       else hi = mid;
     }
+    if (med[lo].shot !== med[hi].shot) return shotOf(cuts, t) === med[lo].shot ? med[lo].y : med[hi].y;
     const k = (t - med[lo].t) / Math.max(1e-3, med[hi].t - med[lo].t);
     return med[lo].y + (med[hi].y - med[lo].y) * k;
   };

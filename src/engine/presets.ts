@@ -1,3 +1,4 @@
+import { calibrationFor } from "./calibration";
 import { styleById } from "./captions";
 import type { ClipEdits, FilterId, HookStyle, Pace, ProjectSettings, SfxPack, Transition, ZoomMode } from "./types";
 
@@ -276,8 +277,19 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
     trimEnd: 0,
     manualCuts: [],
     splits: [],
+    censor: { text: false, audio: "off" },
   };
-  const withPreset = applyPreset(base, base.preset);
+  const preset = applyPreset(base, base.preset);
+  // the content category tunes silences, caption position and the sound bed (docs/motor-de-edicao)
+  const cal = calibrationFor(preset.preset, settings.category);
+  const withPreset: ClipEdits = {
+    ...preset,
+    captionY: cal.captionY,
+    minSilence: cal.silence.min,
+    music: cal.music ? preset.music : { ...preset.music, track: null },
+    sfx: cal.sfx ? preset.sfx : "off",
+    transition: cal.fxRate === 0 ? "none" : preset.transition,
+  };
   // the caption style picked on the upload screen wins over the preset's,
   // and a style learned from a reference video wins over both
   const o = settings.styleOverrides ?? {};
@@ -340,5 +352,6 @@ export function migrateEdits(e: Partial<ClipEdits> & { zoomPunch?: boolean; sfx?
     trimEnd: e.trimEnd ?? 0,
     manualCuts: e.manualCuts ?? [],
     splits: e.splits ?? [],
+    censor: e.censor ?? { text: false, audio: "off" },
   };
 }

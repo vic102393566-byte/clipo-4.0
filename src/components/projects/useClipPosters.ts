@@ -19,7 +19,7 @@ export function useClipPosters(project: Project | null | undefined, fileUrl: str
     v.muted = true;
     v.preload = "auto";
     v.playsInline = true;
-    const cropX = cropPath(project.faces);
+    const cropX = cropPath(project.faces, project.sceneCuts);
 
     const seek = (t: number) =>
       new Promise<void>((resolve) => {

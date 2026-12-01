@@ -138,7 +138,9 @@ export const CAPTION_TAGS: CaptionTag[] = ["Viral", "Karaokê", "Clássico", "Di
 
 export const styleById = (id: string) => CAPTION_STYLES.find((s) => s.id === id) ?? CAPTION_STYLES[0];
 
-export type CaptionWord = { i: number; text: string; s: number; e: number; key?: boolean };
+export type CaptionWord = { i: number; text: string; s: number; e: number; key?: boolean; tone?: WordTone; censored?: boolean };
+/** Semantic highlight: risk/loss in red, gain/money in green, everything else in the style's keyword color. */
+export type WordTone = "risk" | "gain" | "key";
 export type CaptionPage = { words: CaptionWord[]; s: number; e: number };
 
 const EMOJI: [RegExp, string][] = [
@@ -166,6 +168,56 @@ export function isKeyword(text: string) {
   return KEYWORD.test(text.replace(/[.,!?;:"“”…()]/g, "").trim());
 }
 
+const RISK = /^(imposto|impostos|d[íi]vida|d[íi]vidas|erro|erros|errado|nunca|proibido|absurdo|perigo|perigoso|preju[íi]zo|golpe|multa|cuidado|crise|fal[êe]ncia|perdeu|perder|perda|caro|pior|mentira|pare|evite)$/i;
+const GAIN = /^(lucro|lucros|gr[áa]tis|ganhar|ganhei|ganho|economia|economizar|barato|desconto|isen[çc][ãa]o|isento|rico|milion[áa]rio|dinheiro|grana|r\$.*|reais|mil|milh[ãa]o|milh[õo]es|melhor|segredo|verdade)$/i;
+
+export function toneOf(text: string): WordTone {
+  const t = text.replace(/[.,!?;:"“”…()]/g, "").trim();
+  return RISK.test(t) ? "risk" : GAIN.test(t) ? "gain" : "key";
+}
+
+export const TONE_COLOR: Record<Exclude<WordTone, "key">, string> = { risk: "#FF4D4D", gain: "#3DDC84" };
+
+/** Keeps the highlight rare (≤ 30% of caption blocks) so it still means something. */
+export function capHighlights(pages: CaptionPage[], share = 0.3) {
+  let lit = 0;
+  pages.forEach((p, i) => {
+    if (!p.words.some((w) => w.key)) return;
+    if (i > 0 && (lit + 1) / pages.length > share) {
+      for (const w of p.words) w.key = false;
+      return;
+    }
+    lit++;
+  });
+  return pages;
+}
+
+// ---------------------------------------------------------------- optional censoring
+// Initial list (docs/motor-de-edicao, section 8): terms censored in the analysed videos.
+// Off by default; the creator turns it on per clip.
+const PROFANITY = /^(porra|caralho|car[ae]lho|fudid[oa]s?|fodid[oa]s?|foda(s|-se)?|fod(er|eu|e)|puta|puto|putas|merda|merdas|cagada|cagadas|bosta)$/i;
+const VIOLENCE = /^(matar|mata|matou|matador|matadores|arma|armas|tiro|tiros|morte)$/i;
+
+const bare = (w: string) =>
+  w
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[.,!?;:"“”…()]/g, "")
+    .trim();
+
+export const isProfanity = (w: string) => PROFANITY.test(bare(w));
+export const isSensitive = (w: string) => isProfanity(w) || VIOLENCE.test(bare(w));
+
+/** "porra" → "p**ra"-style mask: first and last letters stay, so the joke still reads. */
+export function maskWord(w: string) {
+  const m = w.match(/^([^\p{L}]*)([\p{L}-]+)([^\p{L}]*)$/u);
+  if (!m) return w;
+  const [, pre, core, post] = m;
+  if (core.length <= 2) return `${pre}${core[0]}*${post}`;
+  return `${pre}${core[0]}${"*".repeat(core.length - 2)}${core[core.length - 1]}${post}`;
+}
+
 /** Group words into short "pages", breaking on sentence ends and pauses. */
 export function paginate(words: CaptionWord[], perPage: number, maxChars = 22): CaptionPage[] {
   const pages: CaptionPage[] = [];
@@ -176,7 +228,8 @@ export function paginate(words: CaptionWord[], perPage: number, maxChars = 22): 
   };
   for (const w of words) {
     const chars = cur.reduce((n, x) => n + x.text.length + 1, 0) + w.text.length;
-    if (cur.length && (cur.length >= perPage || chars > maxChars || w.s - cur[cur.length - 1].e > 0.35)) flush();
+    // a pause of 0.25 s or more starts a new caption block
+    if (cur.length && (cur.length >= perPage || chars > maxChars || w.s - cur[cur.length - 1].e >= 0.25)) flush();
     cur.push(w);
     if (/[.!?…]$/.test(w.text)) flush();
   }
@@ -184,16 +237,25 @@ export function paginate(words: CaptionWord[], perPage: number, maxChars = 22): 
   return pages;
 }
 
-export function captionWords(all: Word[], from: number, to: number, edits: { wordEdits: Record<number, string>; hiddenWords: number[] }, extraHidden?: Set<number>) {
+export function captionWords(
+  all: Word[],
+  from: number,
+  to: number,
+  edits: { wordEdits: Record<number, string>; hiddenWords: number[]; censor?: { text: boolean } },
+  extraHidden?: Set<number>,
+) {
   const hidden = new Set(edits.hiddenWords);
   const out: CaptionWord[] = [];
   for (let i = 0; i < all.length; i++) {
     const w = all[i];
     if (w.e < from || w.s > to) continue;
     if (hidden.has(i) || extraHidden?.has(i)) continue;
-    const text = (edits.wordEdits[i] ?? w.w).trim();
+    let text = (edits.wordEdits[i] ?? w.w).trim();
     if (!text) continue;
-    out.push({ i, text, s: w.s, e: w.e, key: isKeyword(text) });
+    const censored = !!edits.censor?.text && isSensitive(text);
+    if (censored) text = maskWord(text);
+    const key = !censored && isKeyword(text);
+    out.push({ i, text, s: w.s, e: w.e, key, tone: key ? toneOf(text) : undefined, censored });
   }
   return out;
 }

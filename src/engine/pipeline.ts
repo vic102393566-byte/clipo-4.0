@@ -1,6 +1,7 @@
 "use client";
 
 import { detectFillers, detectRetakes, detectSilences, energyProfile, sentences } from "./analysis";
+import { categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
@@ -83,7 +84,8 @@ export async function processVideo(
 
     onProgress({ stage: "silence", progress: 0.3 });
     const energy = energyProfile(samples, 0.1);
-    const silences = detectSilences(energy, 0.1, 0.3);
+    // fine-grained pauses (≥ 0.15 s): fast categories cut them, the others keep them
+    const silences = detectSilences(energy, 0.1, 0.15);
     project.energy = energy.map((v) => Math.round(v * 10) / 10);
     project.silences = silences;
     onProgress({ stage: "silence", progress: 1 });
@@ -120,12 +122,13 @@ export async function processVideo(
     }
 
     onProgress({ stage: "hooks", progress: 0.2 });
+    const category = categoryOf(settings.editPreset, settings.category);
     project.fillers = detectFillers(project.words);
     project.retakes = settings.removeRetakes ? detectRetakes(sentences(project.words)) : [];
     const hasWords = project.words.length > 0;
     let candidates: (Candidate & { hookLine?: string })[] =
       settings.wholeVideo && hasWords
-        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength })
+        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category })
         : hasWords
           ? findClips({
               words: project.words,
@@ -136,8 +139,9 @@ export async function processVideo(
               maxClips: settings.maxClips,
               keywords: settings.keywords,
               extra: settings.useAI ? Math.min(8, settings.maxClips) : 0,
+              category,
             })
-          : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips });
+          : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips, category });
 
     // the AI reads every candidate and scores it; the rules keep pace and duration honest
     if (settings.useAI && hasWords) {
@@ -179,7 +183,7 @@ export async function processVideo(
         project.faces = await trackFaces(
           file,
           project.clips.map((c) => ({ s: c.start, e: c.end })),
-          2,
+          3, // detections per second (was 2): steadier framing on gestures
           (p) => onProgress({ stage: "faces", progress: p }),
           cuts,
         );
