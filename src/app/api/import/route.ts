@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
 import { safeGet, type SafeResponse } from "@/lib/safe-fetch";
+import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
 // "Paste a link": the server copies a public video file into the member's
@@ -75,6 +76,9 @@ function fileName(r: SafeResponse, url: string) {
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  // importing brings in a new raw video: blocked when the trial ended or its 2 h are used
+  const blocked = await trialGate(session);
+  if (blocked) return blocked;
   if (session.role === "demo") return NextResponse.json({ error: "Importar por link usa a nuvem — disponível para assinantes." }, { status: 403 });
   if (!env.blobToken) return NextResponse.json({ error: "Armazenamento na nuvem não configurado" }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { url?: string } | null;

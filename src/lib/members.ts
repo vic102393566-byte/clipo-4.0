@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { env } from "./env";
 
-export type MemberStatus = "active" | "past_due" | "canceled" | "refunded" | "chargeback";
+export type MemberStatus = "active" | "past_due" | "canceled" | "refunded" | "chargeback" | "trial";
 
 export type MemberEvent = { at: string; event: string; status: MemberStatus; note?: string };
 
@@ -12,7 +12,7 @@ export type Member = {
   phone?: string;
   plan?: string;
   status: MemberStatus;
-  source: "cakto" | "manual" | "admin" | "demo";
+  source: "cakto" | "manual" | "admin" | "demo" | "trial";
   accessUntil?: string;
   createdAt: string;
   updatedAt: string;
@@ -37,11 +37,14 @@ export const STATUS_LABEL: Record<MemberStatus, string> = {
   canceled: "Cancelada",
   refunded: "Reembolsada",
   chargeback: "Chargeback",
+  trial: "Teste grátis",
 };
 
 export function hasAccess(m: Member | null, now = Date.now()) {
   if (!m) return false;
   if (m.status === "active") return true;
+  // a trial member keeps entering after the 24 h (to see projects and subscribe); the server blocks processing
+  if (m.status === "trial") return true;
   if (m.status === "past_due" && m.accessUntil) return Date.parse(m.accessUntil) > now;
   return false;
 }

@@ -25,7 +25,7 @@ import { setCloudEnabled } from "@/engine/cloud";
 import type { Role } from "@/lib/jwt";
 import { cn } from "@/lib/utils";
 import { NAV, isActive } from "./nav";
-import { hours, useUsage } from "./useUsage";
+import { hours, timeLeft, useUsage, videoLeft, type Usage } from "./useUsage";
 
 export type ShellUser = { name: string; email: string; avatar?: string; role: Role; cloud?: boolean };
 
@@ -376,6 +376,7 @@ function TabLink({
 function UsageCard() {
   const usage = useUsage();
   if (!usage) return <div className="skeleton h-[92px] rounded-2xl" />;
+  if (usage.trial) return <TrialCard trial={usage.trial} remaining={usage.remainingSeconds ?? 0} used={usage.usedSeconds} limit={usage.limitSeconds ?? 1} />;
   const used = usage.usedSeconds;
   const limit = usage.limitSeconds;
   const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
@@ -391,6 +392,42 @@ function UsageCard() {
       </div>
       <p className="mt-2 text-[11px] text-ink-4">
         Renova em {days} {days === 1 ? "dia" : "dias"} · horas de vídeo transcrito
+      </p>
+    </Link>
+  );
+}
+
+/** Free trial: time and video hours left, and the way to subscribe when either runs out. */
+function TrialCard({ trial, remaining, used, limit }: { trial: NonNullable<Usage["trial"]>; remaining: number; used: number; limit: number }) {
+  // the countdown refreshes every minute; the clock lives in state so render stays pure
+  const [now, setNow] = useState(() => Date.parse(trial.endsAt) - trial.remainingMs);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, []);
+  const ended = trial.expired || Date.parse(trial.endsAt) <= now;
+  const blocked = ended || trial.exhausted;
+  const pct = Math.min(100, (used / limit) * 100);
+  return (
+    <Link href="/planos" className={cn("block rounded-2xl border bg-surface p-3.5 transition-colors hover:border-line-2", blocked ? "border-danger/40" : "border-line")}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-ink-2">Teste grátis</span>
+        <span className="font-mono text-[11px] text-ink-3">{ended ? "encerrado" : `${timeLeft(trial.endsAt, now)} restantes`}</span>
+      </div>
+      <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
+        <div className={cn("h-full rounded-full", pct > 90 || blocked ? "bg-danger" : "bg-gradient-to-r from-accent to-butter")} style={{ width: `${Math.max(2, pct)}%` }} />
+      </div>
+      <p className="mt-2 text-[11px] text-ink-4">
+        {blocked ? (
+          <span className="font-semibold text-accent">{ended ? "O teste terminou" : "As 2 h de vídeo acabaram"} · Assinar para continuar</span>
+        ) : (
+          `${videoLeft(remaining)} de vídeo restantes · Assine quando quiser`
+        )}
       </p>
     </Link>
   );

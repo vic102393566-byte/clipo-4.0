@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import type { Project } from "@/engine/types";
 import { isProjectId, ledgerApplies, meterProject, projectLedger, UsageLimitExceeded } from "@/lib/usage";
+import { trialGate } from "@/lib/plan-guard";
 import { publish, type ClipoPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
 export async function POST(req: Request) {
   const g = await socialSession();
   if ("error" in g) return g.error;
+  const blocked = await trialGate(g.session, { allowExhausted: true });
+  if (blocked) return blocked;
   const body = (await req.json().catch(() => null)) as Partial<ClipoPost> | null;
   if (!body?.videoUrl || !/^https:\/\//.test(body.videoUrl)) return NextResponse.json({ error: "Exporte o corte antes de publicar" }, { status: 400 });
   const targets = (body.targets ?? []).filter((t) => t && typeof t.accountId === "string" && typeof t.platform === "string").slice(0, 10);

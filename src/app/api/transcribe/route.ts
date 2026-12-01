@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
-import { addUsage, isProjectId, meterTranscription, projectLedger, usageSummary } from "@/lib/usage";
+import { isProjectId, limitMessage, meterTranscription, projectLedger, recordUsage, usageSummary } from "@/lib/usage";
 
 export const maxDuration = 60;
 
@@ -60,8 +60,8 @@ export async function POST(req: Request) {
   // a project already charged for its duration only needs room for audio beyond that charge
   const ledger = isProjectId(projectId) ? await projectLedger(session.uid, projectId) : null;
   const uncovered = ledger ? Math.max(0, ledger.transcribed + seconds - ledger.charged) : seconds;
-  if (summary.remainingSeconds !== null && uncovered > 0 && summary.remainingSeconds + 30 < uncovered) {
-    return NextResponse.json({ error: "Você atingiu o limite de horas do seu plano este mês.", code: "limit", summary }, { status: 402 });
+  if ((summary.trial?.expired && uncovered > 0) || (summary.remainingSeconds !== null && uncovered > 0 && summary.remainingSeconds + (summary.trial ? 0 : 30) < uncovered)) {
+    return NextResponse.json({ error: limitMessage(summary), code: summary.trial ? "trial_ended" : "limit", summary }, { status: 402 });
   }
 
   const body = new FormData();
@@ -83,7 +83,7 @@ export async function POST(req: Request) {
   // with a project, the ledger bills only audio not already covered by the project's charge
   if (isProjectId(projectId)) {
     await meterTranscription(session, projectId, seconds, provider.model).catch((err) => console.warn("usage ledger", err));
-  } else await addUsage(session.uid, seconds, provider.model);
+  } else await recordUsage(session, seconds, provider.model);
   const words = punctuate(data.words ?? [], data.segments ?? []);
   return NextResponse.json({ words, text: data.text ?? "" });
 }

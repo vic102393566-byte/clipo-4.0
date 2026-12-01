@@ -202,10 +202,15 @@ export async function processVideo(
   }
 }
 
+/** The server must accept the charge before any processing on the device (plan hours and free-trial limits). */
 async function meterProject(projectId: string, seconds: number) {
   const r = await fetch("/api/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seconds, projectId }) }).catch(() => null);
-  if (r?.status === 402) throw new UsageLimitError("Você usou todas as horas do seu plano neste mês. Faça upgrade em Planos para continuar.");
-  // offline: the server bills the project when it syncs or publishes
+  if (!r) throw new Error("Sem conexão com o servidor para validar seu plano. Verifique a internet e tente de novo.");
+  if (r.status === 402) {
+    const j = (await r.json().catch(() => null)) as { error?: string } | null;
+    throw new UsageLimitError(j?.error ?? "Você usou todas as horas do seu plano neste mês. Faça upgrade em Planos para continuar.");
+  }
+  if (!r.ok) throw new Error("Não foi possível validar seu plano agora. Tente de novo em instantes.");
 }
 
 /** Uploads the original to cloud storage and records where it lives. */

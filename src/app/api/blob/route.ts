@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
+import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 60;
@@ -11,6 +12,11 @@ export async function POST(req: Request) {
   if (!env.blobToken) return NextResponse.json({ error: "Armazenamento na nuvem não configurado neste Clipo." }, { status: 503 });
   const body = (await req.json()) as HandleUploadBody;
   const session = await getSession();
+  // client-token requests come from a member; Vercel's completion callback has no session
+  if (session) {
+    const blocked = await trialGate(session, { allowExhausted: true });
+    if (blocked) return blocked;
+  }
   try {
     const result = await handleUpload({
       body,

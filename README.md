@@ -80,4 +80,5 @@ Na Cakto, cadastre `https://SEU_DOMINIO/api/webhooks/cakto` com os eventos de co
 
 - [Correções de segurança da auditoria](docs/seguranca/correcoes-auditoria.md)
 - [Correções de bugs (nuvem, agenda, publicação, horas, importação)](docs/correcoes-bugs.md)
+- [Teste grátis (24 h, 2 h de vídeo, sem cartão)](docs/teste-gratis.md)
 - [Motor de edição — conhecimento consolidado dos 53 vídeos e das Skills](docs/motor-de-edicao/conhecimento-53-videos-e-skills.md)

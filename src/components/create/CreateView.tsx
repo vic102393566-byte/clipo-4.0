@@ -24,7 +24,7 @@ import {
   X,
   YoutubeLogo,
 } from "@phosphor-icons/react";
-import { hours, refreshUsage, useUsage } from "@/components/shell/useUsage";
+import { hours, refreshUsage, useUsage, videoLeft } from "@/components/shell/useUsage";
 import { CaptionStylePicker } from "@/components/editor/CaptionStylePicker";
 import { captionFontClass } from "@/engine/captionFonts";
 import { styleById } from "@/engine/captions";
@@ -147,11 +147,20 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
   const set = <K extends keyof ProjectSettings>(k: K, v: ProjectSettings[K]) => setSettings((s) => ({ ...s, [k]: v }));
 
   const remaining = usage?.remainingSeconds ?? null;
-  const overLimit = remaining !== null && duration !== null && duration > remaining + 30;
+  const trial = usage?.trial ?? null;
+  // the free trial's 2 h are exact and its 24 h block everything; paid plans keep their 30 s slack
+  const overLimit = (trial?.expired ?? false) || (remaining !== null && duration !== null && duration > remaining + (trial ? 0 : 30));
 
   async function start() {
     if (!file) return;
-    if (overLimit) return setError("Esse vídeo passa das horas que restam no seu plano este mês. Faça upgrade em Planos ou envie um trecho menor.");
+    if (overLimit)
+      return setError(
+        trial?.expired
+          ? "Seu teste grátis de 24 horas terminou. Assine um plano para continuar processando vídeos."
+          : trial
+            ? "Esse vídeo passa das horas que restam no seu teste grátis. Assine um plano ou envie um trecho menor."
+            : "Esse vídeo passa das horas que restam no seu plano este mês. Faça upgrade em Planos ou envie um trecho menor.",
+      );
     setError(null);
     void askPermission();
     const init = Object.fromEntries(STAGES.map((s) => [s.key, { stage: s.key, progress: 0 }])) as Record<StageKey, Progress>;
@@ -460,13 +469,13 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                     </button>
                     <p className="text-center text-xs text-ink-4">
                       {minutes ? `Usa ${minutes} min da sua franquia` : "Calculando a duração…"}
-                      {usage && !usage.unlimited && remaining !== null ? ` · restam ${hours(remaining)} h este mês` : ""}
+                      {usage && !usage.unlimited && remaining !== null ? (trial ? ` · restam ${videoLeft(remaining)} de vídeo no teste` : ` · restam ${hours(remaining)} h este mês`) : ""}
                       {" · "}
                       {transcription ? `transcrição por ${provider}` : "transcrição no aparelho"}
                     </p>
                     {overLimit && (
                       <Link href="/planos" className="btn btn-soft btn-sm w-full">
-                        Ver planos com mais horas
+                        {trial ? "Assinar para continuar" : "Ver planos com mais horas"}
                       </Link>
                     )}
                   </div>

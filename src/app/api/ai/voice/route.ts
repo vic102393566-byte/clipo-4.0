@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { accountPlan, ElevenError, listVoices, mp3Seconds, speak } from "@/lib/eleven";
 import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
+import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 60;
@@ -21,6 +22,8 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  const blocked = await trialGate(session, { allowExhausted: true });
+  if (blocked) return blocked;
   const body = (await req.json().catch(() => null)) as { text?: string; voiceId?: string } | null;
   const text = String(body?.text ?? "").trim().slice(0, 220);
   if (!text || !body?.voiceId) return NextResponse.json({ error: "Texto e voz são obrigatórios" }, { status: 400 });

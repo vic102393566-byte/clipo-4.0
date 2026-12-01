@@ -27,7 +27,13 @@ export default async function PlanPage() {
             {u.unlimited && <span className="ml-2 align-middle text-sm font-semibold text-mint">administrador · sem limite</span>}
             {session.role === "demo" && <span className="ml-2 align-middle text-sm font-semibold text-ink-4">demonstração</span>}
           </p>
-          <p className="mt-1 text-sm text-ink-3">Cobrança mensal pela Cakto (Pix ou cartão) · a franquia de horas recomeça em {renew}</p>
+          <p className="mt-1 text-sm text-ink-3">
+            {u.trial
+              ? u.trial.expired
+                ? "Seu teste grátis terminou. Assine um plano abaixo para continuar processando vídeos."
+                : `Teste grátis sem cartão · termina em ${new Date(u.trial.endsAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · assine quando quiser`
+              : `Cobrança mensal pela Cakto (Pix ou cartão) · a franquia de horas recomeça em ${renew}`}
+          </p>
         </div>
         <div>
           <div className="flex items-baseline justify-between">
@@ -42,7 +48,7 @@ export default async function PlanPage() {
       </section>
 
       <h2 className="mb-4 mt-10 text-xl font-bold tracking-[-0.03em]">{session.role === "member" ? "Trocar de plano" : "Planos"}</h2>
-      <PlansGrid current={session.role === "member" ? u.plan : undefined} />
+      <PlansGrid current={session.role === "member" && !u.trial ? u.plan : undefined} />
       <p className="mt-6 text-center text-xs text-ink-4">Garantia de 7 dias. Cancele quando quiser — sem multa. Ao trocar de plano na Cakto, o novo limite vale assim que o pagamento é aprovado.</p>
     </div>
   );
