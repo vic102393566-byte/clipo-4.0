@@ -1,8 +1,12 @@
 import type { HookType } from "@/lib/social";
+import type { CaptionFont } from "./captions";
 
 export type Word = { w: string; s: number; e: number };
 export type Range = { s: number; e: number };
-export type FaceSample = { t: number; x: number; y: number; w: number; h: number; score: number };
+/** n/x0/x1: how many faces were seen and the left/right edges of the group (centring several people) */
+export type FaceSample = { t: number; x: number; y: number; w: number; h: number; score: number; n?: number; x0?: number; x1?: number };
+/** Detail + motion per column of the picture (16 columns, 0–255): where the content is when there is no face. */
+export type SaliencySample = { t: number; cols: number[] };
 
 export type Format = "9:16" | "16:9" | "1:1" | "4:5";
 export type ClipLength = "auto" | "short" | "medium" | "long" | "xl";
@@ -32,7 +36,11 @@ export type ClipEdits = {
   preset: string;
   captionStyle: string;
   captionY: number; // 0..1 of frame height (center of caption block)
+  /** 0..1 of frame width (center of caption block); 0.5 when absent */
+  captionX?: number;
   captionScale: number;
+  /** the creator's own font and colours on top of the caption style */
+  captionCustom?: { font?: CaptionFont; color?: string; activeColor?: string; strokeColor?: string };
   wordsPerPage: number;
   uppercase: boolean;
   emojis: boolean;
@@ -40,10 +48,17 @@ export type ClipEdits = {
   hookTitle: string;
   showHookTitle: boolean;
   hookStyle: HookStyle;
+  /** on-screen hook: offset from its default spot (fractions of the frame), size and time on screen */
+  hookX?: number;
+  hookY?: number;
+  hookScale?: number;
+  hookDuration?: number;
   layout: Layout;
   background?: string; // split layout: bottom half
   reframe: "auto" | "center" | "manual";
   manualX: number; // 0..1 crop center when manual
+  /** framing chosen per scene (face, main element, whole frame, split screen) — see engine/framing.ts */
+  smartFrame?: boolean;
   zoomMode: ZoomMode; // used when the virtual camera is off
   zoomStrength: number; // 0..1
   multicam: boolean; // one camera becomes several framings, cut on the speech
@@ -61,7 +76,19 @@ export type ClipEdits = {
   removeSilence: boolean;
   minSilence: number; // seconds
   progressBar: boolean;
-  cta: { enabled: boolean; text: string; style: "pill" | "card" | "arrow" };
+  /** optional call to action: text, look, position (centre, fractions), size, when it shows and for how long */
+  cta: {
+    enabled: boolean;
+    text: string;
+    style: "pill" | "card" | "arrow";
+    x?: number;
+    y?: number;
+    scale?: number;
+    start?: number | null; // seconds from the clip start; null = the last ~3 s
+    duration?: number | null; // null = until the end
+    color?: string;
+    textColor?: string;
+  };
   music: { track: string | null; volume: number; duck: boolean; url?: string; label?: string; bpm?: number };
   wordEdits: Record<number, string>;
   hiddenWords: number[];
@@ -141,6 +168,7 @@ export type Project = {
   fillers: number[]; // indexes of filler words
   retakes: Range[]; // ranges of repeated takes (to remove)
   sceneCuts?: number[]; // cuts already present in the source (an edited video)
+  saliency?: SaliencySample[]; // where the content is, for framing without faces
   clips: Clip[];
   transcriptSource: "whisper" | "local" | "none";
   /** language actually heard in the clip (chosen or detected) — captions and post texts follow it */

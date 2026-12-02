@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { sanitizeTemplates, type EditTemplate } from "@/lib/templates";
 
 // The member's brand kit: default caption, edit recipe, CTA, dictionary and
 // the style learned from a reference video. Follows them to any device.
@@ -14,10 +15,13 @@ type Brand = {
   dictionary?: string;
   styleOverrides?: Record<string, unknown>;
   styleNote?: string;
+  /** "Salvar como modelo" — named looks, and the one applied to new videos */
+  templates?: EditTemplate[];
+  defaultTemplate?: string;
 };
 type Doc = { brand: Brand; notifications?: Record<string, boolean>; updatedAt: string };
 
-const ALLOWED: (keyof Brand)[] = ["captionStyle", "editPreset", "format", "cta", "handle", "dictionary", "styleOverrides", "styleNote"];
+const ALLOWED: (keyof Brand)[] = ["captionStyle", "editPreset", "format", "cta", "handle", "dictionary", "styleOverrides", "styleNote", "templates", "defaultTemplate"];
 
 export async function GET() {
   const session = await getSession();
@@ -40,9 +44,15 @@ export async function PUT(req: Request) {
       const v = body.brand[k];
       if (v === null || v === undefined || v === "") delete brand[k];
       else if (k === "styleOverrides") brand[k] = typeof v === "object" ? (v as Record<string, unknown>) : undefined;
+      else if (k === "templates") {
+        const list = sanitizeTemplates(v);
+        if (!list) return NextResponse.json({ error: "Modelos inválidos" }, { status: 400 });
+        brand.templates = list;
+      }
       else brand[k] = String(v).slice(0, 600) as never;
     }
   }
+  if (brand.defaultTemplate && !brand.templates?.some((t) => t.id === brand.defaultTemplate)) delete brand.defaultTemplate;
   const doc: Doc = { brand, notifications: { ...(prev.notifications ?? {}), ...(body.notifications ?? {}) }, updatedAt: new Date().toISOString() };
   await db.put("settings", session.uid, doc);
   return NextResponse.json({ ok: true, ...doc });

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowCounterClockwise, ArrowsClockwise, Check, Microphone, Pause, Play, Scissors, Sparkle, SpeakerHigh, Trash, WaveSine } from "@phosphor-icons/react";
 import { BACKGROUNDS } from "@/engine/backgrounds";
-import { styleById } from "@/engine/captions";
+import { styleById, type CaptionFont } from "@/engine/captions";
+import { applyTemplate, MAX_TEMPLATES, newTemplateId, templateFromEdits, type EditTemplate } from "@/lib/templates";
 import { FILTERS, type Scene } from "@/engine/compose";
 import { musicPreviewUrl, TRACKS } from "@/engine/music";
 import { applyPreset, EDIT_PRESETS } from "@/engine/presets";
@@ -68,18 +69,148 @@ function Segmented<T extends string>({ value, options, onChange, cols }: { value
 
 // ---------------------------------------------------------------- Estilo
 
+const FONTS: { id: CaptionFont; label: string }[] = [
+  { id: "montserrat", label: "Montserrat" },
+  { id: "anton", label: "Anton" },
+  { id: "bebas", label: "Bebas" },
+  { id: "poppins", label: "Poppins" },
+  { id: "oswald", label: "Oswald" },
+  { id: "rubik", label: "Rubik" },
+  { id: "archivo", label: "Archivo" },
+  { id: "kanit", label: "Kanit" },
+  { id: "bangers", label: "Bangers" },
+  { id: "luckiest", label: "Luckiest" },
+  { id: "lilita", label: "Lilita" },
+  { id: "titan", label: "Titan" },
+  { id: "russo", label: "Russo" },
+  { id: "teko", label: "Teko" },
+  { id: "fredoka", label: "Fredoka" },
+  { id: "blackops", label: "Black Ops" },
+  { id: "bricolage", label: "Bricolage" },
+  { id: "marker", label: "Marker" },
+  { id: "playfair", label: "Playfair" },
+  { id: "caveat", label: "Caveat" },
+];
+
+function ColorField({ label, value, fallback, onChange }: { label: string; value?: string; fallback: string; onChange: (v: string | undefined) => void }) {
+  const hex = /^#[0-9a-f]{6}$/i.test(value ?? "") ? value! : /^#[0-9a-f]{6}$/i.test(fallback) ? fallback : "#ffffff";
+  return (
+    <label className="flex items-center justify-between gap-2 py-1 text-[13px]">
+      <span className="text-ink-2">{label}</span>
+      <span className="flex items-center gap-1.5">
+        <input type="color" value={hex} onChange={(e) => onChange(e.target.value)} className="h-7 w-9 cursor-pointer rounded border border-line bg-transparent" />
+        {value && (
+          <button type="button" onClick={() => onChange(undefined)} className="text-[11px] text-ink-4 underline">
+            padrão
+          </button>
+        )}
+      </span>
+    </label>
+  );
+}
+
+/** "Salvar como modelo" and applying a saved look to this clip. */
+function TemplatesSection({ edits, set }: { edits: ClipEdits; set: SetEdits }) {
+  const [list, setList] = useState<EditTemplate[] | null>(null);
+  const [def, setDef] = useState<string | undefined>();
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { brand?: { templates?: EditTemplate[]; defaultTemplate?: string } } | null) => {
+        if (!alive) return;
+        setList(j?.brand?.templates ?? []);
+        setDef(j?.brand?.defaultTemplate);
+      })
+      .catch(() => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  async function save(next: EditTemplate[], nextDef = def) {
+    const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ brand: { templates: next, defaultTemplate: nextDef ?? null } }) }).catch(() => null);
+    if (!r?.ok) {
+      setMsg("Não foi possível salvar o modelo. Tente de novo.");
+      return false;
+    }
+    setList(next);
+    setDef(nextDef);
+    return true;
+  }
+  async function saveAsTemplate() {
+    const name = window.prompt("Nome do modelo", "Meu estilo")?.trim();
+    if (!name) return;
+    const cur = list ?? [];
+    const same = cur.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (!same && cur.length >= MAX_TEMPLATES) return setMsg(`Limite de ${MAX_TEMPLATES} modelos. Exclua um para salvar outro.`);
+    const t: EditTemplate = { id: same?.id ?? newTemplateId(), name: name.slice(0, 60), edits: templateFromEdits(edits), createdAt: new Date().toISOString() };
+    if (await save(same ? cur.map((x) => (x.id === same.id ? t : x)) : [...cur, t])) setMsg(same ? `Modelo “${t.name}” atualizado.` : `Modelo “${t.name}” salvo. Ele aparece na tela de envio.`);
+  }
+  return (
+    <Section title="Modelos" hint="Salva legenda, CTA, enquadramento, tela dividida, zoom, transições, sons e cores">
+      <button type="button" onClick={saveAsTemplate} className="btn btn-primary btn-sm h-9 w-full text-sm">
+        Salvar como modelo
+      </button>
+      {list && list.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {list.map((t) => (
+            <li key={t.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px]">
+              <span className="flex-1 truncate font-medium">{t.name}</span>
+              <button type="button" className="text-xs font-semibold text-accent" onClick={() => set(applyTemplate(edits, t.edits))}>
+                Aplicar
+              </button>
+              <button type="button" className={cn("text-xs", def === t.id ? "font-semibold text-mint" : "text-ink-3")} onClick={() => save(list, def === t.id ? undefined : t.id)} title="Usar automaticamente em vídeos novos">
+                {def === t.id ? "Padrão ✓" : "Padrão"}
+              </button>
+              <button type="button" aria-label={`Excluir ${t.name}`} className="text-ink-4 hover:text-red-500" onClick={() => window.confirm(`Excluir o modelo “${t.name}”?`) && save(list.filter((x) => x.id !== t.id), def === t.id ? undefined : def)}>
+                <Trash className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className="mt-2 text-xs text-ink-3">{msg}</p>}
+    </Section>
+  );
+}
+
 export function StylePanel({ edits, set }: { edits: ClipEdits; set: SetEdits }) {
   const style = styleById(edits.captionStyle);
+  const custom = edits.captionCustom ?? {};
+  const setCustom = (p: Partial<NonNullable<ClipEdits["captionCustom"]>>) => {
+    const next = { ...custom, ...p };
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
+    set({ captionCustom: Object.keys(next).length ? next : undefined });
+  };
   return (
     <>
+      <TemplatesSection edits={edits} set={set} />
       <Section title="Estilo da legenda" hint={`${style.name} · a palavra falada acende no ritmo da voz`}>
         <CaptionStylePicker value={edits.captionStyle} onChange={(id) => set({ captionStyle: id, wordsPerPage: styleById(id).words })} compact />
       </Section>
       <Section title="Ajustes">
         <Slider label="Tamanho" value={edits.captionScale} min={0.6} max={1.5} step={0.05} onChange={(v) => set({ captionScale: v })} format={(v) => `${Math.round(v * 100)}%`} />
         <Slider label="Posição vertical" value={edits.captionY} min={0.12} max={0.92} step={0.01} onChange={(v) => set({ captionY: v })} format={(v) => `${Math.round(v * 100)}%`} />
+        <Slider label="Posição horizontal" value={edits.captionX ?? 0.5} min={0.1} max={0.9} step={0.01} onChange={(v) => set({ captionX: v })} format={(v) => (Math.abs(v - 0.5) < 0.005 ? "centro" : `${Math.round(v * 100)}%`)} />
         <Slider label="Palavras por vez" value={edits.wordsPerPage} min={1} max={7} step={1} onChange={(v) => set({ wordsPerPage: v })} format={(v) => String(v)} />
         <Toggle on={edits.uppercase && style.uppercase} onChange={(v) => set({ uppercase: v })} label="Caixa alta" />
+      </Section>
+      <Section title="Fonte e cores" hint="Por cima do estilo escolhido · “padrão” volta ao original">
+        <label className="flex items-center justify-between gap-2 py-1 text-[13px]">
+          <span className="text-ink-2">Fonte</span>
+          <select className="input h-8 w-40 py-0 text-[13px]" value={custom.font ?? style.font} onChange={(e) => setCustom({ font: e.target.value === style.font ? undefined : (e.target.value as CaptionFont) })}>
+            {FONTS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+                {f.id === style.font ? " (do estilo)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ColorField label="Texto" value={custom.color} fallback={style.color} onChange={(v) => setCustom({ color: v })} />
+        <ColorField label="Palavra falada / destaque" value={custom.activeColor} fallback={style.active.color} onChange={(v) => setCustom({ activeColor: v })} />
+        {style.stroke && <ColorField label="Contorno" value={custom.strokeColor} fallback={style.stroke.color} onChange={(v) => setCustom({ strokeColor: v })} />}
         <Toggle on={edits.keywordHighlight} onChange={(v) => set({ keywordHighlight: v })} label="Destacar palavras-chave" hint="números, dinheiro e palavras fortes em outra cor" />
         <Toggle on={edits.emojis} onChange={(v) => set({ emojis: v })} label="Emojis automáticos" />
         <Toggle
@@ -401,16 +532,25 @@ export function FramePanel({ edits, set, hasFaces, onFormatAll }: { edits: ClipE
           )}
         </Section>
       )}
-      <Section title="Enquadramento" hint={hasFaces ? "Rosto detectado — a câmera segue você" : "Nenhum rosto detectado neste trecho"}>
+      <Section title="Enquadramento" hint={hasFaces ? "Rosto detectado — a câmera segue você" : "Nenhum rosto neste trecho — o Clipo segue o elemento principal ou mostra o quadro inteiro"}>
         <Segmented
           value={edits.reframe}
           options={[
-            { id: "auto", label: "Seguir rosto" },
+            { id: "auto", label: "Automático" },
             { id: "center", label: "Centro" },
             { id: "manual", label: "Manual" },
           ]}
           onChange={(v) => set({ reframe: v })}
         />
+        {vertical && edits.reframe === "auto" && edits.layout === "fill" && (
+          <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
+            <input type="checkbox" className="mt-0.5" checked={edits.smartFrame !== false} onChange={(ev) => set({ smartFrame: ev.target.checked })} />
+            <span className="text-[13px] leading-snug">
+              <span className="font-semibold">Enquadramento inteligente por cena</span>
+              <span className="block text-xs text-ink-3">Segue o rosto ou o elemento principal; sem rosto e com conteúdo espalhado, mostra o quadro inteiro com fundo desfocado; gameplay com webcam vira tela dividida. Trocas suaves dentro da mesma cena.</span>
+            </span>
+          </label>
+        )}
         {edits.reframe === "manual" && (
           <Slider label="Posição horizontal" value={edits.manualX} min={0} max={1} step={0.01} onChange={(v) => set({ manualX: v })} format={(v) => `${Math.round(v * 100)}%`} />
         )}
@@ -432,7 +572,7 @@ const HOOK_STYLES: { id: HookStyle; label: string }[] = [
   { id: "minimal", label: "Limpo" },
 ];
 
-export function HookPanel({ project, clip, set, aiEnabled = false }: { project: Project; clip: Clip; set: SetEdits; aiEnabled?: boolean }) {
+export function HookPanel({ project, clip, set, aiEnabled = false, duration }: { project: Project; clip: Clip; set: SetEdits; aiEnabled?: boolean; duration?: number }) {
   const e = clip.edits;
   const [aiTitles, setAiTitles] = useState<string[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
@@ -470,6 +610,19 @@ export function HookPanel({ project, clip, set, aiEnabled = false }: { project: 
         <div className="mt-3">
           <Segmented value={e.hookStyle} options={HOOK_STYLES} onChange={(v) => set({ hookStyle: v, showHookTitle: true })} cols={4} />
         </div>
+        {e.showHookTitle && (
+          <div className="mt-3">
+            <Slider label="Tamanho" value={e.hookScale ?? 1} min={0.6} max={1.6} step={0.05} onChange={(v) => set({ hookScale: v })} format={(v) => `${Math.round(v * 100)}%`} />
+            <Slider label="Tempo na tela" value={e.hookDuration ?? 3.2} min={1} max={Math.max(1.5, Math.min(10, (duration ?? 10) - 0.5))} step={0.1} onChange={(v) => set({ hookDuration: v })} format={(v) => `${v.toFixed(1)} s`} />
+            {(e.hookX || e.hookY) ? (
+              <button type="button" className="mt-1 text-xs text-ink-3 underline" onClick={() => set({ hookX: 0, hookY: 0 })}>
+                Voltar o gancho para a posição padrão
+              </button>
+            ) : (
+              <p className="text-[11px] text-ink-4">Pause a prévia e arraste o gancho para mudar de lugar.</p>
+            )}
+          </div>
+        )}
         <div className="mb-2 mt-4 flex items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
             <Sparkle weight="fill" className="size-3.5 text-butter" /> Sugestões
@@ -495,9 +648,9 @@ export function HookPanel({ project, clip, set, aiEnabled = false }: { project: 
         </div>
       </Section>
       <NarrationSection clip={clip} set={set} />
-      <Section title="Chamada para ação (CTA)" hint="Aparece nos últimos 3 segundos">
+      <Section title="Chamada para ação (CTA)" hint="Opcional · arraste na prévia para mover">
         <Toggle on={e.cta.enabled} onChange={(v) => set({ cta: { ...e.cta, enabled: v } })} label="Mostrar CTA" />
-        <input value={e.cta.text} onChange={(ev) => set({ cta: { ...e.cta, text: ev.target.value } })} maxLength={40} className="input mt-2 text-sm" />
+        <input value={e.cta.text} onChange={(ev) => set({ cta: { ...e.cta, text: ev.target.value } })} maxLength={40} className="input mt-2 text-sm" placeholder="Escreva sua chamada" />
         <div className="mt-2 flex flex-wrap gap-1.5">
           {CTA_PRESETS.map((p) => (
             <button key={p} type="button" onClick={() => set({ cta: { ...e.cta, text: p, enabled: true } })} className="chip cursor-pointer hover:border-line-3">
@@ -516,6 +669,30 @@ export function HookPanel({ project, clip, set, aiEnabled = false }: { project: 
             onChange={(v) => set({ cta: { ...e.cta, style: v } })}
           />
         </div>
+        {e.cta.enabled && (
+          <div className="mt-3">
+            <Slider label="Tamanho" value={e.cta.scale ?? 1} min={0.6} max={1.8} step={0.05} onChange={(v) => set({ cta: { ...e.cta, scale: v } })} format={(v) => `${Math.round(v * 100)}%`} />
+            <Toggle
+              on={e.cta.start === undefined || e.cta.start === null}
+              onChange={(v) => set({ cta: { ...e.cta, start: v ? null : Math.max(0, Math.round(((duration ?? 10) - 3) * 10) / 10), duration: v ? null : (e.cta.duration ?? 3) } })}
+              label="Nos últimos 3 segundos"
+              hint="desligue para escolher quando aparece e por quanto tempo"
+            />
+            {e.cta.start !== undefined && e.cta.start !== null && (
+              <>
+                <Slider label="Aparece em" value={e.cta.start} min={0} max={Math.max(1, (duration ?? 10) - 0.5)} step={0.1} onChange={(v) => set({ cta: { ...e.cta, start: v } })} format={(v) => `${v.toFixed(1)} s`} />
+                <Slider label="Duração" value={e.cta.duration ?? 3} min={0.5} max={Math.max(1, duration ?? 10)} step={0.1} onChange={(v) => set({ cta: { ...e.cta, duration: v } })} format={(v) => `${v.toFixed(1)} s`} />
+              </>
+            )}
+            <ColorField label="Cor do fundo" value={e.cta.color} fallback={e.cta.style === "card" ? "#ffffff" : "#FF5B3A"} onChange={(v) => set({ cta: { ...e.cta, color: v } })} />
+            <ColorField label="Cor do texto" value={e.cta.textColor} fallback={e.cta.style === "card" ? "#120d07" : "#170804"} onChange={(v) => set({ cta: { ...e.cta, textColor: v } })} />
+            {(e.cta.x !== undefined || e.cta.y !== undefined) && (
+              <button type="button" className="mt-1 text-xs text-ink-3 underline" onClick={() => set({ cta: { ...e.cta, x: undefined, y: undefined } })}>
+                Voltar o CTA para a posição padrão
+              </button>
+            )}
+          </div>
+        )}
       </Section>
     </>
   );

@@ -2,13 +2,35 @@
 
 import { CanvasSink } from "mediabunny";
 import { openInput } from "./media";
-import type { FaceSample, Range } from "./types";
+import type { FaceSample, Range, SaliencySample } from "./types";
+
+/** Detail (edges) + motion per column of a tiny grayscale frame: where the content is without a face. */
+function columnEnergy(gray: Float32Array, prev: Float32Array | null, w: number, h: number, bins = 16): number[] {
+  const cols = new Float32Array(bins);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const g = Math.abs(gray[i + 1] - gray[i - 1]) + Math.abs(gray[i + w] - gray[i - w]);
+      const m = prev ? Math.abs(gray[i] - prev[i]) : 0;
+      cols[Math.min(bins - 1, Math.floor((x / w) * bins))] += g * 0.5 + m * 1.5;
+    }
+  }
+  const max = Math.max(1e-6, ...cols);
+  return Array.from(cols, (v) => Math.round((v / max) * 255));
+}
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 
 /** Detects the main face only inside the given ranges (the clips), `fps` times per second. */
-export async function trackFaces(file: Blob, ranges: Range[], fps = 2, onProgress?: (p: number) => void, sceneCuts?: number[]): Promise<FaceSample[]> {
+export async function trackFaces(
+  file: Blob,
+  ranges: Range[],
+  fps = 2,
+  onProgress?: (p: number) => void,
+  sceneCuts?: number[],
+  saliency?: SaliencySample[],
+): Promise<FaceSample[]> {
   const { FaceDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
   const vision = await FilesetResolver.forVisionTasks(WASM);
   let detector: import("@mediapipe/tasks-vision").FaceDetector;
@@ -41,6 +63,13 @@ export async function trackFaces(file: Blob, ranges: Range[], fps = 2, onProgres
     const tctx = tiny?.getContext("2d", { willReadFrequently: true }) ?? null;
     let prevHist: Float32Array | null = null;
     let prevT = -1;
+    // content map for framing without faces (48×27 is enough to tell where things are)
+    const SW = 48;
+    const SH = 27;
+    const small = saliency && typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(SW, SH) : null;
+    const sctx = small?.getContext("2d", { willReadFrequently: true }) ?? null;
+    let prevGray: Float32Array | null = null;
+    let prevGrayT = -9;
     for await (const wc of sink.canvasesAtTimestamps(times)) {
       i++;
       if (wc) {
@@ -55,17 +84,34 @@ export async function trackFaces(file: Blob, ranges: Range[], fps = 2, onProgres
           if (prevHist && wc.timestamp - prevT < 1.2) {
             let d = 0;
             for (let k = 0; k < 16; k++) d += Math.abs(hist[k] - prevHist[k]);
-            if (d > 0.55) sceneCuts.push(Math.round(((wc.timestamp + prevT) / 2) * 100) / 100);
+            if (d > 0.55) {
+              sceneCuts.push(Math.round(((wc.timestamp + prevT) / 2) * 100) / 100);
+              prevGray = null; // motion across a cut means nothing
+            }
           }
           prevHist = hist;
           prevT = wc.timestamp;
         }
+        if (sctx && saliency) {
+          sctx.drawImage(wc.canvas as CanvasImageSource, 0, 0, SW, SH);
+          const px = sctx.getImageData(0, 0, SW, SH).data;
+          const gray = new Float32Array(SW * SH);
+          for (let k = 0; k < gray.length; k++) gray[k] = (px[k * 4] * 3 + px[k * 4 + 1] * 6 + px[k * 4 + 2]) / 10;
+          const motion = prevGray && wc.timestamp - prevGrayT < 1.2 ? prevGray : null;
+          saliency.push({ t: Math.round(wc.timestamp * 100) / 100, cols: columnEnergy(gray, motion, SW, SH) });
+          prevGray = gray;
+          prevGrayT = wc.timestamp;
+        }
         const res = detector.detect(wc.canvas as HTMLCanvasElement);
-        const best = (res.detections ?? [])
+        const found = (res.detections ?? [])
           .filter((d: import("@mediapipe/tasks-vision").Detection) => d.boundingBox)
-          .sort((a: import("@mediapipe/tasks-vision").Detection, b: import("@mediapipe/tasks-vision").Detection) => b.boundingBox!.width * b.boundingBox!.height - a.boundingBox!.width * a.boundingBox!.height)[0];
+          .sort((a: import("@mediapipe/tasks-vision").Detection, b: import("@mediapipe/tasks-vision").Detection) => b.boundingBox!.width * b.boundingBox!.height - a.boundingBox!.width * a.boundingBox!.height);
+        const best = found[0];
         if (best?.boundingBox) {
           const b = best.boundingBox;
+          // everyone big enough to matter (≥ 25% of the main face's area): used to frame a group
+          const area = b.width * b.height;
+          const group = found.filter((d: import("@mediapipe/tasks-vision").Detection) => d.boundingBox!.width * d.boundingBox!.height >= area * 0.25 && (d.categories?.[0]?.score ?? 0.5) >= 0.5);
           out.push({
             t: wc.timestamp,
             x: (b.originX + b.width / 2) / cw,
@@ -73,6 +119,9 @@ export async function trackFaces(file: Blob, ranges: Range[], fps = 2, onProgres
             w: b.width / cw,
             h: b.height / ch,
             score: best.categories?.[0]?.score ?? 0.5,
+            n: group.length,
+            x0: Math.min(...group.map((d: import("@mediapipe/tasks-vision").Detection) => d.boundingBox!.originX)) / cw,
+            x1: Math.max(...group.map((d: import("@mediapipe/tasks-vision").Detection) => d.boundingBox!.originX + d.boundingBox!.width)) / cw,
           });
         }
       }

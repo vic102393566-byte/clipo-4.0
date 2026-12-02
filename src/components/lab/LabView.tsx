@@ -93,6 +93,9 @@ function LiveLab() {
           <p className="mt-3 text-ink-3">
             Cada post publicado pelo Clipo guarda o tipo de gancho, a duração e o estilo de legenda. Aqui eles são comparados com a sua própria mediana na mesma rede — com os números reais das redes.
           </p>
+          <p className="mt-3 text-xs text-ink-4">
+            <span className="font-semibold text-mint">Métricas reais</span> vêm das redes (via Zernio). Barras com menos de 3 posts são indicativas, não conclusões. A nota dos cortes é uma estimativa do Clipo e não entra aqui.
+          </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {(["all", ...PLATFORM_LIST] as const).map((p) => (
@@ -215,6 +218,9 @@ function LabInner() {
           </h1>
           <p className="mt-3 text-ink-3">
             Cada corte é comparado com a sua própria mediana na mesma rede — assim um dia bom ou um tema quente não engana a conclusão.
+          </p>
+          <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-butter/60 bg-butter/10 px-3 py-1 text-xs font-semibold text-ink-2">
+            Dados de exemplo (simulados) — esta é a conta de demonstração. Nenhum número aqui é real.
           </p>
         </div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto">

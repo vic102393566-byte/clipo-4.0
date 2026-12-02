@@ -4,6 +4,7 @@ import { capHighlights, captionWords, emojiFor, paginate, styleById, TONE_COLOR,
 import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement";
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
 import { faceSizePath, faceYPath } from "./face";
+import { framingAt, planFraming, SPLIT_TOP, type CamBox, type FrameState } from "./framing";
 import { trackBpm } from "./music";
 import { eventsFor } from "./sfx";
 import { buildTimeline, type Timeline } from "./timing";
@@ -30,6 +31,8 @@ export type Scene = {
   cues: Cue[]; // every sound effect, in output time
   faceY: (t: number) => number;
   faceH: (t: number) => number | null;
+  /** smart framing per scene (face / main element / whole frame / split); null = classic crop */
+  framing: ((t: number) => FrameState | null) | null;
   cal: Calibration; // category calibration (zoom ceiling, transitions, silences)
   scratch?: AnyCanvas; // tiny canvas used for the cheap blur
   noise?: AnyCanvas; // film grain tile
@@ -46,11 +49,16 @@ export const FILTERS: Record<FilterId, { label: string; css: string; swatch: str
   drama: { label: "Drama", css: "contrast(1.3) saturate(1.2) brightness(0.9)", swatch: "linear-gradient(135deg,#200,#c33)" },
 };
 
-/** When the hook title and the CTA show, so they never overlap on short clips. */
-export function overlayTimes(duration: number) {
-  const hookEnd = Math.min(3.2, Math.max(1.2, duration - 0.3));
-  const ctaStart = duration >= 6.5 ? Math.max(hookEnd + 0.4, duration - 2.8) : null;
-  return { hookEnd, ctaStart };
+/**
+ * When the hook title and the CTA show. Defaults keep them apart on short clips;
+ * the creator can set the hook's time on screen and the CTA's start and length.
+ */
+export function overlayTimes(duration: number, e?: Pick<Clip["edits"], "hookDuration" | "cta">) {
+  const hookEnd = e?.hookDuration ? Math.min(Math.max(0.8, e.hookDuration), Math.max(0.8, duration - 0.3)) : Math.min(3.2, Math.max(1.2, duration - 0.3));
+  let ctaStart: number | null = duration >= 6.5 ? Math.max(hookEnd + 0.4, duration - 2.8) : null;
+  if (e?.cta.start !== undefined && e.cta.start !== null) ctaStart = Math.min(Math.max(0, e.cta.start), Math.max(0, duration - 0.5));
+  const ctaEnd = ctaStart === null ? null : e?.cta.duration ? Math.min(duration, ctaStart + Math.max(0.5, e.cta.duration)) : duration;
+  return { hookEnd, ctaStart, ctaEnd };
 }
 
 export function outputSize(format: Format, long = 1920) {
@@ -68,7 +76,7 @@ export function outputSize(format: Format, long = 1920) {
 }
 
 export function buildScene(
-  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts">,
+  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency">,
   clip: Clip,
   cropX: (t: number) => number,
   fonts: Record<CaptionFont, string>,
@@ -127,7 +135,23 @@ export function buildScene(
       })
     : null;
   const cues = plan ? plan.cues : eventsFor(e.sfx, sfx);
-  return { clip, timeline, pages, cropX, fonts, emphasis, cuts, sfx, plan, cues, faceY: faceYPath(project.faces, project.sceneCuts), faceH: faceSizePath(project.faces), cal };
+
+  // smart framing: only on the automatic crop of a filled frame (manual choices always win)
+  let framing: Scene["framing"] = null;
+  const srcAspect = project.file.width && project.file.height ? project.file.width / project.file.height : 0;
+  if (e.smartFrame !== false && e.reframe === "auto" && e.layout === "fill" && srcAspect) {
+    const out = outputSize(e.format, 1920);
+    const spans = planFraming({
+      faces: project.faces,
+      saliency: project.saliency ?? [],
+      sceneCuts: project.sceneCuts ?? [],
+      ranges: [{ s: from - 0.5, e: to + 0.5 }],
+      srcAspect,
+      outAspect: out.width / out.height,
+    });
+    framing = (t: number) => framingAt(spans, t, cropX);
+  }
+  return { clip, timeline, pages, cropX, fonts, emphasis, cuts, sfx, plan, cues, faceY: faceYPath(project.faces, project.sceneCuts), faceH: faceSizePath(project.faces), framing, cal };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -193,6 +217,37 @@ function drawSource(ctx: Ctx2D, src: CanvasImageSource, srcW: number, srcH: numb
   const sx = Math.min(srcW - cw, Math.max(0, cx * srcW - cw / 2));
   const sy = Math.min(srcH - ch, Math.max(0, cy * srcH - ch / 2));
   ctx.drawImage(src, sx, sy, cw, ch, dx, dy, dw, dh);
+}
+
+/** Whole picture over a blurred copy of itself (no content lost). */
+function drawFit(ctx: Ctx2D, scene: Scene, src: CanvasImageSource, srcW: number, srcH: number, W: number, H: number, zoom: number) {
+  drawBlurred(ctx, scene, src, srcW, srcH, 0, 0, W, H);
+  // a band on vertical frames, pillars on wide ones
+  const fit = Math.min(W / srcW, (H * (H > W ? 0.62 : 1)) / srcH);
+  const w2 = srcW * fit;
+  const fh = srcH * fit;
+  drawSource(ctx, src, srcW, srcH, (W - w2) / 2, (H - fh) / 2 - (H > W ? H * 0.04 : 0), w2, fh, 0.5, Math.min(1.08, zoom));
+}
+
+/** Gameplay with a webcam: the webcam fills the top band, the game the rest. */
+function drawSplitCam(ctx: Ctx2D, src: CanvasImageSource, srcW: number, srcH: number, W: number, H: number, cam: CamBox, gameX: number) {
+  const topH = Math.round(H * SPLIT_TOP);
+  // webcam: crop around the box with the band's aspect, never outside the picture
+  const aspect = W / topH;
+  let ch = cam.h * srcH;
+  let cw = ch * aspect;
+  if (cw > srcW) {
+    cw = srcW;
+    ch = cw / aspect;
+  }
+  const cx = (cam.x + cam.w / 2) * srcW;
+  const cy = (cam.y + cam.h / 2) * srcH;
+  const sx = Math.min(srcW - cw, Math.max(0, cx - cw / 2));
+  const sy = Math.min(srcH - ch, Math.max(0, cy - ch / 2));
+  ctx.drawImage(src, sx, sy, cw, ch, 0, 0, W, topH);
+  drawSource(ctx, src, srcW, srcH, 0, topH, W, H - topH, gameX, 1, 0.5);
+  ctx.fillStyle = "rgba(0,0,0,0.85)";
+  ctx.fillRect(0, topH - 2, W, 4);
 }
 
 function drawBlurred(ctx: Ctx2D, scene: Scene, src: CanvasImageSource, srcW: number, srcH: number, x: number, y: number, w: number, h: number) {
@@ -296,7 +351,8 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     offsetX = W * 0.32 * Math.pow(1 - tr.p, 2) * (tr.i % 2 ? -1 : 1);
     blur = 8 * (1 - tr.p);
   }
-  const faceX = e.reframe === "manual" ? e.manualX : e.reframe === "auto" ? scene.cropX(tSrc) : 0.5;
+  const fr = scene.framing ? scene.framing(tSrc) : null;
+  const faceX = e.reframe === "manual" ? e.manualX : e.reframe === "auto" ? (fr && (fr.mode === "face" || fr.mode === "subject") ? fr.cx : scene.cropX(tSrc)) : 0.5;
   let cx = faceX;
   let cy = 0.46;
   let cwFrac = 1;
@@ -324,13 +380,21 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     if ("filter" in ctx) ctx.filter = f || "none";
     ctx.save();
     ctx.translate(offsetX, offsetY);
-    if (e.layout === "blur") {
-      drawBlurred(ctx, scene, src, srcW, srcH, 0, 0, W, H);
-      // fit the whole picture: a band on vertical frames, pillars on wide ones
-      const fit = Math.min(W / srcW, (H * (H > W ? 0.62 : 1)) / srcH);
-      const w2 = srcW * fit;
-      const fh = srcH * fit;
-      drawSource(ctx, src, srcW, srcH, (W - w2) / 2, (H - fh) / 2 - (H > W ? H * 0.04 : 0), w2, fh, 0.5, Math.min(1.08, zoom));
+    if (fr && e.layout === "fill") {
+      // one framing, or two cross-fading inside the same scene
+      const paint = (s: { mode: string; cx: number; cam?: CamBox }, current: boolean) => {
+        if (s.mode === "fit") drawFit(ctx, scene, src, srcW, srcH, W, H, zoom);
+        else if (s.mode === "split" && s.cam && H > W) drawSplitCam(ctx, src, srcW, srcH, W, H, s.cam, s.cx);
+        else drawSource(ctx, src, srcW, srcH, 0, 0, W, H, current ? cx : s.cx, zoom, cy);
+      };
+      if (fr.prev && fr.blend < 1) {
+        paint(fr.prev, false);
+        ctx.globalAlpha = fr.blend;
+        paint(fr, true);
+        ctx.globalAlpha = 1;
+      } else paint(fr, true);
+    } else if (e.layout === "blur") {
+      drawFit(ctx, scene, src, srcW, srcH, W, H, zoom);
     } else if (e.layout === "split" && H > W) {
       drawSource(ctx, src, srcW, srcH, 0, 0, W, H / 2, cx, zoom, 0.45);
       const bg = (e.background ?? "blur") as BackgroundId;
@@ -385,8 +449,10 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     const fh = e.reframe === "auto" && src ? scene.faceH(tMid) : null;
     if (fh !== null && src) {
       const fy = scene.faceY(tMid);
-      if (e.layout === "fill") face = faceBandFill(fy, fh, cy, chFrac);
-      else if (e.layout === "blur" && H > W) {
+      // the framing actually on screen (smart framing may show the whole picture or a split)
+      const shown = fr?.mode === "fit" ? "blur" : fr?.mode === "split" ? "split" : e.layout;
+      if (shown === "fill") face = faceBandFill(fy, fh, cy, chFrac);
+      else if (shown === "blur" && H > W) {
         const fit = Math.min(W / srcW, (H * 0.62) / srcH);
         const bandH = (srcH * fit) / H;
         face = faceBandFit(fy, fh, (1 - bandH) / 2 - 0.04, bandH);
@@ -398,9 +464,20 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     if (o.kind === "badge") drawBadge(ctx, W, H, base, o, tOut, scene);
     else if (o.kind === "emoji") drawEmoji(ctx, W, H, base, o, tOut, faceOutX);
   }
-  const ov = overlayTimes(timeline.duration);
-  if (e.showHookTitle && e.hookTitle && tOut < ov.hookEnd) drawHookTitle(ctx, W, H, base, e.hookTitle, tOut, scene, ov.hookEnd);
-  if (e.cta.enabled && e.cta.text && ov.ctaStart !== null && tOut > ov.ctaStart) drawCta(ctx, W, H, base, e.cta.text, tOut - ov.ctaStart, scene, e.cta.style);
+  const ov = overlayTimes(timeline.duration, e);
+  if (e.showHookTitle && e.hookTitle && tOut < ov.hookEnd) {
+    // moved and resized by the creator around its default spot
+    const ax = W / 2;
+    const ay = H * 0.2;
+    const s = Math.min(2, Math.max(0.5, e.hookScale ?? 1));
+    ctx.save();
+    ctx.translate(ax + (e.hookX ?? 0) * W, ay + (e.hookY ?? 0) * H);
+    ctx.scale(s, s);
+    ctx.translate(-ax, -ay);
+    drawHookTitle(ctx, W, H, base, e.hookTitle, tOut, scene, ov.hookEnd);
+    ctx.restore();
+  }
+  if (e.cta.enabled && e.cta.text && ov.ctaStart !== null && ov.ctaEnd !== null && tOut > ov.ctaStart && tOut <= ov.ctaEnd + 1e-3) drawCta(ctx, W, H, base, e.cta.text, tOut - ov.ctaStart, scene, e.cta.style);
   if (e.progressBar) {
     const h = Math.max(5, Math.round(H * 0.0045));
     ctx.fillStyle = "rgba(255,255,255,0.22)";
@@ -616,9 +693,22 @@ function setSpacing(ctx: Ctx2D, px: number) {
   if ("letterSpacing" in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${px.toFixed(1)}px`;
 }
 
+/** The caption style with the creator's font and colours on top. */
+export function customStyle(style: CaptionStyle, c: Clip["edits"]["captionCustom"]): CaptionStyle {
+  if (!c) return style;
+  return {
+    ...style,
+    font: c.font ?? style.font,
+    color: c.color ?? style.color,
+    stroke: style.stroke && c.strokeColor ? { ...style.stroke, color: c.strokeColor } : style.stroke,
+    active: c.activeColor ? { ...style.active, color: c.activeColor } : style.active,
+    keyword: c.activeColor ?? style.keyword,
+  };
+}
+
 function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: CaptionPage, t: number, scene: Scene, face: Band | null = null) {
   const e = scene.clip.edits;
-  const style = styleById(e.captionStyle);
+  const style = customStyle(styleById(e.captionStyle), e.captionCustom);
   const size = style.size * base * e.captionScale * (W > H ? 0.8 : 1);
   const upper = style.uppercase && e.uppercase;
   ctx.save();
@@ -680,6 +770,10 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
       break;
   }
   ctx.globalAlpha = alpha;
+  // horizontal position chosen by the creator, kept inside the frame
+  const widest = Math.max(...lines.map((l) => l.width), 0);
+  const room = Math.max(0, (W - widest) / 2 - W * 0.04);
+  ctx.translate(Math.min(room, Math.max(-room, ((e.captionX ?? 0.5) - 0.5) * W)), 0);
   ctx.translate(W / 2, cy + dy);
   ctx.rotate(((style.rotate ?? 0) * Math.PI) / 180);
   ctx.scale(sc, sc);
@@ -998,7 +1092,10 @@ function drawHookTitle(ctx: Ctx2D, W: number, H: number, base: number, text: str
 }
 
 function drawCta(ctx: Ctx2D, W: number, H: number, base: number, text: string, t: number, scene: Scene, kind: "pill" | "card" | "arrow") {
-  const size = base * 0.05;
+  const c = scene.clip.edits.cta;
+  const size = base * 0.05 * Math.min(2, Math.max(0.5, c.scale ?? 1));
+  const bg = c.color ?? (kind === "card" ? "#ffffff" : "#FF5B3A");
+  const fg = c.textColor ?? (kind === "card" ? "#120d07" : "#170804");
   const p = Math.max(0.01, easeBack(t / 0.45));
   ctx.save();
   ctx.font = `800 ${Math.round(size)}px ${scene.fonts.bricolage || "sans-serif"}`;
@@ -1009,34 +1106,36 @@ function drawCta(ctx: Ctx2D, W: number, H: number, base: number, text: string, t
   const plus = size * 1.25;
   const w = tw + size * 1.4 + (kind === "pill" ? plus : 0);
   const h = size * 2.1;
-  const y = H * (W > H ? 0.18 : 0.2);
-  ctx.translate(W / 2, y);
+  const y = H * (c.y ?? (W > H ? 0.18 : 0.2));
+  const x = W * (c.x ?? 0.5);
+  // never outside the frame, wherever it was dragged
+  ctx.translate(Math.min(W - w / 2, Math.max(w / 2, x)), Math.min(H - h, Math.max(h, y)));
   ctx.scale(p, p);
   ctx.shadowColor = "rgba(0,0,0,0.4)";
   ctx.shadowBlur = size * 0.8;
   ctx.shadowOffsetY = size * 0.25;
-  ctx.fillStyle = kind === "card" ? "#ffffff" : "#FF5B3A";
+  ctx.fillStyle = bg;
   roundRect(ctx, -w / 2, -h / 2, w, h, kind === "card" ? size * 0.4 : h / 2);
   ctx.fill();
   ctx.shadowColor = "transparent";
   if (kind === "pill") {
-    ctx.fillStyle = "#170804";
+    ctx.fillStyle = fg;
     ctx.beginPath();
     ctx.arc(-w / 2 + h / 2 + size * 0.1, 0, size * 0.62, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#FF5B3A";
+    ctx.fillStyle = bg;
     ctx.fillRect(-w / 2 + h / 2 + size * 0.1 - size * 0.32, -size * 0.07, size * 0.64, size * 0.14);
     ctx.fillRect(-w / 2 + h / 2 + size * 0.1 - size * 0.07, -size * 0.32, size * 0.14, size * 0.64);
   }
-  ctx.fillStyle = kind === "card" ? "#120d07" : "#170804";
+  ctx.fillStyle = fg;
   ctx.fillText(label, kind === "pill" ? plus / 2 : 0, size * 0.04);
   ctx.restore();
 }
 
 // ---------------------------------------------------------------- fonts
 
-export async function ensureFonts(fonts: Record<CaptionFont, string>, styleId: string) {
-  const style = styleById(styleId);
+export async function ensureFonts(fonts: Record<CaptionFont, string>, styleId: string, custom?: Clip["edits"]["captionCustom"]) {
+  const style = customStyle(styleById(styleId), custom);
   try {
     await Promise.all([document.fonts.load(`${style.italic ? "italic " : ""}${style.weight} 48px ${fonts[style.font]}`), document.fonts.load(`800 48px ${fonts.bricolage}`)]);
   } catch {}

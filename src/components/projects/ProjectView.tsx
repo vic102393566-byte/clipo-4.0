@@ -458,7 +458,7 @@ function ScoreBreakdownView({ clip }: { clip: Clip }) {
         </ul>
       )}
       <p className="mt-2 text-[10px] text-ink-4">
-        {info.source === "ia" ? "Nota da IA combinada com ritmo e duração medidos no áudio." : "Nota calculada pelas regras do Clipo: gancho, clareza, conteúdo, ritmo e duração."}
+        {info.source === "ia" ? "Nota da IA combinada com ritmo e duração medidos no áudio." : "Nota calculada pelas regras do Clipo: gancho, clareza, conteúdo, ritmo e duração."} É uma estimativa para ordenar os cortes, não uma garantia de alcance ou viralização.
       </p>
     </div>
   );

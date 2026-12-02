@@ -269,7 +269,8 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
     removeSilence: settings.removeSilence,
     minSilence: 0.45,
     progressBar: true,
-    cta: { enabled: true, text: settings.cta || "Siga para mais dicas", style: "pill" },
+    // optional: on only when the creator wrote their own CTA (brand kit) or a template turns it on
+    cta: { enabled: Boolean(settings.cta), text: settings.cta || "Siga para mais dicas", style: "pill" },
     music: { track: null, volume: 0.18, duck: true },
     wordEdits: {},
     hiddenWords: [],
@@ -301,7 +302,7 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
     hookTitle: title,
     format: settings.format,
     captionY: settings.format === "16:9" ? 0.8 : (o.captionY ?? withPreset.captionY),
-    cta: withPreset.cta,
+    cta: o.cta ? { ...withPreset.cta, ...o.cta } : withPreset.cta,
     music: { ...withPreset.music, ...(o.music ?? {}) },
   };
 }

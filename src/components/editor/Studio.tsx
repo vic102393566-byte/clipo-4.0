@@ -33,7 +33,7 @@ import { useToast } from "@/components/ui/Toast";
 import { captionFontClass } from "@/engine/captionFonts";
 import { markExported, publicationFromSend, reviewOf, setPublication, toggleApprove } from "@/engine/clipState";
 import type { CaptionFont } from "@/engine/captions";
-import { outputSize, resolveFonts } from "@/engine/compose";
+import { outputSize, overlayTimes, resolveFonts } from "@/engine/compose";
 import { musicPreviewUrl } from "@/engine/music";
 import { scoreLevel } from "@/engine/scoring";
 import type { Clip, ClipEdits, Format } from "@/engine/types";
@@ -320,14 +320,33 @@ function StudioInner({
     } else if (!a.paused) a.pause();
   }, [playing, tOut, muted, scene, clip.edits.music]);
 
-  // ---------- drag the caption on the preview ----------
-  const dragging = useRef(false);
-  const onCaptionDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging.current) return;
+  // ---------- drag captions, CTA and hook on the preview ----------
+  type DragTarget = "caption" | "cta" | "hook";
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  // the handle being dragged is marked on the element itself (no render-time ref reads)
+  const onDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const what = e.currentTarget.dataset.dragging as DragTarget | undefined;
+    if (!what) return;
     const rect = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-    const y = (e.clientY - rect.top) / rect.height;
-    set({ captionY: Math.round(Math.min(0.92, Math.max(0.1, y)) * 100) / 100 });
+    const x = Math.min(0.95, Math.max(0.05, (e.clientX - rect.left) / rect.width));
+    const y = Math.min(0.95, Math.max(0.05, (e.clientY - rect.top) / rect.height));
+    if (what === "caption") set({ captionY: r2(Math.min(0.92, Math.max(0.1, y))), captionX: r2(Math.abs(x - 0.5) < 0.03 ? 0.5 : x) });
+    else if (what === "cta") set({ cta: { ...clip.edits.cta, x: r2(Math.abs(x - 0.5) < 0.03 ? 0.5 : x), y: r2(y) } });
+    else set({ hookX: r2(Math.abs(x - 0.5) < 0.03 ? 0 : x - 0.5), hookY: r2(y - 0.2) });
   };
+  const dragProps = (what: DragTarget) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      e.currentTarget.dataset.dragging = what;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: onDrag,
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      delete e.currentTarget.dataset.dragging;
+    },
+  });
+  const ov = overlayTimes(duration, clip.edits);
+  const ctaOnScreen = clip.edits.cta.enabled && !!clip.edits.cta.text && ov.ctaStart !== null && tOut >= ov.ctaStart && tOut <= (ov.ctaEnd ?? duration);
+  const hookOnScreen = clip.edits.showHookTitle && !!clip.edits.hookTitle && tOut < ov.hookEnd;
 
   const seekSource = (tSrc: number) => {
     if (!scene) return;
@@ -375,7 +394,7 @@ function StudioInner({
       {tab === "edit" && <EditPanel edits={clip.edits} set={set} plan={scene?.plan} duration={duration} />}
       {tab === "captions" && <CaptionsPanel project={project} clip={clip} scene={scene} set={set} onSeekSource={seekSource} />}
       {tab === "frame" && <FramePanel edits={clip.edits} set={set} hasFaces={project.faces.some((f) => f.t >= clip.start && f.t <= clip.end)} onFormatAll={project.clips.length > 1 ? formatAll : undefined} />}
-      {tab === "hook" && <HookPanel project={project} clip={clip} set={set} aiEnabled={aiEnabled} />}
+      {tab === "hook" && <HookPanel project={project} clip={clip} set={set} aiEnabled={aiEnabled} duration={duration} />}
       {tab === "audio" && <AudioPanel clip={clip} set={set} duration={duration} />}
       {tab === "trim" && <TrimPanel clip={clip} set={set} onSplit={split} onSeekSource={seekSource} />}
     </>
@@ -400,7 +419,7 @@ function StudioInner({
             aria-label="Título do corte"
           />
           <p className="truncate text-[11px] text-ink-4">
-            Corte {idx + 1} de {project.clips.length} · nota {clip.score} ({level.label.toLowerCase()}) · {fmt.time(duration)} · salvo automaticamente
+            Corte {idx + 1} de {project.clips.length} · <span title="Estimativa do Clipo (gancho, clareza, conteúdo, ritmo e duração) para ordenar os cortes — não garante alcance">nota {clip.score} ({level.label.toLowerCase()})</span> · {fmt.time(duration)} · salvo automaticamente
           </p>
         </div>
         <div className="hidden items-center gap-1 md:flex">
@@ -503,20 +522,35 @@ function StudioInner({
                 </div>
               )}
 
-              {/* caption drag handle */}
+              {/* drag handles (paused): caption, hook and CTA move freely; size, font and colours in the side panels */}
               {!playing && project.words.length > 0 && (
                 <div
-                  className="group absolute inset-x-[7%] h-[11%] -translate-y-1/2 cursor-ns-resize rounded-lg border border-dashed border-transparent hover:border-butter/80"
-                  style={{ top: `${clip.edits.captionY * 100}%` }}
-                  onPointerDown={(e) => {
-                    dragging.current = true;
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  }}
-                  onPointerMove={onCaptionDrag}
-                  onPointerUp={() => (dragging.current = false)}
+                  className="group absolute h-[11%] w-[80%] -translate-x-1/2 -translate-y-1/2 cursor-move rounded-lg border border-dashed border-transparent hover:border-butter/80"
+                  style={{ top: `${clip.edits.captionY * 100}%`, left: `${(clip.edits.captionX ?? 0.5) * 100}%` }}
+                  {...dragProps("caption")}
                   title="Arraste para mover a legenda"
                 >
-                  <span className="absolute -top-6 left-1/2 hidden -translate-x-1/2 rounded-full bg-butter px-2 py-0.5 text-[10px] font-bold text-[#120d07] group-hover:block">arraste a legenda</span>
+                  <span className="absolute -top-6 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full bg-butter px-2 py-0.5 text-[10px] font-bold text-[#120d07] group-hover:block">arraste a legenda</span>
+                </div>
+              )}
+              {!playing && hookOnScreen && (
+                <div
+                  className="group absolute h-[14%] w-[76%] -translate-x-1/2 -translate-y-1/2 cursor-move rounded-lg border border-dashed border-transparent hover:border-lilac"
+                  style={{ top: `${(0.2 + (clip.edits.hookY ?? 0)) * 100}%`, left: `${(0.5 + (clip.edits.hookX ?? 0)) * 100}%` }}
+                  {...dragProps("hook")}
+                  title="Arraste para mover o gancho"
+                >
+                  <span className="absolute -top-6 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full bg-lilac px-2 py-0.5 text-[10px] font-bold text-[#140d2b] group-hover:block">arraste o gancho</span>
+                </div>
+              )}
+              {!playing && ctaOnScreen && (
+                <div
+                  className="group absolute h-[8%] w-[60%] -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full border border-dashed border-transparent hover:border-mint"
+                  style={{ top: `${(clip.edits.cta.y ?? (clip.edits.format === "16:9" ? 0.18 : 0.2)) * 100}%`, left: `${(clip.edits.cta.x ?? 0.5) * 100}%` }}
+                  {...dragProps("cta")}
+                  title="Arraste para mover o CTA"
+                >
+                  <span className="absolute -top-6 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full bg-mint px-2 py-0.5 text-[10px] font-bold text-[#062b1d] group-hover:block">arraste o CTA</span>
                 </div>
               )}
 

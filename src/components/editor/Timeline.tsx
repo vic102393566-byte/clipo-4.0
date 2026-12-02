@@ -165,9 +165,10 @@ export function Timeline({
   };
 
   const music = clip.edits.music.url ? { name: clip.edits.music.label ?? "Trilha da IA" } : TRACKS.find((m) => m.id === clip.edits.music.track);
-  const ov = overlayTimes(scene?.timeline.duration ?? e0 - s0);
+  const ov = overlayTimes(scene?.timeline.duration ?? e0 - s0, clip.edits);
   const hookEnd = scene ? scene.timeline.toSource(ov.hookEnd) : s0;
   const ctaStart = scene && ov.ctaStart !== null ? scene.timeline.toSource(ov.ctaStart) : null;
+  const ctaEnd = scene && ov.ctaEnd !== null ? scene.timeline.toSource(ov.ctaEnd) : e0;
   const sfxMarks = scene && clip.edits.sfx !== "off" ? scene.sfx.map((ev) => scene.timeline.toSource(ev.t)) : [];
   const sel = selected !== null ? segments[selected] : null;
   const height = RULER + rows.length * (ROW + GAP) + 4;
@@ -325,7 +326,7 @@ export function Timeline({
                         </div>
                       )}
                       {clip.edits.cta.enabled && ctaStart !== null && (
-                        <div className="absolute top-1 bottom-1 truncate rounded-[5px] bg-mint/80 px-1.5 text-[10px] font-semibold leading-[26px] text-[#062b1d]" style={{ left: x(ctaStart), width: Math.max(4, x(e0) - x(ctaStart)) }}>
+                        <div className="absolute top-1 bottom-1 truncate rounded-[5px] bg-mint/80 px-1.5 text-[10px] font-semibold leading-[26px] text-[#062b1d]" style={{ left: x(ctaStart), width: Math.max(4, x(ctaEnd) - x(ctaStart)) }}>
                           CTA
                         </div>
                       )}

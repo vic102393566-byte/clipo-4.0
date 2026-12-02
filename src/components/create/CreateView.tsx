@@ -36,6 +36,7 @@ import { EDIT_PRESETS, presetById } from "@/engine/presets";
 import { analyzeReference } from "@/engine/reference";
 import { LENGTH_PRESETS, type ClipEdits, type ClipLength, type Format, type ProjectSettings } from "@/engine/types";
 import { askPermission, notify } from "@/lib/notify";
+import type { EditTemplate } from "@/lib/templates";
 import { cn, fmt } from "@/lib/utils";
 
 const ROTATING = ["10 cortes virais", "uma semana de posts", "legendas karaokê", "Reels, TikTok e Shorts"];
@@ -116,14 +117,34 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
     };
   }, [file]);
 
+  const [templates, setTemplates] = useState<EditTemplate[]>([]);
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  function pickTemplate(t: EditTemplate | null) {
+    setTemplateId(t?.id ?? null);
+    if (!t) return setSettings((s) => ({ ...s, styleOverrides: undefined, styleNote: undefined }));
+    setSettings((s) => ({
+      ...s,
+      editPreset: t.edits.preset ?? s.editPreset,
+      captionStyle: t.edits.captionStyle ?? s.captionStyle,
+      format: t.edits.format ?? s.format,
+      styleOverrides: t.edits,
+      styleNote: `Modelo: ${t.name}`,
+    }));
+  }
+
   // the brand kit (saved in Settings) pre-fills the choices
   useEffect(() => {
     const kit = loadKit();
     fetch("/api/settings")
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { brand?: BrandKit } | null) => {
-        const merged = { ...kit, ...(j?.brand ?? {}) };
+      .then((j: { brand?: BrandKit & { templates?: EditTemplate[]; defaultTemplate?: string } } | null) => {
+        const { templates: list = [], defaultTemplate, ...brand } = j?.brand ?? {};
+        const merged = { ...kit, ...brand };
+        setTemplates(list);
         setSettings((s) => ({ ...s, ...Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined && v !== null && v !== "")) }));
+        // the creator's default template wins over the loose brand choices
+        const def = list.find((t) => t.id === defaultTemplate);
+        if (def) pickTemplate(def);
       })
       .catch(() => setSettings((s) => ({ ...s, ...kit })));
   }, []);
@@ -428,13 +449,32 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                     </div>
                   </Field>
 
+                  {templates.length > 0 && (
+                    <Field label="Meus modelos">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" onClick={() => pickTemplate(null)} className={cn("chip cursor-pointer", !templateId && "border-accent bg-accent-soft")}>
+                          Nenhum
+                        </button>
+                        {templates.map((t) => (
+                          <button key={t.id} type="button" onClick={() => pickTemplate(t)} className={cn("chip cursor-pointer", templateId === t.id && "border-accent bg-accent-soft")}>
+                            {t.name}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-ink-4">Legenda, CTA, enquadramento, zoom, transições e sons salvos no editor.</p>
+                    </Field>
+                  )}
+
                   <Field label="Estilo de edição">
                     <div className="grid grid-cols-2 gap-1.5">
                       {EDIT_PRESETS.map((p) => (
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() => setSettings((s) => ({ ...s, editPreset: p.id, captionStyle: p.captionStyle, styleOverrides: undefined, styleNote: undefined }))}
+                          onClick={() => {
+                            setTemplateId(null);
+                            setSettings((s) => ({ ...s, editPreset: p.id, captionStyle: p.captionStyle, styleOverrides: undefined, styleNote: undefined }));
+                          }}
                           className={cn("rounded-xl border px-3 py-2 text-left transition-colors", settings.editPreset === p.id && !settings.styleOverrides ? "border-accent bg-accent-soft" : "border-line hover:border-line-3")}
                         >
                           <span className="block text-[13px] font-semibold">{p.name}</span>
@@ -442,7 +482,7 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                         </button>
                       ))}
                     </div>
-                    {settings.styleOverrides && <p className="mt-2 text-xs text-mint">Usando o estilo aprendido do vídeo de referência.</p>}
+                    {settings.styleOverrides && <p className="mt-2 text-xs text-mint">{templateId ? `Usando o modelo “${templates.find((t) => t.id === templateId)?.name ?? ""}”.` : "Usando o estilo aprendido do vídeo de referência."}</p>}
                   </Field>
 
                   <Field label={`Legenda · ${styleById(settings.captionStyle).name}`}>

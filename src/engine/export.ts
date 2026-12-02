@@ -46,7 +46,7 @@ export async function exportClip(opts: {
   signal?: AbortSignal;
 }): Promise<Blob> {
   const { file, project, clip, fonts, quality, onProgress, signal } = opts;
-  await ensureFonts(fonts, clip.edits.captionStyle);
+  await ensureFonts(fonts, clip.edits.captionStyle, clip.edits.captionCustom);
   const scene = buildScene(project, clip, cropPath(project.faces, project.sceneCuts), fonts);
   const { timeline } = scene;
   const { width, height } = outputSize(clip.edits.format, quality === "1080" ? 1920 : 1280);

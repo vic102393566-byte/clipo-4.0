@@ -23,7 +23,7 @@ export const STAGES: { key: StageKey; label: string; hint: string }[] = [
   { key: "silence", label: "Mapeando silêncios e energia", hint: "onde a voz sobe e onde há pausas" },
   { key: "transcribe", label: "Transcrevendo cada palavra", hint: "legendas com tempo exato" },
   { key: "hooks", label: "Encontrando os ganchos", hint: "frases que param o scroll" },
-  { key: "faces", label: "Rastreando o rosto", hint: "para o enquadramento vertical" },
+  { key: "faces", label: "Enquadrando cada cena", hint: "rostos, elementos principais e gameplay" },
 ];
 
 export type Progress = { stage: StageKey; progress: number; detail?: string };
@@ -200,14 +200,17 @@ export async function processVideo(
     if (settings.faceTracking && info.hasVideo && info.canDecodeVideo && project.clips.length) {
       try {
         const cuts: number[] = [];
+        const saliency: NonNullable<Project["saliency"]> = [];
         project.faces = await trackFaces(
           file,
           project.clips.map((c) => ({ s: c.start, e: c.end })),
           3, // detections per second (was 2): steadier framing on gestures
           (p) => onProgress({ stage: "faces", progress: p }),
           cuts,
+          saliency,
         );
         project.sceneCuts = cuts;
+        project.saliency = saliency;
       } catch (err) {
         console.warn("face tracking failed", err);
       }
