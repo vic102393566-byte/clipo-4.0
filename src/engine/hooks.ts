@@ -1,6 +1,7 @@
 import type { HookType } from "@/lib/social";
 import { sentences, type Sentence } from "./analysis";
-import { hookFeatures, scoreSpan } from "./scoring";
+import { CALIBRATION, type Category } from "./calibration";
+import { GREETING, hookFeatures, scoreSpan } from "./scoring";
 import { LENGTH_PRESETS, type ClipLength, type ClipScore, type Range, type Word } from "./types";
 
 // The free, deterministic clip finder. It reads the transcript and the voice
@@ -31,6 +32,11 @@ function energyStats(energy: number[], s: number, e: number, hop = 0.1) {
   let v = 0;
   for (let i = a; i < b; i++) v += (energy[i] - mean) ** 2;
   return { mean, std: Math.sqrt(v / (b - a)) };
+}
+
+/** "Automático" follows the category's observed lengths; explicit choices are the creator's. */
+export function lengthRange(length: ClipLength, category?: Category) {
+  return length === "auto" && category ? { ...LENGTH_PRESETS.auto, ...CALIBRATION[category].length } : LENGTH_PRESETS[length];
 }
 
 export function titleFrom(text: string) {
@@ -103,8 +109,9 @@ export function findClips(opts: {
   maxClips: number;
   keywords?: string;
   extra?: number; // how many more candidates to return (for the AI re-ranking)
+  category?: Category;
 }): Candidate[] {
-  const preset = LENGTH_PRESETS[opts.length];
+  const preset = lengthRange(opts.length, opts.category);
   const sents = sentences(opts.words);
   if (!sents.length) return [];
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
@@ -132,7 +139,9 @@ export function findClips(opts: {
     const tryStarts = [i0];
     // a hook that leans on the previous line gets one sentence of context
     if (i0 > 0 && WEAK_OPENER.test(sents[i0].text) && sents[i0 - 1].text.split(/\s+/).length < 16) tryStarts.push(i0 - 1);
-    for (const i of tryStarts) {
+    for (let i of tryStarts) {
+      // never open on a greeting: start on the next sentence (the premise comes first)
+      while (i < sents.length - 1 && GREETING.test(sents[i].text.trim())) i++;
       let best: Candidate | null = null;
       for (let j = i; j < sents.length; j++) {
         const dur = sents[j].e - sents[i].s;
@@ -175,8 +184,8 @@ export function clipAt(opts: { words: Word[]; energy: number[]; silences?: Range
 }
 
 /** "Corte completo": the whole video, in consecutive clips that start and end on sentences. */
-export function splitWholeVideo(opts: { words: Word[]; energy: number[]; silences?: Range[]; length: ClipLength }): Candidate[] {
-  const preset = LENGTH_PRESETS[opts.length];
+export function splitWholeVideo(opts: { words: Word[]; energy: number[]; silences?: Range[]; length: ClipLength; category?: Category }): Candidate[] {
+  const preset = lengthRange(opts.length, opts.category);
   const sents = sentences(opts.words);
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
@@ -193,8 +202,8 @@ export function splitWholeVideo(opts: { words: Word[]; energy: number[]; silence
 }
 
 /** Fallback when there is no transcript: cut on silences. Honest, modest scores. */
-export function findClipsBySilence(opts: { duration: number; silences: Range[]; energy: number[]; length: ClipLength; maxClips: number }): Candidate[] {
-  const preset = LENGTH_PRESETS[opts.length];
+export function findClipsBySilence(opts: { duration: number; silences: Range[]; energy: number[]; length: ClipLength; maxClips: number; category?: Category }): Candidate[] {
+  const preset = lengthRange(opts.length, opts.category);
   const out: Candidate[] = [];
   let s = 0;
   let k = 1;

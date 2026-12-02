@@ -104,7 +104,8 @@ function DashboardInner({ firstName }: { firstName: string }) {
   const grid = useMemo(() => heatmap(rel.slice(0, 120)), [rel]);
   const best = bestSlot(grid);
   const top = [...periodPosts].sort((a, b) => b.rel - a.rel).slice(0, 6);
-  const viral = rel.filter((p) => Date.now() - new Date(p.postedAt).getTime() < 3 * 86_400_000 && p.rel > 1.8)[0];
+  const [now] = useState(() => Date.now());
+  const viral = rel.filter((p) => now - new Date(p.postedAt).getTime() < 3 * 86_400_000 && p.rel > 1.8)[0];
 
   const win = data.daily.slice(-period - 1);
   const growth = PLATFORM_LIST.map((p) => ({
@@ -636,12 +637,13 @@ function LiveBody({ data, period }: { data: LiveData; period: number }) {
   const d = data.dashboard;
   const daily = d.daily ?? [];
   const dates = daily.map((x) => x.date);
-  let acc = 0;
-  const followersCum = daily.map((x) => (acc += x.followersGained ?? 0));
+  const followersCum: number[] = [];
+  for (const x of daily) followersCum.push((followersCum[followersCum.length - 1] ?? 0) + (x.followersGained ?? 0));
   const viewsSeries = daily.map((x) => x.views ?? 0);
   const rel = useMemo(() => toRelPosts(data.posts), [data.posts]);
   const withHook = useMemo(() => toRelPosts(data.posts, true), [data.posts]);
-  const cutoff = Date.now() - period * 86_400_000;
+  const [now] = useState(() => Date.now());
+  const cutoff = now - period * 86_400_000;
   const inPeriod = data.posts.filter((p) => p.publishedAt && new Date(p.publishedAt).getTime() >= cutoff);
   const perDay = dates.map((date) => inPeriod.filter((p) => p.publishedAt?.slice(0, 10) === date).length);
   const lab = hookLab(withHook);

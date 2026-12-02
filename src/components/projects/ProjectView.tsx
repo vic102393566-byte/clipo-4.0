@@ -29,7 +29,10 @@ import { sentences } from "@/engine/analysis";
 import { captionFontClass } from "@/engine/captionFonts";
 import type { CaptionFont } from "@/engine/captions";
 import { outputSize, resolveFonts } from "@/engine/compose";
+import { cloudEnabled } from "@/engine/cloud";
 import { clipAt } from "@/engine/hooks";
+import { backupSource } from "@/engine/pipeline";
+import { getFile } from "@/engine/store";
 import { defaultEdits } from "@/engine/presets";
 import { SCORE_LABELS, scoreLevel } from "@/engine/scoring";
 import { buildTimeline } from "@/engine/timing";
@@ -329,8 +332,20 @@ function CloudBadge({ project }: { project: Project }) {
       </span>
     );
   return (
-    <span className="inline-flex items-center gap-1 text-danger">
+    <span className="inline-flex items-center gap-1 text-danger" title={c.error}>
       <CloudArrowUp className="size-3.5" /> não foi para a nuvem
+      {cloudEnabled() && (
+        <button
+          type="button"
+          className="ml-1 underline"
+          onClick={async () => {
+            const file = await getFile(project.id);
+            if (file) await backupSource(project, file);
+          }}
+        >
+          tentar de novo
+        </button>
+      )}
     </span>
   );
 }

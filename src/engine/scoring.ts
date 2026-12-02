@@ -22,7 +22,15 @@ export const HOOK_PATTERNS: Pattern[] = [
   { re: /\b(R\$ ?\d|mil reais|milhão|milhões|dinheiro|salário|grana|lucro|faturei|ganhei)\b/i, w: 0.75, why: "fala de dinheiro" },
   { re: /\b(melhor|pior|maior|menor|único|mais rápido|mais fácil|absurdo|insano|bizarro|incrível)\b/i, w: 0.55, why: "superlativo" },
   { re: /\b(imagina|olha só|presta atenção|escuta|atenção|repara)\b/i, w: 0.6, why: "chama atenção" },
+  // mechanisms seen in the 53-video analysis and the hook-writer skill
+  { re: /\b(consegue|d[áa] pra|[ée] poss[íi]vel|ser[áa] que)\b[^?]*\bou\b[^?]*\?/i, w: 1.3, hook: "pergunta", why: "pergunta que parece impossível" },
+  { re: /\b\d+\s?(x|vezes)\b|\b(o dobro|o triplo|mais de \d+|\d{3,} (vezes|mil|pessoas|reais))\b/i, w: 1.1, why: "número que surpreende" },
+  { re: /^(se voc[êe] (tem|tiver|[ée]|faz|já)|quem (tem|[ée]|já)|voc[êe] que)\b/i, w: 1.1, hook: "pergunta", why: "fala com quem se identifica" },
+  { re: /^(a[íi],? )?(eu )?(falei|falou|disse|chegou|cheguei|olhei|peguei|veio|vieram|tava|estava|entrei|bateu)\b/i, w: 0.9, hook: "historia", why: "começa no meio da ação" },
 ];
+
+/** Openers that waste the first seconds ("oi gente, tudo bem?") — the reports found none in 53 videos. */
+export const GREETING = /^(oi|ol[áa]|fala|e a[íi]|eai|bom dia|boa tarde|boa noite)\b[^.!?]{0,40}\b(gente|galera|pessoal|turma|fam[íi]lia|todo mundo|tudo bem|tudo certo)\b|^tudo (bem|certo)\b/i;
 
 const VALUE_MARKERS: RegExp[] = [
   /\b(dica|faça|use|evite|aprenda|tente|comece|pare|passo|método|regra|fórmula|estratégia)\b/gi,
@@ -114,7 +122,8 @@ export function scoreSpan(x: SpanInput): ClipScore {
   // 4. pace — speech rate, dead air and vocal energy
   const wps = x.wordCount / dur;
   let pace = wps >= 2.3 && wps <= 3.4 ? 10 : wps < 2.3 ? 10 - (2.3 - wps) * 6 : 10 - (wps - 3.4) * 3;
-  const silent = x.silences.reduce((s, r) => s + Math.max(0, Math.min(r.e, x.end) - Math.max(r.s, x.start)), 0);
+  // dead air = real pauses (≥ 0.3 s); breaths and micro-pauses are normal speech
+  const silent = x.silences.filter((r) => r.e - r.s >= 0.3).reduce((s, r) => s + Math.max(0, Math.min(r.e, x.end) - Math.max(r.s, x.start)), 0);
   pace -= (silent / dur) * 8; // dead air (cut automatically, but it signals hesitation)
   if (x.energyStd > 4.5) pace += 0.8; // expressive voice
   pace = clamp10(pace);

@@ -1,16 +1,33 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import type { Project } from "@/engine/types";
+import { isProjectId, ledgerApplies, meterProject, projectLedger, UsageLimitExceeded } from "@/lib/usage";
+import { trialGate } from "@/lib/plan-guard";
 import { publish, type ClipoPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
 export async function POST(req: Request) {
   const g = await socialSession();
   if ("error" in g) return g.error;
+  const blocked = await trialGate(g.session, { allowExhausted: true });
+  if (blocked) return blocked;
   const body = (await req.json().catch(() => null)) as Partial<ClipoPost> | null;
   if (!body?.videoUrl || !/^https:\/\//.test(body.videoUrl)) return NextResponse.json({ error: "Exporte o corte antes de publicar" }, { status: 400 });
   const targets = (body.targets ?? []).filter((t) => t && typeof t.accountId === "string" && typeof t.platform === "string").slice(0, 10);
   const when = body.scheduledFor ? new Date(body.scheduledFor) : null;
   if (when && (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000)) return NextResponse.json({ error: "Escolha uma data no futuro" }, { status: 400 });
+  // a project processed without being billed (e.g. a client that skipped /api/usage) is billed before publishing
+  if (isProjectId(body.projectId) && !(await projectLedger(g.session.uid, body.projectId))) {
+    const project = await db.get<Project>(`projects:${g.session.uid}`, body.projectId);
+    if (project && ledgerApplies(project.createdAt) && Number(project.file?.duration) > 0) {
+      try {
+        await meterProject(g.session, body.projectId, Number(project.file.duration), "publish");
+      } catch (err) {
+        if (err instanceof UsageLimitExceeded) return NextResponse.json({ error: err.message, code: "limit" }, { status: 402 });
+        throw err;
+      }
+    }
+  }
   try {
     const post = await publish(g.session.uid, {
       caption: String(body.caption ?? ""),

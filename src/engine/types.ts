@@ -69,6 +69,8 @@ export type ClipEdits = {
   trimEnd: number;
   manualCuts: Range[]; // source ranges deleted in the timeline
   splits: number[]; // source times where the user split the clip
+  /** optional profanity censoring: masked caption text and/or a bleep/mute on the audio */
+  censor: { text: boolean; audio: "off" | "beep" | "mute" };
 };
 
 export type Clip = {
@@ -109,6 +111,8 @@ export type ProjectSettings = {
   dictionary?: string; // names and jargon the transcriber should spell right
   styleOverrides?: Partial<ClipEdits>; // learned from a reference video / brand kit
   styleNote?: string;
+  /** content category (calibration of cuts, pace, captions and audio); derived from the look when absent */
+  category?: string;
 };
 
 export type CloudState = { status: "uploading" | "done" | "error"; progress?: number; url?: string; error?: string };

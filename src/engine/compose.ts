@@ -1,5 +1,7 @@
 import { drawBackground, type BackgroundId } from "./backgrounds";
-import { captionWords, emojiFor, paginate, styleById, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
+import { calibrationFor, type Calibration } from "./calibration";
+import { capHighlights, captionWords, emojiFor, paginate, styleById, TONE_COLOR, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
+import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement";
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
 import { faceSizePath, faceYPath } from "./face";
 import { trackBpm } from "./music";
@@ -28,6 +30,7 @@ export type Scene = {
   cues: Cue[]; // every sound effect, in output time
   faceY: (t: number) => number;
   faceH: (t: number) => number | null;
+  cal: Calibration; // category calibration (zoom ceiling, transitions, silences)
   scratch?: AnyCanvas; // tiny canvas used for the cheap blur
   noise?: AnyCanvas; // film grain tile
 };
@@ -85,6 +88,8 @@ export function buildScene(
     if (!emphasis.length || w.s - emphasis[emphasis.length - 1] > 1.4) emphasis.push(w.s);
   }
   const cuts = timeline.starts.slice(1);
+  // emphasis (zooms, sounds) uses every strong word; the colored highlight stays rare
+  capHighlights(pages);
 
   const sfx: SfxEvent[] = [{ t: 0.02, kind: "hook" }];
   for (const c of cuts) sfx.push({ t: c, kind: "transition" });
@@ -103,6 +108,7 @@ export function buildScene(
   sfx.sort((a, b) => a.t - b.t);
 
   const e = clip.edits;
+  const cal = calibrationFor(e.preset, project.settings.category);
   const hasFace = project.faces.some((f) => f.t >= clip.start - 1 && f.t <= clip.end + 1);
   const plan = e.multicam
     ? planEdit({
@@ -116,10 +122,12 @@ export function buildScene(
         bpm: e.music.url ? (e.music.bpm ?? null) : trackBpm(e.music.track),
         seed: e.seed ?? 7,
         sceneCuts: project.sceneCuts,
+        zoomMax: cal.zoomMax,
+        fxRate: cal.fxRate,
       })
     : null;
   const cues = plan ? plan.cues : eventsFor(e.sfx, sfx);
-  return { clip, timeline, pages, cropX, fonts, emphasis, cuts, sfx, plan, cues, faceY: faceYPath(project.faces), faceH: faceSizePath(project.faces) };
+  return { clip, timeline, pages, cropX, fonts, emphasis, cuts, sfx, plan, cues, faceY: faceYPath(project.faces, project.sceneCuts), faceH: faceSizePath(project.faces), cal };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -276,9 +284,10 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
 
   const tr = transitionState(scene, tOut);
   const cam = scene.plan ? planCamera(scene, tOut, tSrc, H > W) : null;
-  let zoom = cam ? cam.zoom : cameraZoom(scene, tSrc, tOut, idx);
+  // the category's ceiling (e.g. 1.12x edutainment, none for talk shows) applies to every camera mode
+  let zoom = Math.min(cam ? cam.zoom : cameraZoom(scene, tSrc, tOut, idx), Math.max(1, scene.cal.zoomMax));
   let offsetX = cam ? cam.shakeX * W : 0;
-  let offsetY = cam ? cam.shakeY * H : 0;
+  const offsetY = cam ? cam.shakeY * H : 0;
   let blur = 0;
   if (tr?.kind === "zoom") {
     zoom *= 1 + 0.22 * (1 - easeOut(tr.p));
@@ -369,7 +378,22 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   // where the face is on the output frame (emojis sit next to it)
   const faceOutX = clamp01((faceX - (cx - cwFrac / 2)) / Math.max(0.01, cwFrac));
   if (card) drawEmphasis(ctx, W, H, base, card, tOut, scene);
-  else if (page) drawCaption(ctx, W, H, base, page, tSrc, scene);
+  else if (page) {
+    // where the face sits on the output frame during this caption block (one position per block: no jitter)
+    let face: Band | null = null;
+    const tMid = (page.s + page.e) / 2;
+    const fh = e.reframe === "auto" && src ? scene.faceH(tMid) : null;
+    if (fh !== null && src) {
+      const fy = scene.faceY(tMid);
+      if (e.layout === "fill") face = faceBandFill(fy, fh, cy, chFrac);
+      else if (e.layout === "blur" && H > W) {
+        const fit = Math.min(W / srcW, (H * 0.62) / srcH);
+        const bandH = (srcH * fit) / H;
+        face = faceBandFit(fy, fh, (1 - bandH) / 2 - 0.04, bandH);
+      }
+    }
+    drawCaption(ctx, W, H, base, page, tSrc, scene, face);
+  }
   for (const o of active) {
     if (o.kind === "badge") drawBadge(ctx, W, H, base, o, tOut, scene);
     else if (o.kind === "emoji") drawEmoji(ctx, W, H, base, o, tOut, faceOutX);
@@ -592,7 +616,7 @@ function setSpacing(ctx: Ctx2D, px: number) {
   if ("letterSpacing" in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${px.toFixed(1)}px`;
 }
 
-function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: CaptionPage, t: number, scene: Scene) {
+function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: CaptionPage, t: number, scene: Scene, face: Band | null = null) {
   const e = scene.clip.edits;
   const style = styleById(e.captionStyle);
   const size = style.size * base * e.captionScale * (W > H ? 0.8 : 1);
@@ -622,7 +646,9 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
   if (line.length) lines.push({ items: line, width: lw });
 
   const lh = size * (style.block ? 1.32 : 1.16);
-  const cy = e.captionY * H;
+  // the creator's position, moved only to free the face and the platform's UI zones
+  const vertical = H > W && e.format !== "1:1";
+  const cy = placeCaption(e.captionY, (lines.length * lh + size * 0.4) / H, face, vertical) * H;
   const top = cy - (lines.length * lh) / 2 + lh / 2;
   let activeIdx = -1;
   for (let k = 0; k < words.length; k++) if (words[k].s <= t) activeIdx = k;
@@ -727,7 +753,7 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
 
       let fill: string | CanvasGradient = style.color;
       if (style.dim && !spoken) fill = style.dim;
-      if (!isActive && e.keywordHighlight && w.key) fill = style.keyword ?? "#FFD447";
+      if (!isActive && e.keywordHighlight && w.key) fill = w.tone && w.tone !== "key" ? TONE_COLOR[w.tone] : (style.keyword ?? "#FFD447");
       if (fx === "color" || fx === "glow") fill = style.active.color;
       if (fx === "box" || fx === "invert" || fx === "pill" || fx === "marker") fill = style.active.text ?? "#000";
       if (fx === "gradient") {

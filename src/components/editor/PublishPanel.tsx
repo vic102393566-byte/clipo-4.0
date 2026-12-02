@@ -22,12 +22,17 @@ export function PublishPanel({
   videoUrl,
   onPublished,
   defaultSchedule = false,
+  cloudFailed = false,
+  onRetryCloud,
 }: {
   project: Project;
   clip: Clip;
   videoUrl: string | null;
-  onPublished?: (when: string | null) => void;
+  onPublished?: (when: string | null, platforms: string[]) => void;
   defaultSchedule?: boolean;
+  /** the export exists but could not be saved to the cloud (publishing needs its public URL) */
+  cloudFailed?: boolean;
+  onRetryCloud?: () => void;
 }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [state, setState] = useState<{ configured: boolean; demo: boolean } | null>(null);
@@ -67,10 +72,19 @@ export function PublishPanel({
   }
 
   async function send() {
-    if (!videoUrl) return;
+    if (!videoUrl) {
+      if (cloudFailed) onRetryCloud?.();
+      return;
+    }
+    const at = schedule ? new Date(when) : null;
+    if (at && (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000)) {
+      setError("Escolha uma data e um horário pelo menos 1 minuto no futuro.");
+      return;
+    }
     setBusy("send");
     setError(null);
-    const scheduledFor = schedule ? new Date(when).toISOString() : null;
+    const scheduledFor = at ? at.toISOString() : null;
+    const targets = (accounts ?? []).filter((a) => chosen.includes(a.id));
     const r = await fetch("/api/social/publish", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -87,7 +101,7 @@ export function PublishPanel({
         format: clip.edits.format,
         thumb: project.thumb,
         scheduledFor,
-        targets: (accounts ?? []).filter((a) => chosen.includes(a.id)).map((a) => ({ platform: a.platform, accountId: a.id })),
+        targets: targets.map((a) => ({ platform: a.platform, accountId: a.id })),
       }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { error?: string; post?: { status?: string } } | null;
@@ -96,7 +110,7 @@ export function PublishPanel({
     setPartial(j?.post?.status === "partial");
     setDone(scheduledFor);
     setPublished(true);
-    onPublished?.(scheduledFor);
+    onPublished?.(scheduledFor, [...new Set(targets.map((a) => a.platform))]);
   }
 
   if (accounts === null) return <div className="skeleton mt-4 h-24 rounded-2xl" />;
@@ -170,9 +184,9 @@ export function PublishPanel({
           <WarningCircle weight="fill" className="mt-px size-3.5 shrink-0" /> {error}
         </p>
       )}
-      <button type="button" onClick={send} disabled={!videoUrl || !chosen.length || busy !== null} className="btn btn-primary mt-3 w-full">
+      <button type="button" onClick={send} disabled={(!videoUrl && !cloudFailed) || !chosen.length || busy !== null} className="btn btn-primary mt-3 w-full">
         <PaperPlaneTilt weight="fill" className="size-4" />
-        {busy === "send" ? "Enviando…" : !videoUrl ? "Salvando o vídeo na nuvem…" : schedule ? "Agendar" : "Publicar agora"}
+        {busy === "send" ? "Enviando…" : !videoUrl ? (cloudFailed ? "Salvar na nuvem de novo para publicar" : "Salvando o vídeo na nuvem…") : schedule ? "Agendar" : "Publicar agora"}
       </button>
     </div>
   );

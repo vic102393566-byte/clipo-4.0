@@ -1,6 +1,7 @@
 "use client";
 
 import { detectFillers, detectRetakes, detectSilences, energyProfile, sentences } from "./analysis";
+import { categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
@@ -77,11 +78,14 @@ export async function processVideo(
   } else if (cloudEnabled() && settings.cloud !== false && file.size <= CLOUD_SOURCE_LIMIT) void backupSource(project, file);
 
   try {
+    // plan hours are charged on the server, once per project, before any processing
+    await meterProject(projectId, info.duration);
     const samples = await extractAudio(file, info.duration, (p) => onProgress({ stage: "audio", progress: p }));
 
     onProgress({ stage: "silence", progress: 0.3 });
     const energy = energyProfile(samples, 0.1);
-    const silences = detectSilences(energy, 0.1, 0.3);
+    // fine-grained pauses (≥ 0.15 s): fast categories cut them, the others keep them
+    const silences = detectSilences(energy, 0.1, 0.15);
     project.energy = energy.map((v) => Math.round(v * 10) / 10);
     project.silences = silences;
     onProgress({ stage: "silence", progress: 1 });
@@ -94,13 +98,13 @@ export async function processVideo(
         settings.language,
         (d, t) => onProgress({ stage: "transcribe", progress: t ? d / t : 0, detail: `${d} de ${t} partes` }),
         settings.dictionary ?? "",
+        projectId,
       );
       project.words = words;
       project.transcriptSource = "whisper";
     } catch (err) {
       if (!(err instanceof TranscriptionUnavailable)) throw err;
-      // no server transcriber: run Whisper on the device itself (still counts toward the plan)
-      await meterLocal(info.duration);
+      // no server transcriber: run Whisper on the device itself (already charged above)
       try {
         onProgress({ stage: "transcribe", progress: 0, detail: "transcrevendo no seu aparelho (Whisper)" });
         project.words = await transcribeLocally(samples, settings.language, (stage, p) =>
@@ -118,12 +122,13 @@ export async function processVideo(
     }
 
     onProgress({ stage: "hooks", progress: 0.2 });
+    const category = categoryOf(settings.editPreset, settings.category);
     project.fillers = detectFillers(project.words);
     project.retakes = settings.removeRetakes ? detectRetakes(sentences(project.words)) : [];
     const hasWords = project.words.length > 0;
     let candidates: (Candidate & { hookLine?: string })[] =
       settings.wholeVideo && hasWords
-        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength })
+        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category })
         : hasWords
           ? findClips({
               words: project.words,
@@ -134,8 +139,9 @@ export async function processVideo(
               maxClips: settings.maxClips,
               keywords: settings.keywords,
               extra: settings.useAI ? Math.min(8, settings.maxClips) : 0,
+              category,
             })
-          : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips });
+          : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips, category });
 
     // the AI reads every candidate and scores it; the rules keep pace and duration honest
     if (settings.useAI && hasWords) {
@@ -177,7 +183,7 @@ export async function processVideo(
         project.faces = await trackFaces(
           file,
           project.clips.map((c) => ({ s: c.start, e: c.end })),
-          2,
+          3, // detections per second (was 2): steadier framing on gestures
           (p) => onProgress({ stage: "faces", progress: p }),
           cuts,
         );
@@ -200,9 +206,15 @@ export async function processVideo(
   }
 }
 
-async function meterLocal(seconds: number) {
-  const r = await fetch("/api/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seconds }) }).catch(() => null);
-  if (r?.status === 402) throw new UsageLimitError("Você usou todas as horas do seu plano neste mês. Faça upgrade em Planos para continuar.");
+/** The server must accept the charge before any processing on the device (plan hours and free-trial limits). */
+async function meterProject(projectId: string, seconds: number) {
+  const r = await fetch("/api/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seconds, projectId }) }).catch(() => null);
+  if (!r) throw new Error("Sem conexão com o servidor para validar seu plano. Verifique a internet e tente de novo.");
+  if (r.status === 402) {
+    const j = (await r.json().catch(() => null)) as { error?: string } | null;
+    throw new UsageLimitError(j?.error ?? "Você usou todas as horas do seu plano neste mês. Faça upgrade em Planos para continuar.");
+  }
+  if (!r.ok) throw new Error("Não foi possível validar seu plano agora. Tente de novo em instantes.");
 }
 
 /** Uploads the original to cloud storage and records where it lives. */

@@ -66,11 +66,12 @@ export function AgendaView({ demo }: { demo: boolean }) {
   const load = useCallback(async () => {
     if (demo) return setPosts([]);
     const r = await fetch("/api/social/posts", { cache: "no-store" }).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as { posts?: RemotePost[]; error?: string; code?: string } | null;
+    const j = (await r?.json().catch(() => null)) as { posts?: RemotePost[]; error?: string; code?: string; warning?: string | null } | null;
     if (!r?.ok) {
       setError(j?.code === "not_configured" ? null : (j?.error ?? "Não consegui carregar os posts."));
       return setPosts([]);
     }
+    setError(j?.warning ?? null);
     setPosts(j?.posts ?? []);
   }, [demo]);
   useEffect(() => {
@@ -250,12 +251,13 @@ export function AgendaView({ demo }: { demo: boolean }) {
               clip={scheduling.clip}
               videoUrl={scheduling.clip.exportUrl ?? null}
               defaultSchedule
-              onPublished={async (when) => {
+              onPublished={async (when, platforms) => {
                 const p = structuredClone(scheduling.project);
                 const c = p.clips.find((x) => x.id === scheduling.clip.id);
                 if (c) {
                   c.status = when ? "scheduled" : "published";
                   c.scheduledAt = when ?? new Date().toISOString();
+                  c.platforms = platforms;
                 }
                 await saveProject(p);
                 if (when) setCursor(new Date(new Date(when).getFullYear(), new Date(when).getMonth(), 1));

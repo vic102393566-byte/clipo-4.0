@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { compose, ElevenError } from "@/lib/eleven";
 import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
+import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 120;
@@ -10,6 +11,8 @@ export const maxDuration = 120;
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  const blocked = await trialGate(session, { allowExhausted: true });
+  if (blocked) return blocked;
   if (!env.elevenKey) return NextResponse.json({ error: "ElevenLabs não configurada" }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { prompt?: string; seconds?: number } | null;
   const prompt = String(body?.prompt ?? "").trim().slice(0, 200);

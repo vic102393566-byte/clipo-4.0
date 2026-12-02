@@ -1,5 +1,6 @@
 import "server-only";
 import type { MemberStatus } from "./members";
+import { planById, planFromName, type PlanId } from "./plans";
 
 // Cakto sends JSON like { secret, event, data: { customer: { email, name, phone }, product, offer, ... } }.
 // We parse defensively so that small payload differences never lose an event.
@@ -12,7 +13,49 @@ export type CaktoParsed = {
   plan?: string;
   secret?: string;
   orderId?: string;
+  /** plan identified from the checkout/offer codes (or, failing that, the product name) */
+  planId?: PlanId;
 };
+
+// The checkout links of each plan ("https://pay.cakto.com.br/eceuouf_1399934") carry the
+// offer codes that come back in the webhook: matching them identifies the plan even when
+// the product name in Cakto does not say "Pro" or "Agência".
+const CHECKOUT_ENV: Record<PlanId, string | undefined> = {
+  criador: process.env.NEXT_PUBLIC_CAKTO_CHECKOUT_URL,
+  pro: process.env.NEXT_PUBLIC_CAKTO_CHECKOUT_PRO,
+  agencia: process.env.NEXT_PUBLIC_CAKTO_CHECKOUT_AGENCIA,
+};
+
+export function checkoutCodes(url: string | undefined) {
+  if (!url) return [];
+  let slug = "";
+  try {
+    slug = new URL(url).pathname.split("/").filter(Boolean).pop() ?? "";
+  } catch {
+    return [];
+  }
+  return [slug, ...slug.split("_")].map((s) => s.toLowerCase()).filter((s) => s.length >= 5);
+}
+
+function strings(v: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 6) return out;
+  if (typeof v === "string" || typeof v === "number") out.push(String(v).toLowerCase());
+  else if (Array.isArray(v)) v.forEach((x) => strings(x, out, depth + 1));
+  else if (isObj(v)) Object.values(v).forEach((x) => strings(x, out, depth + 1));
+  return out;
+}
+
+export function planFromPayload(body: unknown, envUrls: Record<PlanId, string | undefined> = CHECKOUT_ENV): PlanId | undefined {
+  const values = strings(body);
+  for (const id of ["agencia", "pro", "criador"] as PlanId[]) {
+    const codes = checkoutCodes(envUrls[id]);
+    if (codes.some((c) => values.some((v) => v === c || v.includes(`/${c}`) || v.endsWith(`_${c}`) || v.startsWith(`${c}_`)))) return id;
+  }
+  return undefined;
+}
+
+/** Canonical name stored on the member ("Plano Pro"): planFromName() always maps it back. */
+export const planLabel = (id: PlanId) => `Plano ${planById(id).name}`;
 
 type Json = Record<string, unknown>;
 
@@ -36,12 +79,16 @@ export function parseCakto(body: unknown): CaktoParsed {
   const offer = isObj(data.offer) ? data.offer : {};
 
   const email = (customer.email ?? findKey(data, "email")) as string | undefined;
+  const name = ((product.name ?? offer.name) as string) ?? undefined;
+  // a product name only counts when it actually names a plan (never guess "Criador" from a generic name)
+  const planId = planFromPayload(body) ?? (name && /criador|\bpro\b|ag[eê]ncia/i.test(name) ? planFromName(name) : undefined);
   return {
     event: String(root.event ?? root.type ?? data.event ?? "unknown"),
     email: email ? String(email) : null,
     name: (customer.name as string) ?? undefined,
     phone: (customer.phone as string) ?? undefined,
-    plan: ((product.name ?? offer.name) as string) ?? undefined,
+    plan: planId ? planLabel(planId) : name,
+    planId,
     secret: (root.secret ?? findKey(root, "secret")) as string | undefined,
     orderId: (data.id ?? data.refId) as string | undefined,
   };

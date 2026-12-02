@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { chatJSON, LLMError, textProvider } from "@/lib/llm";
+import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 120;
@@ -66,7 +67,10 @@ Também:
 Use exatamente os ids recebidos.`;
 
 export async function POST(req: Request) {
-  if (!(await getSession())) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  const blocked = await trialGate(session, { allowExhausted: true });
+  if (blocked) return blocked;
   const provider = textProvider();
   if (!provider) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
 

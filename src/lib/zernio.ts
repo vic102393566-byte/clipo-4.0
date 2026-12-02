@@ -43,8 +43,20 @@ async function z<T>(path: string, init: { method?: string; json?: unknown } = {}
 
 type Profile = { _id: string; externalId?: string | null; name: string };
 
+// parallel first requests (dashboard, connections, agenda) must not each create a profile:
+// the accounts would end up split across duplicates
+const pendingProfiles = new Map<string, Promise<string>>();
+
 /** The member's private Zernio profile (created on first use). */
-export async function profileFor(uid: string): Promise<string> {
+export function profileFor(uid: string): Promise<string> {
+  const pending = pendingProfiles.get(uid);
+  if (pending) return pending;
+  const p = resolveProfile(uid).finally(() => pendingProfiles.delete(uid));
+  pendingProfiles.set(uid, p);
+  return p;
+}
+
+async function resolveProfile(uid: string): Promise<string> {
   const cached = await db.get<{ profileId: string }>("social", uid);
   if (cached?.profileId) return cached.profileId;
   const ext = `clipo_${userFolder(uid)}`;
@@ -170,13 +182,16 @@ export async function publish(uid: string, input: PublishInput) {
     };
   }
   if (input.scheduledFor) {
-    body.scheduledFor = input.scheduledFor;
-    body.timezone = "America/Sao_Paulo";
+    // scheduledFor is an absolute UTC instant ("…Z"); naming UTC as the zone keeps it exact
+    // whether the API reads the offset or interprets the wall time in `timezone`
+    body.scheduledFor = new Date(input.scheduledFor).toISOString();
+    body.timezone = "UTC";
   } else body.publishNow = true;
   const res = await z<{ post: { _id: string; status: string; scheduledFor?: string; platforms?: { platform: string; status?: string; errorMessage?: string; error?: string }[] }; warnings?: string[] }>("/posts", { json: body });
   // 207 also counts as "ok": read the post status to catch partial failures
   if (res.post?.status === "failed") {
     const why = res.post.platforms?.map((p) => p.errorMessage ?? p.error).find(Boolean);
+    console.error("zernio publish failed", JSON.stringify({ platforms: res.post.platforms, warnings: res.warnings }).slice(0, 2000));
     throw new ZernioError(why ? `A rede recusou o vídeo: ${why}` : "As redes recusaram o vídeo.", 502);
   }
   return res.post;

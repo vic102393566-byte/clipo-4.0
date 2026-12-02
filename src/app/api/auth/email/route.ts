@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
-import { resolveAccess, touchUser } from "@/lib/members";
-import { startSession } from "@/lib/session";
+import { deliverLoginCode } from "@/lib/login-code";
+import { rateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/trial";
+import { normalizeEmail, resolveAccess } from "@/lib/members";
+
+// Step 1 of the e-mail login: check the subscription, then send a one-time
+// code to the address. Knowing someone's e-mail is no longer enough to enter.
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { email?: unknown };
-  const email = typeof body.email === "string" ? body.email.trim() : "";
+  const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
   if (!EMAIL.test(email)) {
     return NextResponse.json({ ok: false, error: "Digite um e-mail válido." }, { status: 400 });
   }
@@ -16,7 +21,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: access.reason, status: access.status }, { status: 403 });
   }
 
-  const user = await touchUser({ email, name: access.member.name });
-  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
-  return NextResponse.json({ ok: true, redirect: "/dashboard" });
+  // e-mail codes per network: stops anyone from mass-mailing codes to many addresses
+  if (!(await rateLimit("code-ip", clientIp(req), 20, 3_600_000))) {
+    return NextResponse.json({ ok: false, error: "Muitos pedidos de código desta rede. Tente de novo mais tarde." }, { status: 429 });
+  }
+  const sent = await deliverLoginCode(email);
+  if (!sent.ok) return NextResponse.json({ ok: false, error: sent.error, retryInSec: sent.retryInSec }, { status: sent.status });
+  return NextResponse.json({ ok: true, step: "code", email });
 }

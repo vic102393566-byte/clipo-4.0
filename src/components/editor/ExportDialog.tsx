@@ -19,6 +19,7 @@ export function ExportDialog({
   clip,
   fonts,
   onDone,
+  onPublished,
 }: {
   open: boolean;
   onClose: () => void;
@@ -26,14 +27,16 @@ export function ExportDialog({
   clip: Clip;
   fonts: Record<CaptionFont, string> | null;
   onDone: (exportUrl?: string) => void;
+  onPublished?: (when: string | null, platforms: string[]) => void;
 }) {
   const [quality, setQuality] = useState<ExportQuality>("1080");
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState("");
+  const [eta, setEta] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; blob: Blob } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string }>({ status: "off", progress: 0 });
+  const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string; error?: string }>({ status: "off", progress: 0 });
   const abortRef = useRef<AbortController | null>(null);
   const started = useRef(0);
 
@@ -57,8 +60,8 @@ export function ExportDialog({
       const url = await uploadToCloud("exports", `${project.id}-${clip.id}-${fileNameFor(clip)}`, blob, (p) => setCloud({ status: "uploading", progress: p }));
       setCloud({ status: "done", progress: 1, url });
       onDone(url);
-    } catch {
-      setCloud({ status: "error", progress: 0 });
+    } catch (err) {
+      setCloud({ status: "error", progress: 0, error: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -68,6 +71,7 @@ export function ExportDialog({
     setError(null);
     void askPermission();
     started.current = performance.now();
+    setEta(null);
     const ac = new AbortController();
     abortRef.current = ac;
     try {
@@ -83,6 +87,9 @@ export function ExportDialog({
         onProgress: (p, l) => {
           setProgress(p);
           setLabel(l);
+          // time left is estimated here (not during render) from the elapsed time
+          const elapsed = (performance.now() - started.current) / 1000;
+          setEta(p > 0.05 ? Math.max(0, elapsed / p - elapsed) : null);
         },
       });
       setResult({ blob, url: URL.createObjectURL(blob) });
@@ -108,8 +115,6 @@ export function ExportDialog({
     } catch {}
   }
 
-  const elapsed = state === "running" ? (performance.now() - started.current) / 1000 : 0;
-  const eta = progress > 0.05 ? Math.max(0, elapsed / progress - elapsed) : null;
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
   const videoUrl = cloud.url ?? clip.exportUrl ?? null;
 
@@ -209,7 +214,7 @@ export function ExportDialog({
                     {cloud.status === "done" && "Salvo na sua nuvem do Clipo"}
                     {cloud.status === "error" && (
                       <>
-                        Não deu para salvar na nuvem.{" "}
+                        Não deu para salvar na nuvem{cloud.error ? ` (${cloud.error})` : ""}.{" "}
                         <button type="button" className="underline" onClick={() => void saveToCloud(result.blob)}>
                           Tentar de novo
                         </button>
@@ -217,7 +222,16 @@ export function ExportDialog({
                     )}
                   </p>
                 )}
-                {cloudEnabled() && <PublishPanel project={project} clip={clip} videoUrl={videoUrl} />}
+                {cloudEnabled() && (
+                  <PublishPanel
+                    project={project}
+                    clip={clip}
+                    videoUrl={videoUrl}
+                    cloudFailed={!videoUrl && cloud.status === "error"}
+                    onRetryCloud={() => void saveToCloud(result.blob)}
+                    onPublished={onPublished}
+                  />
+                )}
               </div>
             )}
 

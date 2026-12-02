@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { chatJSON, LLMError, textProvider } from "@/lib/llm";
+import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 60;
@@ -16,7 +17,10 @@ const SCHEMA = {
 };
 
 export async function POST(req: Request) {
-  if (!(await getSession())) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  const blocked = await trialGate(session, { allowExhausted: true });
+  if (blocked) return blocked;
   if (!textProvider()) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { title?: string; text?: string; platform?: string } | null;
   if (!body?.text) return NextResponse.json({ error: "Texto do corte ausente" }, { status: 400 });

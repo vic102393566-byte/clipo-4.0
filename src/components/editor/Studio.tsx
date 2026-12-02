@@ -609,6 +609,13 @@ function StudioInner({
             if (exportUrl) c.exportUrl = exportUrl;
           })
         }
+        onPublished={(when, platforms) =>
+          updateClip(clip.id, (c) => {
+            c.status = when ? "scheduled" : "published";
+            c.scheduledAt = when ?? new Date().toISOString();
+            c.platforms = platforms;
+          })
+        }
       />
     </div>
   );
