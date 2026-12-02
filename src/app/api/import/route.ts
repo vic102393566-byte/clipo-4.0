@@ -80,10 +80,19 @@ export async function POST(req: Request) {
   const blocked = await trialGate(session);
   if (blocked) return blocked;
   if (session.role === "demo") return NextResponse.json({ error: "Importar por link usa a nuvem — disponível para assinantes." }, { status: 403 });
-  if (!env.blobToken) return NextResponse.json({ error: "Armazenamento na nuvem não configurado" }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { url?: string } | null;
+  // the link is checked first: a YouTube/TikTok link gets the platform's explanation,
+  // not a storage message that looks like a configuration problem
   const n = normalize(String(body?.url ?? ""));
   if ("error" in n) return NextResponse.json({ error: n.error }, { status: 422 });
+  if (!env.blobToken)
+    return NextResponse.json(
+      {
+        error: "A importação por link ainda não está ativa neste Clipo: falta o armazenamento na nuvem (Vercel Blob). Envie o arquivo do computador ou do celular — funciona normalmente.",
+        code: "storage_not_configured",
+      },
+      { status: 503 },
+    );
 
   let r: SafeResponse;
   try {

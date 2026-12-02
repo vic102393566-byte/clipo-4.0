@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { aggregateStatus, friendlyError, normalizeStatus } from "@/lib/publish-status";
 import { deletePost, listPosts, ZernioError, type ClipoPost, type SocialPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
@@ -14,7 +15,7 @@ function fromLocal(p: ClipoPost): SocialPost & { local: true } {
     status,
     scheduledFor: p.scheduledFor ?? p.createdAt,
     publishedAt: null,
-    platforms: p.targets.map((t) => ({ platform: t.platform, status, url: null })),
+    platforms: p.targets.map((t) => ({ platform: t.platform, status, url: null, error: null })),
     thumbnail: null,
     local: true,
   };
@@ -45,14 +46,22 @@ export async function GET() {
       return {
         ...p,
         scheduledFor: p.scheduledFor ?? rec?.scheduledFor ?? null,
-        platforms: p.platforms.length ? p.platforms : (rec?.targets ?? []).map((t) => ({ platform: t.platform, status: p.status, url: null })),
+        platforms: p.platforms.length ? p.platforms : (rec?.targets ?? []).map((t) => ({ platform: t.platform, status: p.status, url: null, error: null })),
         clipo: rec ?? null,
       };
     }),
     // only recent or upcoming records: an old post missing from the list was deleted on the network
     ...local.filter((p) => !seen.has(p.id) && isRecentOrUpcoming(p)).map((p) => ({ ...fromLocal(p), clipo: p })),
   ];
-  return NextResponse.json({ posts, warning });
+  // one vocabulary for every screen: scheduled → processing → published | failed, with readable errors
+  const withState = posts.map((p) => {
+    const platforms = p.platforms.map((x) => {
+      const state = normalizeStatus(x.status || p.status, p.scheduledFor);
+      return { ...x, state, error: state === "failed" ? friendlyError(x.error, x.platform) : null };
+    });
+    return { ...p, platforms, state: aggregateStatus(platforms.map((x) => ({ status: x.state })), normalizeStatus(p.status, p.scheduledFor)) };
+  });
+  return NextResponse.json({ posts: withState, warning });
 }
 
 export async function DELETE(req: Request) {

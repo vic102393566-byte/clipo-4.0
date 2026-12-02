@@ -5,7 +5,8 @@ import { categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
-import { extractAudio, poster, probe } from "./media";
+import { transcriptionLanguage } from "./language";
+import { extractAudio, keepAudioTrack, listAudioTracks, poster, probe } from "./media";
 import { defaultEdits } from "./presets";
 import { totalOf } from "./scoring";
 import { getProject, persistStorage, saveFile, saveProject } from "./store";
@@ -40,6 +41,21 @@ export async function processVideo(
   onProgress: (p: Progress) => void,
   opts?: { onCreated?: (id: string) => void; cloudUrl?: string },
 ): Promise<Project> {
+  onProgress({ stage: "read", progress: 0.1 });
+  // several audio tracks (original + dubbed versions): keep only the one the creator picked,
+  // so the preview, the transcript, the captions and the export all use the same language
+  let audioMeta: Project["audio"];
+  let trackLanguage: string | null = null;
+  const tracks = await listAudioTracks(file).catch(() => []);
+  if (tracks.length > 1) {
+    const want = tracks[settings.audioTrack ?? tracks.findIndex((t) => t.primary)] ?? tracks[0];
+    trackLanguage = want.language;
+    if (!want.primary) {
+      onProgress({ stage: "read", progress: 0.15, detail: "separando a faixa de áudio escolhida" });
+      file = await keepAudioTrack(file, want.index, (p) => onProgress({ stage: "read", progress: 0.15 + p * 0.05, detail: "separando a faixa de áudio escolhida" }));
+    }
+    audioMeta = { tracks: tracks.length, chosen: want.index, language: want.language };
+  } else if (tracks.length === 1) trackLanguage = tracks[0].language;
   onProgress({ stage: "read", progress: 0.2 });
   const info = await probe(file);
   if (!info.hasAudio) throw new Error("Esse vídeo não tem trilha de áudio — o Clipo precisa da fala para achar os cortes.");
@@ -64,6 +80,8 @@ export async function processVideo(
     retakes: [],
     clips: [],
     transcriptSource: "none",
+    audio: audioMeta,
+    detectedLanguage: settings.language && settings.language !== "auto" ? settings.language : trackLanguage,
   };
   await saveFile(projectId, file);
   project.thumb = info.hasVideo && info.canDecodeVideo ? await poster(file, info.duration) : undefined;
@@ -90,24 +108,26 @@ export async function processVideo(
     project.silences = silences;
     onProgress({ stage: "silence", progress: 1 });
 
+    const lang = transcriptionLanguage(settings.language, trackLanguage);
     try {
-      const words = await transcribe(
+      const { words, language: heard } = await transcribe(
         samples,
         silences,
         info.duration,
-        settings.language,
+        lang,
         (d, t) => onProgress({ stage: "transcribe", progress: t ? d / t : 0, detail: `${d} de ${t} partes` }),
         settings.dictionary ?? "",
         projectId,
       );
       project.words = words;
       project.transcriptSource = "whisper";
+      project.detectedLanguage = heard ?? project.detectedLanguage ?? null;
     } catch (err) {
       if (!(err instanceof TranscriptionUnavailable)) throw err;
       // no server transcriber: run Whisper on the device itself (already charged above)
       try {
         onProgress({ stage: "transcribe", progress: 0, detail: "transcrevendo no seu aparelho (Whisper)" });
-        project.words = await transcribeLocally(samples, settings.language, (stage, p) =>
+        project.words = await transcribeLocally(samples, lang, (stage, p) =>
           onProgress({
             stage: "transcribe",
             progress: stage === "download" ? p * 0.25 : 0.25 + p * 0.75,
@@ -146,7 +166,7 @@ export async function processVideo(
     // the AI reads every candidate and scores it; the rules keep pace and duration honest
     if (settings.useAI && hasWords) {
       onProgress({ stage: "hooks", progress: 0.45, detail: "a IA está lendo cada corte" });
-      const ai = await reviewWithAI(candidates).catch((e) => {
+      const ai = await reviewWithAI(candidates, project.detectedLanguage ?? undefined).catch((e) => {
         console.warn("AI review failed", e);
         return null;
       });
@@ -257,7 +277,7 @@ type AiResult = {
   keep: boolean;
 };
 
-async function reviewWithAI(cands: Candidate[]) {
+async function reviewWithAI(cands: Candidate[], language?: string) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 110_000);
   try {
@@ -265,7 +285,7 @@ async function reviewWithAI(cands: Candidate[]) {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: ctrl.signal,
-      body: JSON.stringify({ candidates: cands.slice(0, 24).map((c, i) => ({ id: `k${i}`, text: c.text, duration: c.end - c.start })) }),
+      body: JSON.stringify({ language, candidates: cands.slice(0, 24).map((c, i) => ({ id: `k${i}`, text: c.text, duration: c.end - c.start })) }),
     });
     if (!r.ok) return null;
     const data = (await r.json()) as { provider: string; results: AiResult[] };

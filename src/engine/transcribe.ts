@@ -1,6 +1,7 @@
 "use client";
 
 import { chunkPlan } from "./analysis";
+import { languageFromWhisper } from "./language";
 import { encodeWav, TARGET_RATE } from "./media";
 import type { Range, Word } from "./types";
 
@@ -22,10 +23,12 @@ async function pool<T, R>(items: T[], size: number, fn: (item: T, i: number) => 
   return out;
 }
 
-async function sendChunk(wav: Blob, language: string, prompt: string, projectId: string | undefined, attempt = 0): Promise<Word[]> {
+type ChunkResult = { words: Word[]; language: string | null };
+
+async function sendChunk(wav: Blob, language: string, prompt: string, projectId: string | undefined, attempt = 0): Promise<ChunkResult> {
   const fd = new FormData();
   fd.append("file", wav, "audio.wav");
-  fd.append("language", language);
+  fd.append("language", language || "auto");
   if (prompt) fd.append("prompt", prompt);
   if (projectId) fd.append("projectId", projectId);
   const r = await fetch("/api/transcribe", { method: "POST", body: fd });
@@ -36,8 +39,8 @@ async function sendChunk(wav: Blob, language: string, prompt: string, projectId:
     return sendChunk(wav, language, prompt, projectId, attempt + 1);
   }
   if (!r.ok) throw new Error(`Transcrição falhou (${r.status})`);
-  const data = (await r.json()) as { words: Word[] };
-  return data.words;
+  const data = (await r.json()) as { words: Word[]; language?: string | null };
+  return { words: data.words, language: languageFromWhisper(data.language) };
 }
 
 export async function transcribe(
@@ -48,15 +51,26 @@ export async function transcribe(
   onProgress?: (done: number, total: number) => void,
   prompt = "",
   projectId?: string,
-): Promise<Word[]> {
+): Promise<{ words: Word[]; language: string | null }> {
   const plan = chunkPlan(duration, silences, 95);
   let done = 0;
   onProgress?.(0, plan.length);
-  const parts = await pool(plan, 3, async (chunk) => {
+  const run = async (chunk: (typeof plan)[number], lang: string) => {
     const slice = samples.subarray(Math.floor(chunk.s * TARGET_RATE), Math.floor(chunk.e * TARGET_RATE));
-    const words = await sendChunk(encodeWav(slice), language, prompt, projectId);
+    const res = await sendChunk(encodeWav(slice), lang, prompt, projectId);
     onProgress?.(++done, plan.length);
-    return words.map((w) => ({ w: w.w, s: +(w.s + chunk.s).toFixed(3), e: +(w.e + chunk.s).toFixed(3) }));
-  });
-  return parts.flat().filter((w) => w.w.length > 0);
+    return { language: res.language, words: res.words.map((w) => ({ w: w.w, s: +(w.s + chunk.s).toFixed(3), e: +(w.e + chunk.s).toFixed(3) })) };
+  };
+  // "auto": the first part detects the language, the rest is transcribed in it (no mixed-language captions)
+  let lang = language || "auto";
+  const parts: { words: Word[]; language: string | null }[] = [];
+  let rest = plan;
+  if (lang === "auto" && plan.length) {
+    const first = await run(plan[0], "auto");
+    parts.push(first);
+    lang = first.language ?? "auto";
+    rest = plan.slice(1);
+  }
+  parts.push(...(await pool(rest, 3, (chunk) => run(chunk, lang))));
+  return { words: parts.flatMap((p) => p.words).filter((w) => w.w.length > 0), language: lang === "auto" ? (parts[0]?.language ?? null) : lang };
 }

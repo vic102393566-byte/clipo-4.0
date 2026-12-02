@@ -59,7 +59,7 @@ Notas de 0 a 10 (inteiros):
 - emotion: provoca reação — surpresa, riso, indignação, identificação?
 
 Também:
-- title: chamada curta para o post, em português do Brasil, até 60 caracteres, no tom do criador, sem aspas.
+- title: chamada curta para o post, até 60 caracteres, no tom do criador, sem aspas.
 - hookLine: frase de gancho para aparecer na tela nos 3 primeiros segundos, até 70 caracteres, baseada no que é dito.
 - hookType: o tipo de gancho predominante.
 - why: 2 motivos curtos (até 70 caracteres cada), em minúsculas, explicando a nota.
@@ -74,7 +74,10 @@ export async function POST(req: Request) {
   const provider = textProvider();
   if (!provider) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
 
-  const body = (await req.json().catch(() => null)) as { candidates?: In[] } | null;
+  const body = (await req.json().catch(() => null)) as { candidates?: In[]; language?: string } | null;
+  // the on-screen hook goes on top of the captions: same language as what is heard
+  const LANGS: Record<string, string> = { pt: "português do Brasil", en: "inglês", es: "espanhol", fr: "francês", de: "alemão", it: "italiano" };
+  const lang = LANGS[String(body?.language ?? "pt")] ?? "o mesmo idioma da fala";
   const candidates = (body?.candidates ?? []).slice(0, 30).map((c) => ({ ...c, text: c.text.slice(0, 900) }));
   if (!candidates.length) return NextResponse.json({ error: "Nenhum candidato" }, { status: 400 });
 
@@ -84,7 +87,8 @@ export async function POST(req: Request) {
     for (let i = 0; i < candidates.length; i += 7) {
       const batch = candidates.slice(i, i + 7);
       const user = batch.map((c) => `[${c.id}] (${Math.round(c.duration)} s)\n${c.text}`).join("\n\n");
-      const out = await chatJSON<{ clips: Out[] }>({ system: SYSTEM, user, schema: SCHEMA, name: "clip_review", maxTokens: 2600 });
+      const system = `${SYSTEM}\nEscreva title, hookLine e why em ${lang} (o idioma falado no vídeo).`;
+      const out = await chatJSON<{ clips: Out[] }>({ system, user, schema: SCHEMA, name: "clip_review", maxTokens: 2600 });
       results.push(...(out.clips ?? []));
     }
   } catch (err) {

@@ -29,6 +29,8 @@ import { CaptionStylePicker } from "@/components/editor/CaptionStylePicker";
 import { captionFontClass } from "@/engine/captionFonts";
 import { styleById } from "@/engine/captions";
 import { downloadToBlob } from "@/engine/cloud";
+import { LANGUAGES, languageLabel } from "@/engine/language";
+import { listAudioTracks, type AudioTrackInfo } from "@/engine/media";
 import { processVideo, STAGES, type Progress, type StageKey } from "@/engine/pipeline";
 import { EDIT_PRESETS, presetById } from "@/engine/presets";
 import { analyzeReference } from "@/engine/reference";
@@ -55,7 +57,8 @@ const FORMATS: { id: Format; label: string; w: number; h: number }[] = [
 ];
 
 const DEFAULTS: ProjectSettings = {
-  language: "pt",
+  // detected by the transcriber: a forced language made Whisper translate (English audio → Portuguese captions)
+  language: "auto",
   clipLength: "auto",
   format: "9:16",
   captionStyle: "marca-texto",
@@ -92,7 +95,26 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
   const [progress, setProgress] = useState<Record<StageKey, Progress> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rot, setRot] = useState(0);
+  const [tracks, setTracks] = useState<AudioTrackInfo[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // dubbed videos carry one audio track per language: let the creator pick which one is used
+  useEffect(() => {
+    setTracks([]);
+    if (!file) return;
+    let alive = true;
+    listAudioTracks(file)
+      .then((t) => {
+        if (!alive) return;
+        setTracks(t);
+        const primary = t.findIndex((x) => x.primary);
+        setSettings((s) => ({ ...s, audioTrack: t.length > 1 ? Math.max(0, primary) : undefined }));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [file]);
 
   // the brand kit (saved in Settings) pre-fills the choices
   useEffect(() => {
@@ -427,6 +449,41 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                     <CaptionStylePicker value={settings.captionStyle} onChange={(v) => set("captionStyle", v)} compact />
                   </Field>
 
+                  <Field label="Idioma do áudio">
+                    {tracks.length > 1 && (
+                      <>
+                        <select
+                          value={settings.audioTrack ?? 0}
+                          onChange={(e) => {
+                            const idx = Number(e.target.value);
+                            const t = tracks[idx];
+                            setSettings((s) => ({ ...s, audioTrack: idx, language: t?.language && LANGUAGES.some((l) => l.id === t.language) ? t.language : "auto" }));
+                          }}
+                          className="input text-sm"
+                          aria-label="Faixa de áudio"
+                        >
+                          {tracks.map((t) => (
+                            <option key={t.index} value={t.index} disabled={!t.canDecode}>
+                              Faixa {t.index + 1}: {t.language ? languageLabel(t.language) : "idioma não informado"}
+                              {t.name ? ` · ${t.name}` : ""}
+                              {t.primary ? " (original/padrão)" : ""}
+                              {!t.canDecode ? " — não suportada" : ""}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="mb-2 mt-1.5 text-[11px] text-ink-4">Este vídeo tem {tracks.length} faixas de áudio (original e dublagens). O corte, as legendas e a exportação usam a faixa escolhida.</p>
+                      </>
+                    )}
+                    <select value={settings.language} onChange={(e) => set("language", e.target.value)} className="input text-sm" aria-label="Idioma falado">
+                      {LANGUAGES.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.id === "auto" ? "Detectar automaticamente (recomendado)" : `Falado em ${l.label}`}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1.5 text-[11px] text-ink-4">As legendas saem no idioma que é falado. Escolha manualmente só se a detecção errar.</p>
+                  </Field>
+
                   <Field label="Inteligência e limpeza">
                     <div className="space-y-1">
                       {ai && <Toggle on={!!settings.useAI} onChange={(v) => set("useAI", v)} icon={<Sparkle className="size-4" />} label="IA avalia cada corte" hint={`${aiProvider ?? "IA"} lê a fala, dá nota e escreve o gancho`} />}
@@ -492,6 +549,14 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
 function LinkImport({ onFile, onError }: { onFile: (f: File, cloudUrl?: string) => void; onError: (e: string | null) => void }) {
   const [value, setValue] = useState("");
   const [state, setState] = useState<{ phase: "idle" | "copying" | "downloading"; progress: number }>({ phase: "idle", progress: 0 });
+  // link import copies the file into the member's cloud: say it upfront when the cloud is off
+  const [storage, setStorage] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch("/api/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c: { storage?: boolean } | null) => setStorage(c ? Boolean(c.storage) : null))
+      .catch(() => setStorage(null));
+  }, []);
 
   async function go() {
     if (!value.trim()) return;
@@ -542,7 +607,10 @@ function LinkImport({ onFile, onError }: { onFile: (f: File, cloudUrl?: string) 
           {state.phase === "copying" ? "Copiando o vídeo para a sua nuvem…" : `Trazendo para o editor… ${Math.round(state.progress * 100)}%`}
         </p>
       )}
-      <p className="mt-2 text-[11px] text-ink-4">YouTube, Instagram e TikTok não liberam o arquivo por link — baixe o original e envie.</p>
+      {storage === false && (
+        <p className="mt-2 text-[11px] text-butter">A importação por link precisa do armazenamento na nuvem, que ainda não está ativo neste Clipo. Enviar o arquivo funciona normalmente.</p>
+      )}
+      <p className="mt-2 text-[11px] text-ink-4">YouTube, Instagram e TikTok não liberam o arquivo por link — baixe o original (ex.: YouTube Studio → Baixar) e envie.</p>
     </div>
   );
 }

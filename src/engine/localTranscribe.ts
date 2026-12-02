@@ -2,7 +2,7 @@
 
 import type { Word } from "./types";
 
-const LANG: Record<string, string> = { pt: "portuguese", en: "english", es: "spanish" };
+const LANG: Record<string, string> = { pt: "portuguese", en: "english", es: "spanish", fr: "french", de: "german", it: "italian", ja: "japanese", ko: "korean", hi: "hindi", ar: "arabic", ru: "russian", zh: "chinese" };
 
 /** Runs Whisper inside a Web Worker so the UI stays smooth. */
 export function transcribeLocally(
@@ -32,6 +32,7 @@ export function transcribeLocally(
     };
     // copy so the caller keeps its buffer
     const copy = audio.slice();
-    worker.postMessage({ type: "transcribe", audio: copy, language: LANG[language] ?? "portuguese" }, [copy.buffer]);
+    // "auto": the model detects the language itself (no forced translation)
+    worker.postMessage({ type: "transcribe", audio: copy, language: LANG[language] }, [copy.buffer]);
   });
 }

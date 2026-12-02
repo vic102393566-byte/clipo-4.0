@@ -9,7 +9,8 @@ import { PublishPanel } from "@/components/editor/PublishPanel";
 import { useProjects } from "@/components/projects/useProjects";
 import { BrandLogo, brandOf } from "@/components/ui/BrandLogo";
 import { useToast } from "@/components/ui/Toast";
-import { saveProject } from "@/engine/store";
+import { publicationFromSend, readyToSchedule, reconcile, setPublication } from "@/engine/clipState";
+import { getProject, saveProject } from "@/engine/store";
 import type { Clip, Project } from "@/engine/types";
 import { HOOKS } from "@/lib/social";
 import { cn } from "@/lib/utils";
@@ -21,8 +22,10 @@ type RemotePost = {
   status: string;
   scheduledFor: string | null;
   publishedAt: string | null;
-  platforms: { platform: string; status: string; url: string | null }[];
+  platforms: { platform: string; status: string; url: string | null; error?: string | null; state?: string }[];
   clipo: { projectId?: string; clipId?: string; thumb?: string; title: string } | null;
+  /** scheduled | processing | published | failed | partial | canceled (computed by the server) */
+  state?: string;
 };
 
 type Item = { id: string; title: string; at: Date; status: string; platforms: string[]; thumb?: string; demo?: boolean; post?: RemotePost };
@@ -30,10 +33,12 @@ type Item = { id: string; title: string; at: Date; status: string; platforms: st
 const WEEK = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const STATUS: Record<string, { label: string; cls: string }> = {
   scheduled: { label: "agendado", cls: "bg-lilac/20 text-lilac" },
+  processing: { label: "processando", cls: "bg-butter-soft text-butter" },
   published: { label: "publicado", cls: "bg-mint-soft text-mint" },
-  publishing: { label: "publicando", cls: "bg-butter-soft text-butter" },
+  publishing: { label: "processando", cls: "bg-butter-soft text-butter" },
   partial: { label: "parcial", cls: "bg-butter-soft text-butter" },
-  failed: { label: "falhou", cls: "bg-danger-soft text-danger" },
+  failed: { label: "falha", cls: "bg-danger-soft text-danger" },
+  canceled: { label: "cancelado", cls: "bg-surface-3 text-ink-3" },
   draft: { label: "rascunho", cls: "bg-surface-3 text-ink-3" },
 };
 
@@ -73,6 +78,14 @@ export function AgendaView({ demo }: { demo: boolean }) {
     }
     setError(j?.warning ?? null);
     setPosts(j?.posts ?? []);
+    // the clips follow what the networks report (Agendados / Publicados / Falhas in the project)
+    if (j?.posts?.length) {
+      const ids = new Set(j.posts.map((p) => p.clipo?.projectId).filter((x): x is string => !!x));
+      for (const id of ids) {
+        const project = await getProject(id);
+        if (project && reconcile(project, j.posts)) await saveProject(project);
+      }
+    }
   }, [demo]);
   useEffect(() => {
     void load();
@@ -89,7 +102,7 @@ export function AgendaView({ demo }: { demo: boolean }) {
   }, [search, projects]);
 
   const queue = useMemo(
-    () => (projects ?? []).flatMap((p) => p.clips.filter((c) => c.status === "approved" || c.status === "exported").map((c) => ({ project: p, clip: c }))),
+    () => (projects ?? []).flatMap((p) => p.clips.filter(readyToSchedule).map((c) => ({ project: p, clip: c }))),
     [projects],
   );
 
@@ -101,7 +114,7 @@ export function AgendaView({ demo }: { demo: boolean }) {
         id: p.id,
         title: p.clipo?.title || p.title || p.content.split("\n")[0] || "Post",
         at: new Date(p.publishedAt ?? p.scheduledFor!),
-        status: p.status,
+        status: p.state ?? p.status,
         platforms: p.platforms.map((x) => x.platform),
         thumb: p.clipo?.thumb,
         post: p,
@@ -129,12 +142,10 @@ export function AgendaView({ demo }: { demo: boolean }) {
     const ref = item.post.clipo;
     const project = projects?.find((p) => p.id === ref?.projectId);
     if (project && ref?.clipId) {
-      const p = structuredClone(project);
+      // the freshest copy: the list above may be a few seconds old
+      const p = (await getProject(project.id)) ?? structuredClone(project);
       const c = p.clips.find((x) => x.id === ref.clipId);
-      if (c) {
-        c.status = c.exportUrl ? "exported" : "approved";
-        c.scheduledAt = undefined;
-      }
+      if (c) setPublication(c, null);
       await saveProject(p);
     }
     setOpen(null);
@@ -251,14 +262,10 @@ export function AgendaView({ demo }: { demo: boolean }) {
               clip={scheduling.clip}
               videoUrl={scheduling.clip.exportUrl ?? null}
               defaultSchedule
-              onPublished={async (when, platforms) => {
-                const p = structuredClone(scheduling.project);
+              onPublished={async (when, platforms, post) => {
+                const p = (await getProject(scheduling.project.id)) ?? structuredClone(scheduling.project);
                 const c = p.clips.find((x) => x.id === scheduling.clip.id);
-                if (c) {
-                  c.status = when ? "scheduled" : "published";
-                  c.scheduledAt = when ?? new Date().toISOString();
-                  c.platforms = platforms;
-                }
+                if (c) setPublication(c, publicationFromSend(when, platforms, post));
                 await saveProject(p);
                 if (when) setCursor(new Date(new Date(when).getFullYear(), new Date(when).getMonth(), 1));
                 void load();
@@ -275,8 +282,11 @@ export function AgendaView({ demo }: { demo: boolean }) {
               {(open.post?.platforms ?? open.platforms.map((p) => ({ platform: p, status: open.status, url: null }))).map((x, i) => (
                 <li key={i} className="flex items-center gap-3 rounded-xl border border-line p-2.5">
                   <BrandLogo brand={brandOf(x.platform)} size={28} />
-                  <span className="flex-1 text-sm capitalize">{x.platform === "twitter" ? "X" : x.platform}</span>
-                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", (STATUS[x.status] ?? STATUS.draft).cls)}>{(STATUS[x.status] ?? { label: x.status }).label}</span>
+                  <span className="min-w-0 flex-1 text-sm">
+                    <span className="capitalize">{x.platform === "twitter" ? "X" : x.platform}</span>
+                    {"error" in x && x.error && <span className="mt-0.5 block text-xs leading-snug text-danger">{x.error}</span>}
+                  </span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", (STATUS[("state" in x && x.state) || x.status] ?? STATUS.draft).cls)}>{(STATUS[("state" in x && x.state) || x.status] ?? { label: x.status }).label}</span>
                   {x.url && (
                     <a href={x.url} target="_blank" rel="noreferrer" className="btn btn-soft btn-icon btn-sm" aria-label="Abrir post">
                       <ArrowSquareOut className="size-4" />
@@ -286,6 +296,11 @@ export function AgendaView({ demo }: { demo: boolean }) {
               ))}
             </ul>
             {open.post?.content && <p className="mt-3 whitespace-pre-line rounded-xl bg-surface-2 p-3 text-sm text-ink-2">{open.post.content}</p>}
+            {!open.demo && (open.status === "failed" || open.status === "partial") && open.post?.clipo?.projectId && open.post.clipo.clipId && (
+              <Link href={`/agenda?projeto=${open.post.clipo.projectId}&corte=${open.post.clipo.clipId}`} onClick={() => setOpen(null)} className="btn btn-primary btn-sm mt-4">
+                Tentar de novo
+              </Link>
+            )}
             {!open.demo && open.status === "scheduled" && (
               <button type="button" onClick={() => cancel(open)} className="btn btn-ghost btn-sm mt-4 text-danger">
                 <Trash className="size-4" /> Cancelar agendamento

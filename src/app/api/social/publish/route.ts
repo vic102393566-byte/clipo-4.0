@@ -1,21 +1,75 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import type { Project } from "@/engine/types";
+import { normalizeStatus } from "@/lib/publish-status";
 import { isProjectId, ledgerApplies, meterProject, projectLedger, UsageLimitExceeded } from "@/lib/usage";
 import { trialGate } from "@/lib/plan-guard";
-import { publish, type ClipoPost } from "@/lib/zernio";
+import { listPosts, publish, TIKTOK_PRIVACY, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
+
+type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; allowDuplicate?: boolean };
+
+const REQUEST_ID = /^[\w-]{8,64}$/;
+
+/**
+ * An earlier post of the same clip that is still alive (scheduled, on its way or
+ * published) on one of the same accounts. Failed and canceled posts don't count:
+ * those are exactly the ones the creator wants to retry.
+ */
+async function liveDuplicate(uid: string, body: Body, accountIds: Set<string>) {
+  if (!body.projectId || !body.clipId) return null;
+  const local = await db.list<ClipoPost>(`posts:${uid}`, 300);
+  const same = local.filter((p) => p.projectId === body.projectId && p.clipId === body.clipId && p.targets.some((t) => accountIds.has(t.accountId)));
+  if (!same.length) return null;
+  const remote = await listPosts(uid, 100).catch(() => null);
+  for (const rec of same) {
+    const r = remote?.find((p) => p.id === rec.id);
+    if (remote && !r) continue; // removed from the network: gone
+    const status = r ? normalizeStatus(r.status, r.scheduledFor ?? rec.scheduledFor) : "scheduled";
+    if (status !== "failed" && status !== "canceled") return { record: rec, status };
+  }
+  return null;
+}
 
 export async function POST(req: Request) {
   const g = await socialSession();
   if ("error" in g) return g.error;
   const blocked = await trialGate(g.session, { allowExhausted: true });
   if (blocked) return blocked;
-  const body = (await req.json().catch(() => null)) as Partial<ClipoPost> | null;
+  const body = (await req.json().catch(() => null)) as Body | null;
   if (!body?.videoUrl || !/^https:\/\//.test(body.videoUrl)) return NextResponse.json({ error: "Exporte o corte antes de publicar" }, { status: 400 });
   const targets = (body.targets ?? []).filter((t) => t && typeof t.accountId === "string" && typeof t.platform === "string").slice(0, 10);
   const when = body.scheduledFor ? new Date(body.scheduledFor) : null;
   if (when && (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000)) return NextResponse.json({ error: "Escolha uma data no futuro" }, { status: 400 });
+  const tiktokPrivacy = typeof body.tiktokPrivacy === "string" && (TIKTOK_PRIVACY as readonly string[]).includes(body.tiktokPrivacy) ? (body.tiktokPrivacy as TikTokPrivacy) : undefined;
+  if (targets.some((t) => t.platform === "tiktok") && body.tiktokPrivacy !== undefined && !tiktokPrivacy)
+    return NextResponse.json({ error: "Escolha quem pode ver o vídeo no TikTok." }, { status: 400 });
+
+  // the same attempt sent twice (double click, network retry) returns the first result
+  const requestId = typeof body.requestId === "string" && REQUEST_ID.test(body.requestId) ? body.requestId : null;
+  if (requestId) {
+    const seen = await db.get<{ postId: string; record: ClipoPost }>(`publish-requests:${g.session.uid}`, requestId);
+    if (seen) return NextResponse.json({ post: { _id: seen.postId, status: seen.record.scheduledFor ? "scheduled" : "publishing" }, record: seen.record, replay: true });
+  }
+
+  // a clip already scheduled or published on the same account is not sent again by accident
+  if (!body.allowDuplicate) {
+    const dup = await liveDuplicate(g.session.uid, body, new Set(targets.map((t) => t.accountId)));
+    if (dup)
+      return NextResponse.json(
+        {
+          error:
+            dup.status === "published"
+              ? "Este corte já foi publicado nesta conta. Para publicar de novo, confirme o envio duplicado."
+              : "Este corte já está agendado ou sendo publicado nesta conta. Cancele o agendamento na Agenda antes de enviar outro.",
+          code: "duplicate",
+          status: dup.status,
+          postId: dup.record.id,
+        },
+        { status: 409 },
+      );
+  }
+
   // a project processed without being billed (e.g. a client that skipped /api/usage) is billed before publishing
   if (isProjectId(body.projectId) && !(await projectLedger(g.session.uid, body.projectId))) {
     const project = await db.get<Project>(`projects:${g.session.uid}`, body.projectId);
@@ -35,6 +89,7 @@ export async function POST(req: Request) {
       videoUrl: body.videoUrl,
       targets,
       scheduledFor: when ? when.toISOString() : null,
+      tiktokPrivacy,
     });
     const record: ClipoPost = {
       id: post._id,
@@ -52,8 +107,11 @@ export async function POST(req: Request) {
       targets,
       scheduledFor: when ? when.toISOString() : null,
       createdAt: new Date().toISOString(),
+      requestId: requestId ?? undefined,
+      timezone: typeof body.timezone === "string" ? body.timezone.slice(0, 60) : undefined,
     };
     await db.put(`posts:${g.session.uid}`, post._id, record);
+    if (requestId) await db.put(`publish-requests:${g.session.uid}`, requestId, { postId: post._id, record });
     return NextResponse.json({ post, record });
   } catch (err) {
     return socialError(err);

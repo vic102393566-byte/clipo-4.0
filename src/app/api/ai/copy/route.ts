@@ -1,48 +1,80 @@
 import { NextResponse } from "next/server";
-import { chatJSON, LLMError, textProvider } from "@/lib/llm";
+import { chatJSON, textProvider } from "@/lib/llm";
 import { trialGate } from "@/lib/plan-guard";
+import { ruleCopy, shapeAiCopy, type AiCopyRaw } from "@/lib/post-copy";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 60;
 
+const VARIANT = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "caption", "hashtags"],
+  properties: { title: { type: "string" }, caption: { type: "string" }, hashtags: { type: "array", items: { type: "string" } } },
+};
+
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["titles", "caption", "hashtags"],
+  required: ["titles", "title", "caption", "hashtags", "cta", "tiktok", "instagram", "youtube"],
   properties: {
     titles: { type: "array", items: { type: "string" } },
+    title: { type: "string" },
     caption: { type: "string" },
     hashtags: { type: "array", items: { type: "string" } },
+    cta: { type: "string" },
+    tiktok: VARIANT,
+    instagram: VARIANT,
+    youtube: VARIANT,
   },
 };
+
+const LANG_NAME: Record<string, string> = { pt: "português do Brasil", en: "inglês", es: "espanhol" };
 
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
-  if (!textProvider()) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
-  const body = (await req.json().catch(() => null)) as { title?: string; text?: string; platform?: string } | null;
+  const body = (await req.json().catch(() => null)) as { title?: string; text?: string; language?: string } | null;
   if (!body?.text) return NextResponse.json({ error: "Texto do corte ausente" }, { status: 400 });
+  const language = body.language === "en" || body.language === "es" ? body.language : "pt";
+  const fallback = ruleCopy({ title: String(body.title ?? ""), text: body.text, language });
+
+  // no AI key: the free rule-based copy, built only from words said in the clip
+  const provider = textProvider();
+  if (!provider) return NextResponse.json({ ...fallback, note: "Gerado pelas regras do Clipo (sem IA configurada)." });
+
   try {
-    const out = await chatJSON<{ titles: string[]; caption: string; hashtags: string[] }>({
+    const raw = await chatJSON<AiCopyRaw>({
       name: "post_copy",
-      system:
-        "Você escreve para criadores de conteúdo brasileiros. Tom natural e direto, sem clichês de marketing e sem exagero de emojis. Responda sempre em português do Brasil.",
-      user: `Corte de vídeo curto${body.platform ? ` para ${body.platform}` : ""}.
+      system: `Você escreve textos de publicação para criadores de conteúdo. Tom natural e direto, no idioma ${LANG_NAME[language]}.
+Regras obrigatórias:
+- Use só o que é dito no trecho. Não invente fatos, números, nomes ou resultados.
+- Nunca prometa viralização, alcance ou resultado ("vai viralizar", "garantido").
+- Hashtags: de 3 a 5, específicas do assunto falado no trecho, sem o #. Proibido: viral, fyp, foryou, explore, trending e similares genéricas.
+- O CTA deve ser ligado ao conteúdo (uma pergunta ou convite a comentar sobre o tema), nunca "curta e siga".
+- Sem excesso de emojis (no máximo 2).`,
+      user: `Corte de vídeo curto.
 Título atual: ${body.title ?? ""}
 Fala do trecho: ${body.text.slice(0, 3000)}
 
 Gere:
-- titles: 5 ganchos diferentes para a tela nos 3 primeiros segundos (até 60 caracteres cada), variando o tipo (pergunta, número, segredo, erro, polêmica).
-- caption: legenda do post (2 a 4 linhas curtas) terminando com um convite para comentar ou seguir.
-- hashtags: 5 hashtags relevantes, sem o #.`,
+- titles: 5 ganchos diferentes para a tela nos 3 primeiros segundos (até 60 caracteres cada), verdadeiros ao conteúdo, variando o tipo (pergunta, número, segredo, erro, polêmica).
+- title: título do post (até 90 caracteres).
+- caption: descrição contextualizada de 2 a 4 linhas curtas.
+- hashtags: 3 a 5 hashtags do assunto.
+- cta: uma frase de chamada ligada ao tema.
+- tiktok: texto curto e direto, título até 90 caracteres, 3 a 5 hashtags.
+- instagram: descrição um pouco mais completa (até 5 linhas), 3 a 5 hashtags.
+- youtube: title até 100 caracteres (para Shorts), caption como descrição, até 3 hashtags.`,
       schema: SCHEMA,
-      maxTokens: 1500,
+      maxTokens: 1800,
     });
-    return NextResponse.json(out);
+    return NextResponse.json(shapeAiCopy(raw, fallback, provider.label));
   } catch (err) {
-    const status = err instanceof LLMError ? err.status : 502;
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Falha na IA" }, { status });
+    // the AI failing never leaves the creator without text: rule-based copy, flagged
+    console.warn("ai copy failed", err instanceof Error ? err.message : err);
+    return NextResponse.json({ ...fallback, note: "A IA não respondeu agora; texto gerado pelas regras do Clipo." });
   }
 }

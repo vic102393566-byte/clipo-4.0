@@ -10,7 +10,7 @@ import { getFile } from "@/engine/store";
 import type { Clip, Project } from "@/engine/types";
 import { askPermission, notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import { PublishPanel } from "./PublishPanel";
+import { PublishPanel, type PublishedInfo } from "./PublishPanel";
 
 export function ExportDialog({
   open,
@@ -27,7 +27,7 @@ export function ExportDialog({
   clip: Clip;
   fonts: Record<CaptionFont, string> | null;
   onDone: (exportUrl?: string) => void;
-  onPublished?: (when: string | null, platforms: string[]) => void;
+  onPublished?: (when: string | null, platforms: string[], post?: PublishedInfo) => void;
 }) {
   const [quality, setQuality] = useState<ExportQuality>("1080");
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");

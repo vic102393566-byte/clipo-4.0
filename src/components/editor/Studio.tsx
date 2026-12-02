@@ -31,6 +31,7 @@ import { useSize } from "@/components/charts/useSize";
 import { useProject, type SourceState } from "@/components/projects/useProjects";
 import { useToast } from "@/components/ui/Toast";
 import { captionFontClass } from "@/engine/captionFonts";
+import { markExported, publicationFromSend, reviewOf, setPublication, toggleApprove } from "@/engine/clipState";
 import type { CaptionFont } from "@/engine/captions";
 import { outputSize, resolveFonts } from "@/engine/compose";
 import { musicPreviewUrl } from "@/engine/music";
@@ -357,9 +358,10 @@ function StudioInner({
     toast({ title: `Todos os cortes em ${f}`, body: `${project.clips.length} cortes atualizados.` });
   };
 
+  const approved = reviewOf(clip) === "approved";
   const approve = () => {
-    updateClip(clip.id, (c) => void (c.status = "approved"));
-    toast({ title: "Corte aprovado", body: "Pronto para exportar ou agendar." });
+    updateClip(clip.id, (c) => void toggleApprove(c));
+    if (!approved) toast({ title: "Corte aprovado", body: "Pronto para exportar ou agendar." });
   };
 
   const idx = project.clips.findIndex((c) => c.id === clip.id);
@@ -416,8 +418,8 @@ function StudioInner({
             <ArrowClockwise className="size-4" />
           </button>
         </div>
-        <button type="button" onClick={approve} className={cn("btn btn-sm hidden sm:inline-flex", clip.status === "approved" ? "bg-mint-soft text-mint" : "btn-ghost")}>
-          <Check weight="bold" className="size-4" /> {clip.status === "approved" ? "Aprovado" : "Aprovar"}
+        <button type="button" onClick={approve} className={cn("btn btn-sm hidden sm:inline-flex", approved ? "bg-mint-soft text-mint" : "btn-ghost")} title={approved ? "Clique para desfazer a aprovação" : undefined}>
+          <Check weight="bold" className="size-4" /> {approved ? "Aprovado" : "Aprovar"}
         </button>
         <button type="button" onClick={() => setExportOpen(true)} disabled={!fileUrl} className="btn btn-primary btn-sm">
           <Export weight="bold" className="size-4" /> Exportar
@@ -602,20 +604,8 @@ function StudioInner({
         project={project}
         clip={clip}
         fonts={fonts}
-        onDone={(exportUrl) =>
-          updateClip(clip.id, (c) => {
-            c.status = "exported";
-            c.exportedAt = new Date().toISOString();
-            if (exportUrl) c.exportUrl = exportUrl;
-          })
-        }
-        onPublished={(when, platforms) =>
-          updateClip(clip.id, (c) => {
-            c.status = when ? "scheduled" : "published";
-            c.scheduledAt = when ?? new Date().toISOString();
-            c.platforms = platforms;
-          })
-        }
+        onDone={(exportUrl) => updateClip(clip.id, (c) => void markExported(c, exportUrl))}
+        onPublished={(when, platforms, post) => updateClip(clip.id, (c) => void setPublication(c, publicationFromSend(when, platforms, post)))}
       />
     </div>
   );

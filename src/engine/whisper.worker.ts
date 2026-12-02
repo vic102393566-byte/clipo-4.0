@@ -5,7 +5,7 @@
 
 import { env, pipeline } from "@huggingface/transformers";
 
-type In = { type: "transcribe"; audio: Float32Array; language: string; model?: string };
+type In = { type: "transcribe"; audio: Float32Array; language?: string; model?: string };
 
 env.allowLocalModels = false;
 
@@ -52,7 +52,7 @@ self.onmessage = async (e: MessageEvent<In>) => {
       const end = Math.min(total, start + step);
       const slice = msg.audio.subarray(Math.floor(start * 16000), Math.floor(end * 16000));
       const out = await t(slice, {
-        language: msg.language,
+        ...(msg.language ? { language: msg.language } : {}),
         task: "transcribe",
         return_timestamps: "word",
         chunk_length_s: 30,

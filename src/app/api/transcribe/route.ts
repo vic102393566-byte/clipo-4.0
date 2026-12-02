@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { languageFromWhisper } from "@/engine/language";
 import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
 import { isProjectId, limitMessage, meterTranscription, projectLedger, recordUsage, usageSummary } from "@/lib/usage";
@@ -49,7 +50,9 @@ export async function POST(req: Request) {
 
   const form = await req.formData();
   const file = form.get("file");
-  const language = String(form.get("language") ?? "pt");
+  // "auto" (or nothing) lets Whisper detect the spoken language; a forced wrong language makes it translate
+  const rawLanguage = String(form.get("language") ?? "auto").toLowerCase();
+  const language = /^[a-z]{2}$/.test(rawLanguage) ? rawLanguage : null;
   const prompt = String(form.get("prompt") ?? "").slice(0, 600);
   const projectId = form.get("projectId");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "Arquivo de áudio ausente" }, { status: 400 });
@@ -70,7 +73,7 @@ export async function POST(req: Request) {
   body.append("response_format", "verbose_json");
   body.append("timestamp_granularities[]", "word");
   body.append("timestamp_granularities[]", "segment");
-  body.append("language", language);
+  if (language) body.append("language", language);
   body.append("temperature", "0");
   if (prompt) body.append("prompt", prompt);
 
@@ -79,11 +82,11 @@ export async function POST(req: Request) {
     const detail = await r.text().catch(() => "");
     return NextResponse.json({ error: "Falha na transcrição", status: r.status, detail: detail.slice(0, 300) }, { status: r.status === 429 ? 429 : 502 });
   }
-  const data = (await r.json()) as { text?: string; words?: ProviderWord[]; segments?: ProviderSegment[] };
+  const data = (await r.json()) as { text?: string; words?: ProviderWord[]; segments?: ProviderSegment[]; language?: string };
   // with a project, the ledger bills only audio not already covered by the project's charge
   if (isProjectId(projectId)) {
     await meterTranscription(session, projectId, seconds, provider.model).catch((err) => console.warn("usage ledger", err));
   } else await recordUsage(session, seconds, provider.model);
   const words = punctuate(data.words ?? [], data.segments ?? []);
-  return NextResponse.json({ words, text: data.text ?? "" });
+  return NextResponse.json({ words, text: data.text ?? "", language: language ?? languageFromWhisper(data.language) });
 }

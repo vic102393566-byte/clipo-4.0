@@ -1,6 +1,7 @@
 "use client";
 
-import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, Input } from "mediabunny";
+import { ALL_FORMATS, AudioSampleSink, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output } from "mediabunny";
+import { languageFromTrackCode } from "./language";
 
 export type Probe = {
   duration: number;
@@ -10,6 +11,17 @@ export type Probe = {
   hasVideo: boolean;
   canDecodeVideo: boolean;
   canDecodeAudio: boolean;
+  /** number of audio tracks (dubbed versions, commentary…) */
+  audioTracks: number;
+};
+
+export type AudioTrackInfo = {
+  index: number; // position among the file's audio tracks
+  code: string; // ISO 639-2 from the file ("eng", "por", "und"…)
+  language: string | null; // "pt" | "en" | "es" | other ISO 639-1 when known
+  name: string | null;
+  primary: boolean;
+  canDecode: boolean;
 };
 
 export function openInput(file: Blob) {
@@ -19,7 +31,7 @@ export function openInput(file: Blob) {
 export async function probe(file: Blob): Promise<Probe> {
   const input = openInput(file);
   try {
-    const [video, audio] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack()]);
+    const [video, audio, audios] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack(), input.getAudioTracks()]);
     const duration = await input.computeDuration();
     return {
       duration,
@@ -29,7 +41,54 @@ export async function probe(file: Blob): Promise<Probe> {
       hasVideo: !!video,
       canDecodeVideo: video ? await video.canDecode() : false,
       canDecodeAudio: audio ? await audio.canDecode() : false,
+      audioTracks: audios.length,
     };
+  } finally {
+    input.dispose?.();
+  }
+}
+
+/** Every audio track of the file (original + dubbed versions), with its language when the file says it. */
+export async function listAudioTracks(file: Blob): Promise<AudioTrackInfo[]> {
+  const input = openInput(file);
+  try {
+    const [tracks, primary] = await Promise.all([input.getAudioTracks(), input.getPrimaryAudioTrack()]);
+    return await Promise.all(
+      tracks.map(async (t, index) => {
+        const code = (await t.getLanguageCode().catch(() => "und")) || "und";
+        return { index, code, language: languageFromTrackCode(code), name: await t.getName().catch(() => null), primary: t === primary, canDecode: await t.canDecode().catch(() => false) };
+      }),
+    );
+  } finally {
+    input.dispose?.();
+  }
+}
+
+/**
+ * A copy of the file with only one audio track (no re-encoding when the codecs
+ * allow it). The project keeps this copy, so the preview, the captions and the
+ * export all use the language the creator picked.
+ */
+export async function keepAudioTrack(file: File, index: number, onProgress?: (p: number) => void): Promise<File> {
+  const input = openInput(file);
+  try {
+    const tracks = await input.getAudioTracks();
+    const chosen = tracks[index];
+    if (!chosen) throw new Error("Faixa de áudio não encontrada.");
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+    const conversion = await Conversion.init({
+      input,
+      output,
+      video: (_t, n) => (n === 1 ? {} : { discard: true }),
+      audio: (t) => (t === chosen ? {} : { discard: true }),
+      showWarnings: false,
+    });
+    if (!conversion.isValid) throw new Error("Não foi possível separar essa faixa de áudio neste navegador.");
+    if (onProgress) conversion.onProgress = onProgress;
+    await conversion.execute();
+    const buf = (output.target as BufferTarget).buffer;
+    if (!buf) throw new Error("Falha ao preparar o vídeo com a faixa escolhida.");
+    return new File([buf], file.name.replace(/\.[^.]+$/, "") + ".mp4", { type: "video/mp4" });
   } finally {
     input.dispose?.();
   }

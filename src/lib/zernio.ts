@@ -143,7 +143,14 @@ export type ClipoPost = {
   targets: { platform: string; accountId: string }[];
   scheduledFor: string | null;
   createdAt: string;
+  /** the browser's attempt id: a retried request returns this post instead of creating another */
+  requestId?: string;
+  /** IANA zone of the creator when scheduling (display only; the instant is UTC) */
+  timezone?: string;
 };
+
+export const TIKTOK_PRIVACY = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
+export type TikTokPrivacy = (typeof TIKTOK_PRIVACY)[number];
 
 export type PublishInput = {
   caption: string;
@@ -151,6 +158,8 @@ export type PublishInput = {
   videoUrl: string;
   targets: { platform: string; accountId: string }[];
   scheduledFor?: string | null; // ISO; empty = now
+  /** chosen by the creator on the publish screen (TikTok asks for an explicit choice) */
+  tiktokPrivacy?: TikTokPrivacy;
 };
 
 export async function publish(uid: string, input: PublishInput) {
@@ -173,7 +182,7 @@ export async function publish(uid: string, input: PublishInput) {
   if (targets.some((t) => t.platform === "tiktok")) {
     // TikTok requires these on every post; the publish screen shows the consent text
     body.tiktokSettings = {
-      privacy_level: "PUBLIC_TO_EVERYONE",
+      privacy_level: input.tiktokPrivacy ?? "PUBLIC_TO_EVERYONE",
       allow_comment: true,
       allow_duet: true,
       allow_stitch: true,
@@ -204,9 +213,20 @@ export type SocialPost = {
   status: string;
   scheduledFor: string | null;
   publishedAt: string | null;
-  platforms: { platform: string; status: string; url: string | null }[];
+  platforms: { platform: string; status: string; url: string | null; error: string | null }[];
   thumbnail: string | null;
 };
+
+/** Error fields come as text or as objects depending on the network. */
+function errorText(v: unknown): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v === "string") return v.slice(0, 500);
+  try {
+    return JSON.stringify(v).slice(0, 500);
+  } catch {
+    return null;
+  }
+}
 
 function toPost(p: Record<string, unknown>): SocialPost {
   const platforms = (Array.isArray(p.platforms) ? p.platforms : []) as Record<string, unknown>[];
@@ -218,7 +238,12 @@ function toPost(p: Record<string, unknown>): SocialPost {
     status: String(p.status ?? ""),
     scheduledFor: (p.scheduledFor as string) ?? null,
     publishedAt: (p.publishedAt as string) ?? null,
-    platforms: platforms.map((x) => ({ platform: String(x.platform ?? ""), status: String(x.status ?? p.status ?? ""), url: (pick<string>(x, "platformPostUrl", "url", "postUrl") as string) ?? null })),
+    platforms: platforms.map((x) => ({
+      platform: String(x.platform ?? ""),
+      status: String(x.status ?? p.status ?? ""),
+      url: (pick<string>(x, "platformPostUrl", "url", "postUrl") as string) ?? null,
+      error: errorText(pick<unknown>(x, "errorMessage", "error.message", "error", "failureReason")),
+    })),
     thumbnail: (pick<string>(media[0] ?? {}, "thumbnail", "thumbnailUrl") as string) ?? null,
   };
 }

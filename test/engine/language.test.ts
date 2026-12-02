@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db", async () => ({ db: (await import("../helpers/memory-db")).memoryDb() }));
+vi.mock("@/lib/env", async () => ({ env: (await import("../helpers/env")).testEnv() }));
+vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn() }));
+
+import { POST as transcribeRoute } from "@/app/api/transcribe/route";
+import { languageFromTrackCode, languageFromWhisper, transcriptionLanguage } from "@/engine/language";
+import { db } from "@/lib/db";
+import { env } from "@/lib/env";
+import { setMemberStatus } from "@/lib/members";
+import { getSession } from "@/lib/session";
+
+describe("idioma do áudio", () => {
+  it("códigos das faixas do arquivo viram idiomas", () => {
+    expect(languageFromTrackCode("eng")).toBe("en");
+    expect(languageFromTrackCode("por")).toBe("pt");
+    expect(languageFromTrackCode("spa")).toBe("es");
+    expect(languageFromTrackCode("und")).toBeNull();
+    expect(languageFromTrackCode("")).toBeNull();
+  });
+
+  it("o que o Whisper detecta vira código curto", () => {
+    expect(languageFromWhisper("english")).toBe("en");
+    expect(languageFromWhisper("Portuguese")).toBe("pt");
+    expect(languageFromWhisper("es")).toBe("es");
+    expect(languageFromWhisper(undefined)).toBeNull();
+  });
+
+  it("escolha do criador > idioma da faixa > detecção automática", () => {
+    expect(transcriptionLanguage("pt", "en")).toBe("pt");
+    expect(transcriptionLanguage("auto", "en")).toBe("en");
+    expect(transcriptionLanguage("auto", null)).toBe("auto");
+    expect(transcriptionLanguage(undefined, null)).toBe("auto");
+  });
+});
+
+describe("transcrição: 'auto' não força português (causa das legendas em PT com áudio em EN)", () => {
+  let sent: FormData | null = null;
+  beforeEach(async () => {
+    (db as unknown as { reset(): void }).reset();
+    env.groqKey = "gk_test";
+    await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Criador" });
+    vi.mocked(getSession).mockResolvedValue({ uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member" });
+    sent = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
+      sent = init?.body as FormData;
+      return Response.json({ text: "Hello there", language: "english", words: [{ word: "Hello", start: 0, end: 0.4 }], segments: [{ text: "Hello there.", start: 0, end: 1 }] });
+    });
+  });
+
+  const req = (language: string) => {
+    const fd = new FormData();
+    fd.append("file", new Blob([new Uint8Array(32_044)], { type: "audio/wav" }), "a.wav");
+    fd.append("language", language);
+    return new Request("http://localhost/api/transcribe", { method: "POST", body: fd });
+  };
+
+  it("sem idioma escolhido, o servidor deixa o Whisper detectar e devolve o idioma", async () => {
+    const r = await transcribeRoute(req("auto"));
+    expect(r.status).toBe(200);
+    expect(sent!.has("language")).toBe(false);
+    expect((await r.json()).language).toBe("en");
+  });
+
+  it("idioma escolhido é enviado como está", async () => {
+    await transcribeRoute(req("en"));
+    expect(sent!.get("language")).toBe("en");
+  });
+
+  it("valor inválido não é repassado ao provedor", async () => {
+    await transcribeRoute(req("português; drop"));
+    expect(sent!.has("language")).toBe(false);
+  });
+});

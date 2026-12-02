@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  ArrowCounterClockwise,
   ArrowLeft,
   CalendarPlus,
   CaretDown,
@@ -20,6 +21,7 @@ import {
   Sparkle,
   ThumbsDown,
   ThumbsUp,
+  Trash,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
@@ -30,23 +32,27 @@ import { captionFontClass } from "@/engine/captionFonts";
 import type { CaptionFont } from "@/engine/captions";
 import { outputSize, resolveFonts } from "@/engine/compose";
 import { cloudEnabled } from "@/engine/cloud";
+import { deleteClip, inTab, isExported, publicationOf, reconcile, reviewOf, setReview, toggleApprove, type ClipTab } from "@/engine/clipState";
 import { clipAt } from "@/engine/hooks";
 import { backupSource } from "@/engine/pipeline";
 import { getFile } from "@/engine/store";
 import { defaultEdits } from "@/engine/presets";
 import { SCORE_LABELS, scoreLevel } from "@/engine/scoring";
 import { buildTimeline } from "@/engine/timing";
-import { LENGTH_PRESETS, type Clip, type ClipStatus, type Format, type Project, type ScoreBreakdown } from "@/engine/types";
+import { LENGTH_PRESETS, type Clip, type Format, type Project, type ScoreBreakdown } from "@/engine/types";
+import { PUBLISH_LABEL } from "@/lib/publish-status";
 import { HOOKS } from "@/lib/social";
 import { cn, fmt } from "@/lib/utils";
 import { useClipPosters } from "./useClipPosters";
 import { useProject } from "./useProjects";
 
-const TABS: { id: "all" | ClipStatus; label: string }[] = [
+const TABS: { id: ClipTab; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "approved", label: "Aprovados" },
   { id: "exported", label: "Exportados" },
   { id: "scheduled", label: "Agendados" },
+  { id: "published", label: "Publicados" },
+  { id: "failed", label: "Falhas" },
   { id: "rejected", label: "Rejeitados" },
 ];
 
@@ -58,7 +64,7 @@ export function ProjectView({ id }: { id: string }) {
   const toast = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
   const [fonts, setFonts] = useState<Record<CaptionFont, string> | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
+  const [tab, setTab] = useState<ClipTab>("all");
   const [query, setQuery] = useState("");
   const [hovered, setHovered] = useState<string | null>(null);
   const [sort, setSort] = useState<"score" | "time">("score");
@@ -70,13 +76,27 @@ export function ProjectView({ id }: { id: string }) {
   const posters = useClipPosters(project, fileUrl, fonts);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: 0 };
-    project?.clips.forEach((x) => {
-      if (x.status !== "rejected") c.all++;
-      c[x.status] = (c[x.status] ?? 0) + 1;
-    });
+    const c: Record<string, number> = {};
+    for (const t of TABS) c[t.id] = project?.clips.filter((x) => inTab(x, t.id)).length ?? 0;
     return c;
   }, [project]);
+
+  // the networks are the source of truth for what was scheduled, published or refused
+  const synced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!project || project.status !== "ready" || synced.current === project.id) return;
+    synced.current = project.id;
+    if (!project.clips.some((c) => publicationOf(c) || isExported(c))) return;
+    void fetch("/api/social/posts", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { posts?: Parameters<typeof reconcile>[1] } | null) => {
+        if (!j?.posts) return;
+        // only save when the networks report something new
+        const probe = { ...project, clips: structuredClone(project.clips) };
+        if (reconcile(probe, j.posts)) update((p) => void reconcile(p, j.posts!));
+      })
+      .catch(() => {});
+  }, [project, update]);
 
   const hits = useMemo(() => {
     if (!project || query.trim().length < 2) return [];
@@ -111,7 +131,7 @@ export function ProjectView({ id }: { id: string }) {
   }
 
   const visible = project.clips
-    .filter((c) => (tab === "all" ? c.status !== "rejected" : c.status === tab))
+    .filter((c) => inTab(c, tab))
     .sort((a, b) => (sort === "score" && !project.settings.wholeVideo ? b.score - a.score : a.start - b.start));
   const formats = new Set(project.clips.map((c) => c.edits.format));
   const allFormat = formats.size === 1 ? [...formats][0] : null;
@@ -268,6 +288,27 @@ export function ProjectView({ id }: { id: string }) {
         ))}
       </div>
 
+      {tab === "rejected" && visible.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2 p-3 text-sm text-ink-3">
+          Cortes rejeitados ficam aqui até você recuperar ou excluir.
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm text-danger"
+            onClick={() => {
+              const ids = visible.map((c) => c.id);
+              if (!confirm(`Excluir definitivamente ${ids.length} ${ids.length === 1 ? "corte rejeitado" : "cortes rejeitados"}? Isso não pode ser desfeito.`)) return;
+              let blocked = 0;
+              update((p) => {
+                for (const id of ids) if (!deleteClip(p, id).ok) blocked++;
+              });
+              toast({ title: "Rejeitados excluídos", body: blocked ? `${blocked} corte(s) com publicação agendada foram mantidos.` : undefined, tone: "info" });
+            }}
+          >
+            <Trash className="size-4" /> Excluir todos definitivamente
+          </button>
+        </div>
+      )}
+
       {visible.length === 0 ? (
         <p className="py-16 text-center text-ink-3">Nenhum corte nesta aba.</p>
       ) : (
@@ -289,9 +330,28 @@ export function ProjectView({ id }: { id: string }) {
                 fonts={fonts}
                 hovered={hovered === clip.id}
                 onHover={(on) => setHovered((h) => (on ? clip.id : h === clip.id ? null : h))}
-                onStatus={(s) => {
-                  updateClip(clip.id, (c) => void (c.status = c.status === s ? "pending" : s));
-                  if (s === "approved") toast({ title: "Corte aprovado", body: "Ele vai para a fila de exportação e agenda." });
+                onApprove={() => {
+                  const was = reviewOf(clip);
+                  updateClip(clip.id, (c) => void toggleApprove(c));
+                  if (was !== "approved") toast({ title: "Corte aprovado", body: "Ele vai para a fila de exportação e agenda." });
+                }}
+                onReject={() => {
+                  updateClip(clip.id, (c) => void setReview(c, "rejected"));
+                  toast({ title: "Corte rejeitado", body: "Ele foi para a aba Rejeitados. Lá você pode recuperar ou excluir.", tone: "info" });
+                }}
+                onRecover={() => {
+                  updateClip(clip.id, (c) => void setReview(c, "pending"));
+                  toast({ title: "Corte recuperado", body: "Ele voltou para a revisão.", tone: "info" });
+                }}
+                onDelete={() => {
+                  if (!confirm(`Excluir definitivamente “${clip.title}”? Isso não pode ser desfeito.`)) return;
+                  let error: string | null = null;
+                  update((p) => {
+                    const r = deleteClip(p, clip.id);
+                    if (!r.ok) error = r.error;
+                  });
+                  if (error) toast({ title: "Não foi possível excluir", body: error, tone: "error" });
+                  else toast({ title: "Corte excluído", tone: "info" });
                 }}
                 onFeedback={(f) => {
                   updateClip(clip.id, (c) => void (c.feedback = c.feedback === f ? undefined : f));
@@ -412,7 +472,10 @@ function ClipCard({
   fonts,
   hovered,
   onHover,
-  onStatus,
+  onApprove,
+  onReject,
+  onRecover,
+  onDelete,
   onFeedback,
 }: {
   project: Project;
@@ -422,10 +485,16 @@ function ClipCard({
   fonts: Record<CaptionFont, string> | null;
   hovered: boolean;
   onHover: (on: boolean) => void;
-  onStatus: (s: ClipStatus) => void;
+  onApprove: () => void;
+  onReject: () => void;
+  onRecover: () => void;
+  onDelete: () => void;
   onFeedback: (f: "up" | "down") => void;
 }) {
   const [why, setWhy] = useState(false);
+  const review = reviewOf(clip);
+  const pub = publicationOf(clip);
+  const exported = isExported(clip);
   const duration = useMemo(() => buildTimeline(project, clip).duration, [project, clip]);
   const ratio = clip.edits.format === "16:9" ? "aspect-video" : clip.edits.format === "1:1" ? "aspect-square" : clip.edits.format === "4:5" ? "aspect-[4/5]" : "aspect-[9/16]";
 
@@ -450,20 +519,29 @@ function ClipCard({
         {hovered && fileUrl && fonts && <LivePreview project={project} clip={clip} fileUrl={fileUrl} fonts={fonts} />}
 
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-2.5">
-          {clip.status !== "pending" && (
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-                clip.status === "approved" && "bg-mint text-[#062b1d]",
-                clip.status === "rejected" && "bg-danger text-white",
-                clip.status === "exported" && "bg-butter text-[#120d07]",
-                clip.status === "scheduled" && "bg-lilac text-[#160f2e]",
-                clip.status === "published" && "bg-accent text-accent-ink",
-              )}
-            >
-              {{ approved: "aprovado", rejected: "rejeitado", exported: "exportado", scheduled: "agendado", published: "publicado", pending: "" }[clip.status]}
-            </span>
-          )}
+          <span className="flex flex-col items-start gap-1">
+            {review !== "pending" && (
+              <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", review === "approved" ? "bg-mint text-[#062b1d]" : "bg-danger text-white")}>
+                {review === "approved" ? "aprovado" : "rejeitado"}
+              </span>
+            )}
+            {exported && review !== "rejected" && <span className="rounded-full bg-butter px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#120d07]">exportado</span>}
+            {pub && review !== "rejected" && (
+              <span
+                title={pub.error ?? undefined}
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                  pub.status === "scheduled" && "bg-lilac text-[#160f2e]",
+                  pub.status === "processing" && "bg-butter-soft text-butter",
+                  (pub.status === "published" || pub.status === "partial") && "bg-accent text-accent-ink",
+                  pub.status === "failed" && "bg-danger text-white",
+                  pub.status === "canceled" && "bg-surface-3 text-ink-3",
+                )}
+              >
+                {PUBLISH_LABEL[pub.status]}
+              </span>
+            )}
+          </span>
           <span className="ml-auto rounded-full bg-black/55 px-2 py-0.5 font-mono text-[11px] text-white backdrop-blur">{fmt.time(duration)}</span>
         </div>
 
@@ -480,18 +558,33 @@ function ClipCard({
           <Link href={`/studio/${project.id}/${clip.id}`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Editar">
             <PencilSimple className="size-4" />
           </Link>
-          <Link href={`/agenda?projeto=${project.id}&corte=${clip.id}`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Agendar">
-            <CalendarPlus className="size-4" />
-          </Link>
+          {review !== "rejected" && (
+            <Link href={`/agenda?projeto=${project.id}&corte=${clip.id}`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Agendar" title="Agendar ou publicar">
+              <CalendarPlus className="size-4" />
+            </Link>
+          )}
           <Link href={`/studio/${project.id}/${clip.id}?exportar=1`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Exportar">
             <DownloadSimple className="size-4" />
           </Link>
-          <button type="button" onClick={() => onStatus("approved")} className={cn("grid size-8 place-items-center rounded-full hover:bg-white/15", clip.status === "approved" && "bg-mint text-[#062b1d] hover:bg-mint")} aria-label="Aprovar">
-            <Check weight="bold" className="size-4" />
-          </button>
-          <button type="button" onClick={() => onStatus("rejected")} className={cn("grid size-8 place-items-center rounded-full hover:bg-white/15", clip.status === "rejected" && "bg-danger hover:bg-danger")} aria-label="Rejeitar">
-            <X weight="bold" className="size-4" />
-          </button>
+          {review === "rejected" ? (
+            <>
+              <button type="button" onClick={onRecover} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Recuperar" title="Recuperar (volta para a revisão)">
+                <ArrowCounterClockwise weight="bold" className="size-4" />
+              </button>
+              <button type="button" onClick={onDelete} className="grid size-8 place-items-center rounded-full text-[#ffb4a6] hover:bg-danger hover:text-white" aria-label="Excluir definitivamente" title="Excluir definitivamente">
+                <Trash weight="bold" className="size-4" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={onApprove} className={cn("grid size-8 place-items-center rounded-full hover:bg-white/15", review === "approved" && "bg-mint text-[#062b1d] hover:bg-mint")} aria-label={review === "approved" ? "Desfazer aprovação" : "Aprovar"} title={review === "approved" ? "Desfazer aprovação" : "Aprovar"}>
+                <Check weight="bold" className="size-4" />
+              </button>
+              <button type="button" onClick={onReject} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Rejeitar" title="Rejeitar (vai para a aba Rejeitados)">
+                <X weight="bold" className="size-4" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -516,6 +609,17 @@ function ClipCard({
           </div>
         </div>
       </div>
+      {pub?.status === "failed" || pub?.status === "partial" ? (
+        <p className="mt-2 flex gap-1.5 rounded-xl bg-danger-soft p-2 text-[11px] leading-snug text-ink-2">
+          <WarningCircle weight="fill" className="mt-px size-3.5 shrink-0 text-danger" />
+          <span>
+            {pub.error ?? "A rede recusou a publicação."}{" "}
+            <Link href={`/agenda?projeto=${project.id}&corte=${clip.id}`} className="font-semibold underline">
+              Tentar de novo
+            </Link>
+          </span>
+        </p>
+      ) : null}
       {(clip.scoreInfo || clip.reasons.length > 0) && (
         <button type="button" onClick={() => setWhy((w) => !w)} className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-3 hover:text-ink" aria-expanded={why}>
           <Sparkle weight="fill" className="size-3.5 text-butter" /> Por que esta nota?

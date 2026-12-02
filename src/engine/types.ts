@@ -83,7 +83,12 @@ export type Clip = {
   scoreInfo?: ClipScore;
   reasons: string[];
   hookLine?: string; // on-screen hook suggested by the AI
+  /** derived from review/export/publication — see engine/clipState.ts; never set it directly */
   status: ClipStatus;
+  /** approve / reject, independent of export and publication */
+  review?: "pending" | "approved" | "rejected";
+  /** the post on the networks (null = never published or canceled) */
+  publication?: import("./clipState").Publication | null;
   feedback?: "up" | "down";
   scheduledAt?: string;
   platforms?: string[];
@@ -93,7 +98,10 @@ export type Clip = {
 };
 
 export type ProjectSettings = {
-  language: "pt" | "en" | "es";
+  /** spoken language ("auto" = detected by the transcriber); see engine/language.ts */
+  language: string;
+  /** audio track used when the file has several (original + dubbed); index among the file's audio tracks */
+  audioTrack?: number;
   clipLength: ClipLength;
   format: Format;
   captionStyle: string;
@@ -135,6 +143,10 @@ export type Project = {
   sceneCuts?: number[]; // cuts already present in the source (an edited video)
   clips: Clip[];
   transcriptSource: "whisper" | "local" | "none";
+  /** language actually heard in the clip (chosen or detected) — captions and post texts follow it */
+  detectedLanguage?: string | null;
+  /** audio tracks of the original file and the one kept in the project */
+  audio?: { tracks: number; chosen: number; language: string | null };
   aiProvider?: string;
   thumb?: string; // small jpeg data url
   cloud?: CloudState;
