@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { invalidateAccess } from "@/lib/access";
+import { logLoginDiagnostic } from "@/lib/auth-diagnostics";
 import { normalizeEmail, resolveAccess, touchUser } from "@/lib/members";
 import { verifyLoginCode } from "@/lib/otp";
 import { startSession } from "@/lib/session";
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
 
   const check = await verifyLoginCode(email, code.replace(/\s/g, ""));
   if (!check.ok) {
+    logLoginDiagnostic("code_rejected", { route: "auth_email_verify", reason: check.reason });
     const error =
       check.reason === "wrong"
         ? `Código incorreto. ${check.attemptsLeft === 1 ? "Resta 1 tentativa." : `Restam ${check.attemptsLeft} tentativas.`}`
@@ -34,11 +36,13 @@ export async function POST(req: Request) {
   // the subscription may have changed while the code was in the inbox
   const access = await resolveAccess(email);
   if (!access.ok) {
+    logLoginDiagnostic("access_denied", { route: "auth_email_verify", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
     return NextResponse.json({ ok: false, error: access.reason, status: access.status }, { status: 403 });
   }
 
   invalidateAccess(email);
   const user = await touchUser({ email, name: access.member.name });
   await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
+  logLoginDiagnostic("login_ok", { route: "auth_email_verify", role: access.role });
   return NextResponse.json({ ok: true, redirect: "/dashboard" });
 }

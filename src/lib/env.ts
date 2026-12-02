@@ -1,16 +1,13 @@
 // Central place for configuration. Every integration is optional:
 // when a key is missing the app falls back to a local behaviour.
 
-const list = (v?: string) =>
-  (v ?? "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+import { parseAdminEmails } from "./admin-emails";
 
 export const env = {
   googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
   demoMode: process.env.NEXT_PUBLIC_DEMO_MODE === "1",
-  adminEmails: list(process.env.ADMIN_EMAILS),
+  // tolerant of commas/semicolons/spaces/newlines and quotes — see admin-emails.ts
+  adminEmails: parseAdminEmails(process.env.ADMIN_EMAILS),
   caktoSecret: process.env.CAKTO_WEBHOOK_SECRET ?? "",
   checkout: {
     criador: process.env.NEXT_PUBLIC_CAKTO_CHECKOUT_URL ?? "",

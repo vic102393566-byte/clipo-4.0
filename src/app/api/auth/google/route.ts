@@ -23,12 +23,13 @@ export async function POST(req: Request) {
 
   const access = await resolveAccess(email, name);
   if (!access.ok) {
-    logLoginDiagnostic("access_denied", { via: "google", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
+    logLoginDiagnostic("access_denied", { route: "auth_google", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
     return NextResponse.json({ ok: false, error: access.reason, email, status: access.status }, { status: 403 });
   }
 
   invalidateAccess(email);
   const user = await touchUser({ email, name, picture });
   await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
+  logLoginDiagnostic("login_ok", { route: "auth_google", role: access.role });
   return NextResponse.json({ ok: true, redirect: "/dashboard" });
 }

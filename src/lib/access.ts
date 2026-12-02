@@ -1,4 +1,5 @@
 import "server-only";
+import { isAdminEmail } from "./admin-emails";
 import { env } from "./env";
 import type { Session } from "./jwt";
 import { getMember, hasAccess, normalizeEmail, sessionRevoked } from "./members";
@@ -40,7 +41,7 @@ async function decide(session: Session): Promise<Decision> {
   const member = await getMember(email);
   const revokedAt = member?.sessionsRevokedAt;
   // admins are whoever ADMIN_EMAILS says today, not whoever it said at login
-  if (env.adminEmails.includes(email)) return { verdict: { ok: true, session: { ...session, role: "admin" } }, revokedAt };
+  if (isAdminEmail(email, env.adminEmails)) return { verdict: { ok: true, session: { ...session, role: "admin" } }, revokedAt };
   if (!hasAccess(member)) return { verdict: { ok: false, reason: "no_access" } };
   return { verdict: { ok: true, session: { ...session, role: "member" } }, revokedAt };
 }

@@ -19,7 +19,7 @@ export async function POST(req: Request) {
 
   const access = await resolveAccess(email);
   if (!access.ok) {
-    logLoginDiagnostic("access_denied", { via: "email_code", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
+    logLoginDiagnostic("access_denied", { route: "auth_email", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
     return NextResponse.json({ ok: false, error: access.reason, status: access.status }, { status: 403 });
   }
 
@@ -28,6 +28,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Muitos pedidos de código desta rede. Tente de novo mais tarde." }, { status: 429 });
   }
   const sent = await deliverLoginCode(email);
+  logLoginDiagnostic("code_requested", { route: "auth_email", role: access.role, sent: sent.ok });
   if (!sent.ok) return NextResponse.json({ ok: false, error: sent.error, retryInSec: sent.retryInSec }, { status: sent.status });
   return NextResponse.json({ ok: true, step: "code", email });
 }

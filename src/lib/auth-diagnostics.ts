@@ -1,29 +1,18 @@
 import "server-only";
+import { adminEmailsFormat } from "./admin-emails";
 
 // Login diagnostics for Vercel *Preview* deployments only (Vercel → Logs,
-// filter "auth-diagnostic"). Prints yes/no flags and counts — never an
-// e-mail address, token, secret or variable value. A no-op everywhere else.
+// filter "auth-diagnostic"). Every login route writes one line per request, so
+// the logs prove the request arrived and say which rule decided. Only yes/no
+// flags and counts — never an e-mail address, token, secret or variable value.
+// A no-op everywhere else (Production included).
 
 type Detail = string | number | boolean | null;
 
-const EMAIL_SHAPE = /^[^@\s"'<>;,]+@[^@\s"'<>;,]+\.[^@\s"'<>;,]+$/;
-
-/** Shape of ADMIN_EMAILS, parsed exactly like env.ts does (comma-separated). */
+/** ADMIN_EMAILS format plus the NAMES of look-alike variables (e.g. ADMIN_EMAIL). */
 export function adminEmailsShape(raw = process.env.ADMIN_EMAILS, envKeys = Object.keys(process.env)) {
-  const entries = (raw ?? "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
   return {
-    defined: raw !== undefined,
-    empty: !raw?.trim(),
-    entries: entries.length,
-    invalidEntries: entries.filter((e) => !EMAIL_SHAPE.test(e)).length,
-    hasQuotes: /["'`]/.test(raw ?? ""),
-    hasSemicolon: (raw ?? "").includes(";"),
-    hasNewline: /[\r\n]/.test(raw ?? ""),
-    hasSpaceInsideEntry: entries.some((e) => /\s/.test(e)),
-    // variable NAMES only (e.g. a typo like ADMIN_EMAIL), never their values
+    ...adminEmailsFormat(raw),
     similarNames: envKeys.filter((k) => k !== "ADMIN_EMAILS" && /ADMIN/i.test(k)).sort(),
   };
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { isAdminEmail } from "./admin-emails";
 import { db } from "./db";
 import { env } from "./env";
 
@@ -128,7 +129,7 @@ export function sessionRevoked(member: Pick<Member, "sessionsRevokedAt"> | null,
 /** Resolve whether an e-mail may enter, creating admin members on the fly. */
 export async function resolveAccess(email: string, name?: string) {
   const id = normalizeEmail(email);
-  if (env.adminEmails.includes(id)) {
+  if (isAdminEmail(id, env.adminEmails)) {
     let m = await getMember(id);
     if (!m || m.status !== "active") m = await setMemberStatus(id, "active", "admin_bootstrap", { name, source: "admin" });
     return { ok: true as const, role: "admin" as const, member: m };
