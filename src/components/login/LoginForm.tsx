@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Sparkle, WarningCircle, WhatsappLogo } from "@phosphor-icons/react";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { cn } from "@/lib/utils";
 
 type GoogleId = {
@@ -46,7 +47,7 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
 
   const finish = useCallback(
     (redirect: string) => {
-      window.location.assign(next && next.startsWith("/") ? next : redirect);
+      window.location.assign(safeNextPath(next, redirect));
     },
     [next],
   );

@@ -17,6 +17,8 @@ export type Member = {
   createdAt: string;
   updatedAt: string;
   history: MemberEvent[];
+  /** Sessions signed before this moment (Unix seconds) are refused, even if access comes back. */
+  sessionsRevokedAt?: number;
 };
 
 export type UserProfile = {
@@ -97,9 +99,30 @@ export async function setMemberStatus(
     createdAt: prev?.createdAt ?? now.toISOString(),
     updatedAt: now.toISOString(),
     history: [{ at: now.toISOString(), event, status, note }, ...(prev?.history ?? [])].slice(0, 50),
+    // losing access for good kills every open session: if access comes back later
+    // (new purchase, admin grant), old or stolen cookies stay dead and a fresh login is needed
+    sessionsRevokedAt: ENDS_ACCESS.has(status) ? Math.floor(now.getTime() / 1000) : prev?.sessionsRevokedAt,
   };
   await db.put("members", id, member);
   return member;
+}
+
+const ENDS_ACCESS = new Set<MemberStatus>(["canceled", "refunded", "chargeback"]);
+
+/** "Sair de todos os aparelhos": every session signed until now stops working. */
+export async function revokeMemberSessions(email: string, now = Date.now()) {
+  const id = normalizeEmail(email);
+  const prev = await db.get<Member>("members", id);
+  if (!prev) return false;
+  await db.put("members", id, { ...prev, sessionsRevokedAt: Math.floor(now / 1000), updatedAt: new Date(now).toISOString() });
+  return true;
+}
+
+/** True when the token was signed before the member's last revocation. */
+export function sessionRevoked(member: Pick<Member, "sessionsRevokedAt"> | null, iat: number | undefined) {
+  if (!member?.sessionsRevokedAt) return false;
+  // a token without iat cannot prove it is newer than the revocation
+  return iat === undefined || iat < member.sessionsRevokedAt;
 }
 
 /** Resolve whether an e-mail may enter, creating admin members on the fly. */

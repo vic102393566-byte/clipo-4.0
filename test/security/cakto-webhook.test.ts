@@ -36,6 +36,14 @@ describe("webhook da Cakto", () => {
     expect((await getMember("comprador@x.com"))?.status).toBe("active");
   });
 
+  it("em qualquer deploy da Vercel (Preview incluída), sem segredo, recusa mesmo fora de NODE_ENV=production", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL", "1");
+    const r = await POST(hook(purchase()));
+    expect(r.status).toBe(401);
+    expect(await getMember("comprador@x.com")).toBeNull();
+  });
+
   it("com segredo configurado, recusa segredo errado ou ausente", async () => {
     vi.stubEnv("NODE_ENV", "production");
     env.caktoSecret = "s3cr3t";

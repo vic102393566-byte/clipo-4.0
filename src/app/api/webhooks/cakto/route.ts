@@ -42,9 +42,10 @@ export async function POST(req: Request) {
 
   const parsed = parseCakto(body);
   const url = new URL(req.url);
-  // without a configured secret, anyone could grant themselves access: only allowed in local development
+  // without a configured secret, anyone could grant themselves access: only allowed in local
+  // development — never on a Vercel deployment (Preview included), whatever NODE_ENV says
   const secretOk = !env.caktoSecret
-    ? process.env.NODE_ENV !== "production"
+    ? process.env.NODE_ENV !== "production" && !process.env.VERCEL
     : safeEqual(parsed.secret, env.caktoSecret) ||
       safeEqual(req.headers.get("x-cakto-secret"), env.caktoSecret) ||
       safeEqual(url.searchParams.get("secret"), env.caktoSecret);

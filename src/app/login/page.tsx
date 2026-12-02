@@ -4,11 +4,15 @@ import { Logo } from "@/components/brand/Logo";
 import { ClipFan, ClipWall } from "@/components/login/ClipWall";
 import { LoginForm } from "@/components/login/LoginForm";
 import { env } from "@/lib/env";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = { title: "Entrar" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; motivo?: string }> }) {
-  const { next, motivo } = await searchParams;
+  const params = await searchParams;
+  const motivo = params.motivo;
+  // ?next= is attacker-controlled: keep only same-site paths
+  const next = params.next ? safeNextPath(params.next, "") || undefined : undefined;
   const notice = motivo === "acesso" ? "Seu acesso foi encerrado ou mudou. Entre de novo com o e-mail da compra para continuar." : undefined;
   const supportUrl = env.supportWhatsapp
     ? `https://wa.me/${env.supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Preciso de ajuda com meu acesso ao Clipo.")}`

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logLoginDiagnostic } from "@/lib/auth-diagnostics";
 import { deliverLoginCode } from "@/lib/login-code";
 import { rateLimit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/trial";
@@ -18,6 +19,7 @@ export async function POST(req: Request) {
 
   const access = await resolveAccess(email);
   if (!access.ok) {
+    logLoginDiagnostic("access_denied", { via: "email_code", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
     return NextResponse.json({ ok: false, error: access.reason, status: access.status }, { status: 403 });
   }
 

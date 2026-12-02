@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { invalidateAccess } from "@/lib/access";
+import { logLoginDiagnostic } from "@/lib/auth-diagnostics";
 import { env } from "@/lib/env";
 import { verifyGoogleCredential } from "@/lib/google-id";
 import { resolveAccess, touchUser } from "@/lib/members";
@@ -7,6 +8,7 @@ import { startSession } from "@/lib/session";
 
 export async function POST(req: Request) {
   if (!env.googleClientId) {
+    logLoginDiagnostic("google_client_id_missing");
     return NextResponse.json({ ok: false, error: "Login com Google ainda não foi configurado." }, { status: 400 });
   }
   const body = (await req.json().catch(() => ({}))) as { credential?: unknown };
@@ -21,6 +23,7 @@ export async function POST(req: Request) {
 
   const access = await resolveAccess(email, name);
   if (!access.ok) {
+    logLoginDiagnostic("access_denied", { via: "google", inAdminList: false, memberFound: access.status !== null, memberStatus: access.status });
     return NextResponse.json({ ok: false, error: access.reason, email, status: access.status }, { status: 403 });
   }
 
