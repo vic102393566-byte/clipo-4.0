@@ -1,0 +1,306 @@
+{
+ "curiosidade": {
+  "label": "Curiosidade / investigação",
+  "hint": "narração rápida sobre imagens",
+  "evidence": {
+   "videos": 10,
+   "weight": 0.77,
+   "level": "boa"
+  },
+  "length": {
+   "min": 25,
+   "max": 65,
+   "ideal": 49
+  },
+  "silence": {
+   "min": 0.22,
+   "pad": 0.04,
+   "protectAfterQuestion": 0
+  },
+  "pace": "dinamico",
+  "rhythm": {
+   "shotMedian": 1.75,
+   "maxStatic": 5.93,
+   "preferPauses": false
+  },
+  "punch": {
+   "every": 0,
+   "scale": 1.25
+  },
+  "zoomMax": 1.25,
+  "fxRate": 0.25,
+  "flash": false,
+  "captionY": 0.67,
+  "captionLook": "caixa",
+  "preferSplit": false,
+  "tail": 0.25,
+  "music": true,
+  "sfx": true
+ },
+ "edutainment": {
+  "label": "Edutainment / notícias",
+  "hint": "explica um tema com dados",
+  "evidence": {
+   "videos": 3,
+   "weight": 0.5,
+   "level": "baixa"
+  },
+  "length": {
+   "min": 45,
+   "max": 158,
+   "ideal": 121
+  },
+  "silence": {
+   "min": 0.45,
+   "pad": 0.15,
+   "protectAfterQuestion": 0
+  },
+  "pace": "dinamico",
+  "rhythm": {
+   "shotMedian": 2.64,
+   "maxStatic": 17.72,
+   "preferPauses": true
+  },
+  "punch": {
+   "every": 0,
+   "scale": 1.12
+  },
+  "zoomMax": 1.12,
+  "fxRate": 0.1,
+  "flash": false,
+  "captionY": 0.57,
+  "captionLook": "livre",
+  "preferSplit": false,
+  "tail": 0.96,
+  "music": true,
+  "sfx": true
+ },
+ "podcast": {
+  "label": "Podcast / entrevista",
+  "hint": "uma pessoa conta uma história",
+  "evidence": {
+   "videos": 6,
+   "weight": 0.67,
+   "level": "boa"
+  },
+  "length": {
+   "min": 45,
+   "max": 180,
+   "ideal": 88
+  },
+  "silence": {
+   "min": 0.37,
+   "pad": 0.11,
+   "protectAfterQuestion": 0
+  },
+  "pace": "dinamico",
+  "rhythm": {
+   "shotMedian": 2.27,
+   "maxStatic": 9.23,
+   "preferPauses": false
+  },
+  "punch": {
+   "every": 25,
+   "scale": 1.21
+  },
+  "zoomMax": 1.22,
+  "fxRate": 0,
+  "flash": false,
+  "captionY": 0.66,
+  "captionLook": "livre",
+  "preferSplit": false,
+  "tail": 0.25,
+  "music": false,
+  "sfx": false
+ },
+ "talkshow": {
+  "label": "Talk show / humor",
+  "hint": "conversa, perguntas e risadas",
+  "evidence": {
+   "videos": 6,
+   "weight": 0.67,
+   "level": "boa"
+  },
+  "length": {
+   "min": 30,
+   "max": 70,
+   "ideal": 47
+  },
+  "silence": {
+   "min": 0.82,
+   "pad": 0.12,
+   "protectAfterQuestion": 1.2
+  },
+  "pace": "dinamico",
+  "rhythm": {
+   "shotMedian": 1.72,
+   "maxStatic": 6.31,
+   "preferPauses": true
+  },
+  "punch": {
+   "every": 35,
+   "scale": 1
+  },
+  "zoomMax": 1,
+  "fxRate": 0,
+  "flash": false,
+  "captionY": 0.76,
+  "captionLook": "destaque",
+  "preferSplit": false,
+  "tail": 0.25,
+  "music": false,
+  "sfx": false
+ },
+ "react": {
+  "label": "React",
+  "hint": "reação a outro vídeo",
+  "evidence": {
+   "videos": 6,
+   "weight": 0.67,
+   "level": "boa"
+  },
+  "length": {
+   "min": 14,
+   "max": 60,
+   "ideal": 26
+  },
+  "silence": {
+   "min": 0.75,
+   "pad": 0.15,
+   "protectAfterQuestion": 1.2
+  },
+  "pace": "calmo",
+  "rhythm": {
+   "shotMedian": 3.47,
+   "maxStatic": 8.75,
+   "preferPauses": false
+  },
+  "punch": {
+   "every": 0,
+   "scale": 1
+  },
+  "zoomMax": 1,
+  "fxRate": 0,
+  "flash": false,
+  "captionY": 0.46,
+  "captionLook": "livre",
+  "preferSplit": true,
+  "tail": 1.76,
+  "music": false,
+  "sfx": false
+ },
+ "gaming": {
+  "label": "Gaming / live",
+  "hint": "gameplay e câmera",
+  "evidence": {
+   "videos": 2,
+   "weight": 0.4,
+   "level": "baixa"
+  },
+  "length": {
+   "min": 60,
+   "max": 170,
+   "ideal": 111
+  },
+  "silence": {
+   "min": 0.64,
+   "pad": 0.12,
+   "protectAfterQuestion": 0
+  },
+  "pace": "frenetico",
+  "rhythm": {
+   "shotMedian": 1.95,
+   "maxStatic": 11.04,
+   "preferPauses": false
+  },
+  "punch": {
+   "every": 32,
+   "scale": 1.39
+  },
+  "zoomMax": 1.8,
+  "fxRate": 0.6,
+  "flash": true,
+  "captionY": 0.6,
+  "captionLook": "livre",
+  "preferSplit": false,
+  "tail": 0.31,
+  "music": true,
+  "sfx": true
+ },
+ "autoridade": {
+  "label": "Autoridade / opinião",
+  "hint": "uma pessoa ensina ou opina",
+  "evidence": {
+   "videos": 3,
+   "weight": 0.5,
+   "level": "baixa"
+  },
+  "length": {
+   "min": 45,
+   "max": 140,
+   "ideal": 57
+  },
+  "silence": {
+   "min": 0.66,
+   "pad": 0.15,
+   "protectAfterQuestion": 0
+  },
+  "pace": "calmo",
+  "rhythm": {
+   "shotMedian": 4.79,
+   "maxStatic": 12.84,
+   "preferPauses": false
+  },
+  "punch": {
+   "every": 0,
+   "scale": 1
+  },
+  "zoomMax": 1,
+  "fxRate": 0,
+  "flash": false,
+  "captionY": 0.65,
+  "captionLook": "livre",
+  "preferSplit": false,
+  "tail": 0.25,
+  "music": false,
+  "sfx": false
+ },
+ "motion": {
+  "label": "Motion / tela",
+  "hint": "gravação de tela e gráficos",
+  "evidence": {
+   "videos": 7,
+   "weight": 0.7,
+   "level": "boa"
+  },
+  "length": {
+   "min": 15,
+   "max": 70,
+   "ideal": 48
+  },
+  "silence": {
+   "min": 0.36,
+   "pad": 0.04,
+   "protectAfterQuestion": 0
+  },
+  "pace": "dinamico",
+  "rhythm": {
+   "shotMedian": 3.52,
+   "maxStatic": 22.72,
+   "preferPauses": true
+  },
+  "punch": {
+   "every": 0,
+   "scale": 1.15
+  },
+  "zoomMax": 1.25,
+  "fxRate": 1,
+  "flash": false,
+  "captionY": 0.53,
+  "captionLook": "livre",
+  "preferSplit": false,
+  "tail": 0.25,
+  "music": true,
+  "sfx": true
+ }
+}
