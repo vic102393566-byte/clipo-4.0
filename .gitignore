@@ -51,3 +51,11 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# reference videos are analysed locally and never committed (only derived numbers in data/referencias)
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.m4v
+data/referencias/transcricoes/

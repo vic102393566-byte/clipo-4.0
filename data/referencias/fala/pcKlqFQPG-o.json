@@ -1,0 +1,44 @@
+{
+  "id": "pcKlqFQPG-o",
+  "fala": true,
+  "origem": "estimado (Whisper small local) + inferido (regras PT/EN/ES)",
+  "idioma": {
+    "valor": "en",
+    "origem": "inferido"
+  },
+  "palavras": 234,
+  "palavras_por_min": 254.72,
+  "palavras_por_min_falando": 272.62,
+  "cobertura_de_fala": 0.93,
+  "primeira_palavra_s": 0.26,
+  "ultima_palavra_antes_do_fim_s": -14.86,
+  "frases": 10,
+  "palavras_por_frase": 23.4,
+  "perguntas_por_min": 0,
+  "numeros_por_min": 7.62,
+  "vicios_por_min": 1.09,
+  "gancho": {
+    "palavras_ate_3s": 10,
+    "primeira_frase_palavras": 13,
+    "primeira_frase_s": 3.82,
+    "mecanismos": [
+      "especificidade",
+      "pergunta"
+    ],
+    "antipadroes": [],
+    "abre_com_pergunta": true,
+    "abertura_hash": "b7fcc3a9"
+  },
+  "narrativa": {
+    "promessa_retomada_no_fim": 0.31,
+    "palavras_chave_do_inicio": 16,
+    "possivel_loop_verbal": false,
+    "termina_no_meio_da_fala": true,
+    "cta_no_fim": false,
+    "cta_tipo": null,
+    "pergunta_ao_publico_no_fim": false,
+    "ultima_frase_palavras": 8
+  },
+  "legenda_palavras_por_bloco": null,
+  "pausa_entre_palavras_p90_s": 0.04
+}

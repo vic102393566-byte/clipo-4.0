@@ -1,0 +1,121 @@
+{
+  "id": "PPRzOShok7I",
+  "categoria": {
+    "valor": "talkshow",
+    "origem": "relatorio"
+  },
+  "medido": {
+    "duracao_s": 44.19,
+    "largura": 1080,
+    "altura": 1920,
+    "fps": 30,
+    "codec_video": "h264",
+    "faixas_audio": 1,
+    "idiomas_audio": [
+      "und"
+    ],
+    "taxa_amostragem": 44100,
+    "canais": 2,
+    "audio": {
+      "integrado_lufs": -14,
+      "faixa_lra_lu": 4.4,
+      "pico_real_dbtp": -2.8,
+      "curto_prazo_desvio_lu": 1.64,
+      "primeiros_2s_vs_integrado_lu": 0.73,
+      "ultimos_2_5s_lufs": -15.46
+    },
+    "silencio_absoluto": {
+      "limiar_db": -34,
+      "inicio_da_fala_s": 0,
+      "por_minuto": 25.8,
+      "mediana_s": 0.272,
+      "p90_s": 0.741,
+      "maior_s": 1.72,
+      "silencio_profundo_s": 0.73
+    },
+    "cortes": {
+      "detector": "scdet threshold=10 (quadros originais)",
+      "total_scdet": 27,
+      "por_minuto": 36.66,
+      "plano_mediano_s": 1.483,
+      "plano_p25_s": 0.925,
+      "plano_p75_s": 1.858,
+      "maior_plano_s": 3.63,
+      "primeiro_corte_s": 2.03
+    }
+  },
+  "estimado": {
+    "nota": "heurísticas em quadros reduzidos (72x128 a 10 qps e 180x320 a 3 qps); aproximado",
+    "ritmo": {
+      "mudancas_visuais_por_minuto": 36.66,
+      "maior_trecho_sem_mudanca_s": 3.63,
+      "primeira_mudanca_s": 2.03
+    },
+    "zoom": {
+      "metodo_cortes": "corte com histograma de tons parecido (≥0,75) = mesmo cenário; escala do zoom por alinhamento em imagem desfocada (baixa confiança)",
+      "trocas_de_cena_por_minuto": 17.65,
+      "cortes_mesmo_cenario_sem_zoom_por_minuto": 13.58,
+      "punch_ins_por_minuto": 1.36,
+      "punch_outs_por_minuto": 2.72,
+      "escala_mediana_punch": 1.5,
+      "planos_com_zoom_continuo": 0,
+      "planos_com_pan": 0.07
+    },
+    "efeitos": {
+      "flashes_por_minuto": 0,
+      "congelamentos": 2,
+      "quadros_pb": 0,
+      "eventos_sonoros_subitos_por_min": 50.24
+    },
+    "pausas_de_fala": {
+      "metodo": "banda 300–3400 Hz, queda ≥12 dB abaixo do nível local (3 s), ≥150 ms; funciona com música de fundo",
+      "inicio_da_fala_s": 0,
+      "por_minuto": 40.73,
+      "mediana_s": 0.32,
+      "p90_s": 0.754,
+      "maior_s": 1.1,
+      "fracao_do_tempo": 0.29,
+      "cortes_em_pausa": 0.52
+    },
+    "legendas": {
+      "legenda": {
+        "y_centro": 0.8,
+        "presenca": 0.52,
+        "trocas_por_s": 0.34,
+        "bloco_mediano_s": 0.667,
+        "altura_faixa": 0.03,
+        "quadros_com_cor": 0.93,
+        "cores": {
+          "verde": 63
+        },
+        "caixa_escura": 0.41,
+        "largura_mediana": 0.43
+      },
+      "titulos_fixos": [],
+      "primeira_aparicao_s": 0
+    },
+    "layout": {
+      "linhas_horizontais": [
+        {
+          "y": 0.5,
+          "presenca": 0.33
+        },
+        {
+          "y": 0.8,
+          "presenca": 0.25
+        }
+      ],
+      "saturacao_mediana": 0.64
+    },
+    "final": {
+      "diferenca_primeiro_ultimo_quadro": 80.35,
+      "possivel_loop_visual": false,
+      "cartela_final": {
+        "inicio_s": 41.73,
+        "duracao_s": 2.37
+      },
+      "cartela_estatica_final": false,
+      "audio_continua_no_final": true
+    }
+  }
+}

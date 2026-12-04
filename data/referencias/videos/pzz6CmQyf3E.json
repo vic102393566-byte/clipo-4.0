@@ -1,0 +1,106 @@
+{
+  "id": "pzz6CmQyf3E",
+  "categoria": {
+    "valor": "gaming",
+    "origem": "relatorio"
+  },
+  "medido": {
+    "duracao_s": 88.54,
+    "largura": 1080,
+    "altura": 1920,
+    "fps": 59.94,
+    "codec_video": "h264",
+    "faixas_audio": 1,
+    "idiomas_audio": [
+      "und"
+    ],
+    "taxa_amostragem": 44100,
+    "canais": 2,
+    "audio": {
+      "integrado_lufs": -18.7,
+      "faixa_lra_lu": 14.2,
+      "pico_real_dbtp": -1.2,
+      "curto_prazo_desvio_lu": 5.35,
+      "primeiros_2s_vs_integrado_lu": 5.34,
+      "ultimos_2_5s_lufs": -28.12
+    },
+    "silencio_absoluto": {
+      "limiar_db": -39,
+      "inicio_da_fala_s": 0,
+      "por_minuto": 0,
+      "mediana_s": null,
+      "p90_s": null,
+      "maior_s": 0,
+      "silencio_profundo_s": 0
+    },
+    "cortes": {
+      "detector": "scdet threshold=10 (quadros originais)",
+      "total_scdet": 30,
+      "por_minuto": 20.33,
+      "plano_mediano_s": 2.469,
+      "plano_p25_s": 1.351,
+      "plano_p75_s": 3.787,
+      "maior_plano_s": 10.66,
+      "primeiro_corte_s": 0.03
+    }
+  },
+  "estimado": {
+    "nota": "heurísticas em quadros reduzidos (72x128 a 10 qps e 180x320 a 3 qps); aproximado",
+    "ritmo": {
+      "mudancas_visuais_por_minuto": 20.33,
+      "maior_trecho_sem_mudanca_s": 10.66,
+      "primeira_mudanca_s": 0.03
+    },
+    "zoom": {
+      "metodo_cortes": "corte com histograma de tons parecido (≥0,75) = mesmo cenário; escala do zoom por alinhamento em imagem desfocada (baixa confiança)",
+      "trocas_de_cena_por_minuto": 11.52,
+      "cortes_mesmo_cenario_sem_zoom_por_minuto": 4.74,
+      "punch_ins_por_minuto": 2.71,
+      "punch_outs_por_minuto": 0,
+      "escala_mediana_punch": 1.38,
+      "planos_com_zoom_continuo": 0.48,
+      "planos_com_pan": 0.1
+    },
+    "efeitos": {
+      "flashes_por_minuto": 0,
+      "congelamentos": 12,
+      "quadros_pb": 0.03,
+      "eventos_sonoros_subitos_por_min": 29.82
+    },
+    "pausas_de_fala": {
+      "metodo": "banda 300–3400 Hz, queda ≥12 dB abaixo do nível local (3 s), ≥150 ms; funciona com música de fundo",
+      "inicio_da_fala_s": 0,
+      "por_minuto": 34.56,
+      "mediana_s": 0.22,
+      "p90_s": 0.58,
+      "maior_s": 0.96,
+      "fracao_do_tempo": 0.18,
+      "cortes_em_pausa": 0.5
+    },
+    "legendas": {
+      "legenda": null,
+      "titulos_fixos": [],
+      "primeira_aparicao_s": null
+    },
+    "layout": {
+      "linhas_horizontais": [
+        {
+          "y": 0.76,
+          "presenca": 0.31
+        },
+        {
+          "y": 0.74,
+          "presenca": 0.3
+        }
+      ],
+      "saturacao_mediana": 0.37
+    },
+    "final": {
+      "diferenca_primeiro_ultimo_quadro": 71.6,
+      "possivel_loop_visual": false,
+      "cartela_final": null,
+      "cartela_estatica_final": false,
+      "audio_continua_no_final": true
+    }
+  }
+}

@@ -1,0 +1,4076 @@
+{
+  "gerado_em": "2026-12-04",
+  "aviso": "Medições técnicas de Shorts já editados por terceiros. Não há dados de retenção/desempenho: nada aqui indica o que performa melhor, só como esses vídeos são editados.",
+  "divisao": {
+    "calibracao": 43,
+    "validacao": [
+      "0pEJhXA99xg",
+      "4l9SNRVvHbk",
+      "FPAp3PVkFUs",
+      "FxWktPJoiOQ",
+      "SZx4-nR6cL0",
+      "WaIHaQt3_9A",
+      "gPCPTC2RgnM",
+      "l70tcuInTz0",
+      "oAmz1nHpME0",
+      "x42USYbEcn8"
+    ]
+  },
+  "geral": {
+    "n": 43,
+    "ids": [
+      "3JuVMaxNKdE",
+      "4FUqZRhoRuI",
+      "6cpSx2YBboI",
+      "89FbCskKg6c",
+      "8VFR6Z3DPeU",
+      "8hpAtxjLP_k",
+      "8i3WzfJgih0",
+      "9VNJB5DdNRk",
+      "D0mHGQghCbc",
+      "DDRP89Lizrg",
+      "DNxGBX3OUG8",
+      "J0JtNgxh6u4",
+      "OGAE2tLRuuk",
+      "P9zUSpLDX6Q",
+      "PPRzOShok7I",
+      "PlnqHAbMr80",
+      "QJRO573nHCQ",
+      "R42wP2HwPpI",
+      "TJusIDDiHJ8",
+      "VDXpzb7i3Gk",
+      "VgNATvNoLDI",
+      "WUBO_fx0FWM",
+      "WqfRpXBw-Dc",
+      "_ejxFReZPTU",
+      "b926Ep7u6KQ",
+      "ifO4q27kNBA",
+      "lirInMjpqYI",
+      "lljd5Pk3vV4",
+      "nRno2CmIayE",
+      "nUm71bqlAmc",
+      "npN4F1IyrhA",
+      "ozZFCplCPdg",
+      "pD2rC0jMvtE",
+      "pWrEFSXi2Zw",
+      "pcKlqFQPG-o",
+      "pzz6CmQyf3E",
+      "so4YSA_qKQM",
+      "taAalwWojXw",
+      "uJnpj5lYffg",
+      "vjGg7OOErHA",
+      "xgiy6ug8JjQ",
+      "y16gr-aGPOE",
+      "zabmPGDEktM"
+    ],
+    "metricas": {
+      "duracao_s": {
+        "origem": "medido",
+        "mediana": 51.87,
+        "p25": 40.47,
+        "p75": 66.24,
+        "min": 14.74,
+        "max": 178.21
+      },
+      "cortes_por_min": {
+        "origem": "medido",
+        "mediana": 21.2,
+        "p25": 12.53,
+        "p75": 32.23,
+        "min": 0,
+        "max": 67.66
+      },
+      "plano_mediano_s": {
+        "origem": "medido",
+        "mediana": 2.08,
+        "p25": 1.52,
+        "p75": 3.29,
+        "min": 0.6,
+        "max": 56.61
+      },
+      "maior_plano_s": {
+        "origem": "medido",
+        "mediana": 8.81,
+        "p25": 5.09,
+        "p75": 17.29,
+        "min": 2.87,
+        "max": 56.61
+      },
+      "primeiro_corte_s": {
+        "origem": "medido",
+        "mediana": 2.83,
+        "p25": 1.58,
+        "p75": 3.67,
+        "min": 0.03,
+        "max": 44.37
+      },
+      "lufs_integrado": {
+        "origem": "medido",
+        "mediana": -15.9,
+        "p25": -17.85,
+        "p75": -14,
+        "min": -23.3,
+        "max": -7.1
+      },
+      "lra_lu": {
+        "origem": "medido",
+        "mediana": 3.5,
+        "p25": 2.7,
+        "p75": 4.8,
+        "min": 1.6,
+        "max": 14.2
+      },
+      "pico_real_dbtp": {
+        "origem": "medido",
+        "mediana": -0.5,
+        "p25": -3.4,
+        "p75": 0.15,
+        "min": -7.4,
+        "max": 0.8
+      },
+      "abertura_vs_media_lu": {
+        "origem": "medido",
+        "mediana": -0.55,
+        "p25": -1.51,
+        "p75": 0.37,
+        "min": -9.09,
+        "max": 5.34
+      },
+      "silencio_profundo_s": {
+        "origem": "medido",
+        "mediana": 0,
+        "p25": 0,
+        "p75": 0,
+        "min": 0,
+        "max": 2.69
+      },
+      "pausas_por_min": {
+        "origem": "estimado",
+        "mediana": 18.51,
+        "p25": 10.03,
+        "p75": 29.31,
+        "min": 0,
+        "max": 40.73
+      },
+      "pausa_mediana_s": {
+        "origem": "estimado",
+        "mediana": 0.21,
+        "p25": 0.18,
+        "p75": 0.26,
+        "min": 0.16,
+        "max": 0.57
+      },
+      "pausa_p90_s": {
+        "origem": "estimado",
+        "mediana": 0.34,
+        "p25": 0.24,
+        "p75": 0.44,
+        "min": 0.16,
+        "max": 0.91
+      },
+      "maior_pausa_s": {
+        "origem": "estimado",
+        "mediana": 0.46,
+        "p25": 0.26,
+        "p75": 0.59,
+        "min": 0,
+        "max": 1.4
+      },
+      "fracao_em_pausa": {
+        "origem": "estimado",
+        "mediana": 0.07,
+        "p25": 0.04,
+        "p75": 0.14,
+        "min": 0,
+        "max": 0.29
+      },
+      "cortes_em_pausa": {
+        "origem": "estimado",
+        "mediana": 0.24,
+        "p25": 0.06,
+        "p75": 0.5,
+        "min": 0,
+        "max": 1
+      },
+      "trocas_de_cena_por_min": {
+        "origem": "estimado",
+        "mediana": 5.74,
+        "p25": 2.13,
+        "p75": 13.02,
+        "min": 0,
+        "max": 30.01
+      },
+      "jump_cuts_por_min": {
+        "origem": "estimado",
+        "mediana": 9.24,
+        "p25": 4.73,
+        "p75": 15.63,
+        "min": 0,
+        "max": 30.08
+      },
+      "punch_ins_por_min": {
+        "origem": "estimado",
+        "mediana": 0,
+        "p25": 0,
+        "p75": 1.74,
+        "min": 0,
+        "max": 4.07
+      },
+      "escala_punch": {
+        "origem": "estimado",
+        "mediana": 1.37,
+        "p25": 1.26,
+        "p75": 1.53,
+        "min": 1.18,
+        "max": 1.66
+      },
+      "planos_com_zoom_continuo": {
+        "origem": "estimado",
+        "mediana": 0.36,
+        "p25": 0.17,
+        "p75": 0.53,
+        "min": 0,
+        "max": 1
+      },
+      "planos_com_pan": {
+        "origem": "estimado",
+        "mediana": 0.1,
+        "p25": 0.04,
+        "p75": 0.24,
+        "min": 0,
+        "max": 0.67
+      },
+      "flashes_por_min": {
+        "origem": "estimado",
+        "mediana": 0,
+        "p25": 0,
+        "p75": 0,
+        "min": 0,
+        "max": 8.12
+      },
+      "eventos_sonoros_por_min": {
+        "origem": "estimado",
+        "mediana": 10.58,
+        "p25": 5.66,
+        "p75": 22.25,
+        "min": 1.01,
+        "max": 50.24
+      },
+      "legenda_y": {
+        "origem": "estimado",
+        "mediana": 0.65,
+        "p25": 0.5,
+        "p75": 0.7,
+        "min": 0.15,
+        "max": 0.8
+      },
+      "legenda_presenca": {
+        "origem": "estimado",
+        "mediana": 0.89,
+        "p25": 0.64,
+        "p75": 0.95,
+        "min": 0.42,
+        "max": 1
+      },
+      "legenda_trocas_por_s": {
+        "origem": "estimado",
+        "mediana": 0.59,
+        "p25": 0.44,
+        "p75": 0.68,
+        "min": 0.26,
+        "max": 1.34
+      },
+      "legenda_bloco_s": {
+        "origem": "estimado",
+        "mediana": 1,
+        "p25": 0.67,
+        "p75": 1,
+        "min": 0.33,
+        "max": 1.67
+      },
+      "legenda_largura": {
+        "origem": "estimado",
+        "mediana": 0.59,
+        "p25": 0.55,
+        "p75": 0.65,
+        "min": 0.16,
+        "max": 0.81
+      },
+      "palavras_por_min": {
+        "origem": "estimado",
+        "mediana": 192.98,
+        "p25": 166.85,
+        "p75": 213.39,
+        "min": 68.21,
+        "max": 317.05
+      },
+      "cobertura_de_fala": {
+        "origem": "estimado",
+        "mediana": 0.88,
+        "p25": 0.69,
+        "p75": 0.9,
+        "min": 0.47,
+        "max": 0.94
+      },
+      "primeira_palavra_s": {
+        "origem": "estimado",
+        "mediana": 0.22,
+        "p25": 0.19,
+        "p75": 0.3,
+        "min": 0.12,
+        "max": 1.28
+      },
+      "palavras_por_frase": {
+        "origem": "estimado",
+        "mediana": 15.49,
+        "p25": 10.15,
+        "p75": 23.69,
+        "min": 3.67,
+        "max": 46
+      },
+      "perguntas_por_min": {
+        "origem": "inferido",
+        "mediana": 0.97,
+        "p25": 0,
+        "p75": 3.06,
+        "min": 0,
+        "max": 23.05
+      },
+      "gancho_palavras_ate_3s": {
+        "origem": "estimado",
+        "mediana": 9,
+        "p25": 5,
+        "p75": 11,
+        "min": 2,
+        "max": 19
+      },
+      "gancho_primeira_frase_s": {
+        "origem": "estimado",
+        "mediana": 3.84,
+        "p25": 1.78,
+        "p75": 8.45,
+        "min": 0.88,
+        "max": 50.98
+      },
+      "promessa_retomada_no_fim": {
+        "origem": "inferido",
+        "mediana": 0.07,
+        "p25": 0,
+        "p75": 0.13,
+        "min": 0,
+        "max": 0.31
+      },
+      "fala_termina_antes_do_fim_s": {
+        "origem": "estimado",
+        "mediana": 0.11,
+        "p25": 0.03,
+        "p75": 0.38,
+        "min": -14.86,
+        "max": 14.03
+      },
+      "legenda_palavras_por_bloco": {
+        "origem": "inferido",
+        "mediana": 5.58,
+        "p25": 4.82,
+        "p75": 6.69,
+        "min": 2.4,
+        "max": 14.84
+      }
+    },
+    "frequencias": {
+      "tem_legenda_dinamica": {
+        "origem": "estimado",
+        "fracao": 0.67
+      },
+      "legenda_com_caixa": {
+        "origem": "estimado",
+        "fracao": 0.35
+      },
+      "legenda_com_cor_de_destaque": {
+        "origem": "estimado",
+        "fracao": 0.28
+      },
+      "titulo_fixo_na_tela": {
+        "origem": "estimado",
+        "fracao": 0.21
+      },
+      "tela_dividida": {
+        "origem": "estimado",
+        "fracao": 0.33
+      },
+      "trechos_pb": {
+        "origem": "estimado",
+        "fracao": 0.14
+      },
+      "congelamento": {
+        "origem": "estimado",
+        "fracao": 0.47
+      },
+      "possivel_loop_visual": {
+        "origem": "inferido",
+        "fracao": 0.07
+      },
+      "cartela_final": {
+        "origem": "estimado",
+        "fracao": 0.07
+      },
+      "tem_locucao": {
+        "origem": "estimado",
+        "fracao": 0.98
+      },
+      "fala_comeca_em_0_5s": {
+        "origem": "estimado",
+        "fracao": 0.86
+      },
+      "gancho_sem_mecanismo_detectado": {
+        "origem": "inferido",
+        "fracao": 0.17
+      },
+      "gancho_com_saudacao_ou_enrolacao": {
+        "origem": "inferido",
+        "fracao": 0
+      },
+      "rotulo_de_serie_repetido": {
+        "origem": "inferido",
+        "fracao": 0.19
+      },
+      "cta_falado_no_fim": {
+        "origem": "inferido",
+        "fracao": 0.07
+      },
+      "pergunta_ao_publico_no_fim": {
+        "origem": "inferido",
+        "fracao": 0.02
+      },
+      "possivel_loop_verbal": {
+        "origem": "inferido",
+        "fracao": 0.05
+      },
+      "gancho_curiosidade": {
+        "origem": "inferido",
+        "fracao": 0
+      },
+      "gancho_contraintuitivo": {
+        "origem": "inferido",
+        "fracao": 0.1
+      },
+      "gancho_risco_custo": {
+        "origem": "inferido",
+        "fracao": 0.12
+      },
+      "gancho_especificidade": {
+        "origem": "inferido",
+        "fracao": 0.26
+      },
+      "gancho_identidade": {
+        "origem": "inferido",
+        "fracao": 0.02
+      },
+      "gancho_in_media_res": {
+        "origem": "inferido",
+        "fracao": 0.05
+      },
+      "gancho_erro": {
+        "origem": "inferido",
+        "fracao": 0.02
+      },
+      "gancho_transformacao": {
+        "origem": "inferido",
+        "fracao": 0.02
+      },
+      "gancho_pergunta": {
+        "origem": "inferido",
+        "fracao": 0.4
+      },
+      "gancho_urgencia": {
+        "origem": "inferido",
+        "fracao": 0.02
+      },
+      "gancho_autoridade": {
+        "origem": "inferido",
+        "fracao": 0.02
+      },
+      "gancho_superlativo": {
+        "origem": "inferido",
+        "fracao": 0.14
+      },
+      "gancho_apresenta_personagem": {
+        "origem": "inferido",
+        "fracao": 0.17
+      }
+    }
+  },
+  "por_categoria": {
+    "autoridade": {
+      "n": 3,
+      "ids": [
+        "DDRP89Lizrg",
+        "R42wP2HwPpI",
+        "ifO4q27kNBA"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 53.78,
+          "p25": 49.51,
+          "p75": 55.2,
+          "min": 45.23,
+          "max": 56.61
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 5.31,
+          "p25": 2.66,
+          "p75": 13.26,
+          "min": 0,
+          "max": 21.2
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 6.37,
+          "p25": 4.14,
+          "p75": 31.49,
+          "min": 1.92,
+          "max": 56.61
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 17.67,
+          "p25": 12.75,
+          "p75": 37.14,
+          "min": 7.82,
+          "max": 56.61
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 9.23,
+          "p25": 6.3,
+          "p75": 12.15,
+          "min": 3.38,
+          "max": 15.07
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -20.8,
+          "p25": -22.05,
+          "p75": -16.3,
+          "min": -23.3,
+          "max": -11.8
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 4.2,
+          "p25": 4.05,
+          "p75": 5.8,
+          "min": 3.9,
+          "max": 7.4
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": -4.5,
+          "p25": -5.75,
+          "p75": -1.9,
+          "min": -7,
+          "max": 0.7
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": -0.58,
+          "p25": -0.87,
+          "p75": -0.34,
+          "min": -1.16,
+          "max": -0.11
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 17.25,
+          "p25": 8.63,
+          "p75": 23.69,
+          "min": 0,
+          "max": 30.12
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.19,
+          "p25": 0.18,
+          "p75": 0.21,
+          "min": 0.16,
+          "max": 0.22
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.29,
+          "p25": 0.26,
+          "p75": 0.31,
+          "min": 0.24,
+          "max": 0.34
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.26,
+          "p25": 0.13,
+          "p75": 0.32,
+          "min": 0,
+          "max": 0.38
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.05,
+          "p25": 0.03,
+          "p75": 0.09,
+          "min": 0,
+          "max": 0.12
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.34,
+          "p25": 0.17,
+          "p75": 0.51,
+          "min": 0,
+          "max": 0.68
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 3.91,
+          "min": 0,
+          "max": 7.81
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 5.31,
+          "p25": 2.66,
+          "p75": 8.79,
+          "min": 0,
+          "max": 12.27
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.5,
+          "p25": 0.35,
+          "p75": 0.75,
+          "min": 0.2,
+          "max": 1
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0.08,
+          "min": 0,
+          "max": 0.15
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 11.94,
+          "p25": 9.68,
+          "p75": 12.11,
+          "min": 7.42,
+          "max": 12.27
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.57,
+          "p25": 0.54,
+          "p75": 0.61,
+          "min": 0.5,
+          "max": 0.65
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.66,
+          "p25": 0.63,
+          "p75": 0.68,
+          "min": 0.6,
+          "max": 0.71
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.57,
+          "p25": 0.52,
+          "p75": 0.63,
+          "min": 0.46,
+          "max": 0.69
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 0.67,
+          "p25": 0.5,
+          "p75": 0.83,
+          "min": 0.33,
+          "max": 1
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.61,
+          "p25": 0.6,
+          "p75": 0.61,
+          "min": 0.59,
+          "max": 0.62
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 216.44,
+          "p25": 214.74,
+          "p75": 266.75,
+          "min": 213.04,
+          "max": 317.05
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.86,
+          "p25": 0.85,
+          "p75": 0.88,
+          "min": 0.83,
+          "max": 0.89
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.24,
+          "p25": 0.22,
+          "p75": 0.27,
+          "min": 0.2,
+          "max": 0.3
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 13.86,
+          "p25": 13.21,
+          "p75": 13.96,
+          "min": 12.56,
+          "max": 14.06
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 2.65,
+          "p25": 1.89,
+          "p75": 2.92,
+          "min": 1.12,
+          "max": 3.18
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 13,
+          "p25": 12.5,
+          "p75": 16,
+          "min": 12,
+          "max": 19
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 2.84,
+          "p25": 2.27,
+          "p75": 5.38,
+          "min": 1.7,
+          "max": 7.92
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.11,
+          "p25": 0.09,
+          "p75": 0.13,
+          "min": 0.06,
+          "max": 0.15
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": -0.03,
+          "p25": -0.81,
+          "p75": 0.05,
+          "min": -1.6,
+          "max": 0.13
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 8.36,
+          "p25": 6.8,
+          "p75": 9.93,
+          "min": 5.23,
+          "max": 11.49
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 0.67
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0.67
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0.67
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0
+        }
+      }
+    },
+    "curiosidade": {
+      "n": 10,
+      "ids": [
+        "3JuVMaxNKdE",
+        "89FbCskKg6c",
+        "D0mHGQghCbc",
+        "OGAE2tLRuuk",
+        "WUBO_fx0FWM",
+        "b926Ep7u6KQ",
+        "ozZFCplCPdg",
+        "pD2rC0jMvtE",
+        "uJnpj5lYffg",
+        "zabmPGDEktM"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 51.46,
+          "p25": 39.03,
+          "p75": 58.3,
+          "min": 26.66,
+          "max": 64.95
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 32.23,
+          "p25": 25.07,
+          "p75": 44.18,
+          "min": 20.42,
+          "max": 67.66
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 1.68,
+          "p25": 1.3,
+          "p75": 2.05,
+          "min": 1.05,
+          "max": 2.32
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 5.31,
+          "p25": 4.1,
+          "p75": 7.15,
+          "min": 3.1,
+          "max": 9.9
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 2.98,
+          "p25": 2.97,
+          "p75": 2.98,
+          "min": 1.75,
+          "max": 3.67
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -17.2,
+          "p25": -18.03,
+          "p75": -16.3,
+          "min": -20,
+          "max": -15.6
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 3.15,
+          "p25": 2.95,
+          "p75": 3.4,
+          "min": 2.4,
+          "max": 4.1
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": -0.3,
+          "p25": -0.5,
+          "p75": -0.1,
+          "min": -1.4,
+          "max": 0.1
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": -0.81,
+          "p25": -2.14,
+          "p75": 1.18,
+          "min": -2.98,
+          "max": 3.51
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 9.61,
+          "p25": 5.25,
+          "p75": 12.11,
+          "min": 2.97,
+          "max": 18.81
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.18,
+          "p25": 0.16,
+          "p75": 0.2,
+          "min": 0.16,
+          "max": 0.21
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.23,
+          "p25": 0.2,
+          "p75": 0.26,
+          "min": 0.18,
+          "max": 0.3
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.25,
+          "p25": 0.21,
+          "p75": 0.28,
+          "min": 0.18,
+          "max": 0.34
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.03,
+          "p25": 0.01,
+          "p75": 0.04,
+          "min": 0.01,
+          "max": 0.07
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.06,
+          "p25": 0.05,
+          "p75": 0.07,
+          "min": 0,
+          "max": 0.46
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 14.57,
+          "p25": 9.03,
+          "p75": 20.67,
+          "min": 2.31,
+          "max": 28.75
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 12.93,
+          "p25": 9.9,
+          "p75": 20.11,
+          "min": 8.23,
+          "max": 30.08
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 1.21,
+          "min": 0,
+          "max": 3.3
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": 1.66,
+          "p25": 1.57,
+          "p75": 1.66,
+          "min": 1.3,
+          "max": 1.66
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.34,
+          "p25": 0.2,
+          "p75": 0.45,
+          "min": 0.03,
+          "max": 1
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0.23,
+          "p25": 0.05,
+          "p75": 0.33,
+          "min": 0,
+          "max": 0.53
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 6.19,
+          "p25": 5.19,
+          "p75": 9.99,
+          "min": 2.97,
+          "max": 22.51
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.7,
+          "p25": 0.65,
+          "p75": 0.7,
+          "min": 0.5,
+          "max": 0.75
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.95,
+          "p25": 0.9,
+          "p75": 0.99,
+          "min": 0.84,
+          "max": 1
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.6,
+          "p25": 0.51,
+          "p75": 0.68,
+          "min": 0.35,
+          "max": 1.34
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 1.33,
+          "p25": 1.08,
+          "p75": 1.33,
+          "min": 0.33,
+          "max": 1.67
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.64,
+          "p25": 0.6,
+          "p75": 0.68,
+          "min": 0.54,
+          "max": 0.72
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 186.3,
+          "p25": 179.25,
+          "p75": 193.08,
+          "min": 166.54,
+          "max": 207.07
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.9,
+          "p25": 0.89,
+          "p75": 0.91,
+          "min": 0.88,
+          "max": 0.93
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.22,
+          "p25": 0.22,
+          "p75": 0.28,
+          "min": 0.18,
+          "max": 0.36
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 17.78,
+          "p25": 15.44,
+          "p75": 24.81,
+          "min": 14.8,
+          "max": 38
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 1.1,
+          "min": 0,
+          "max": 1.98
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 5,
+          "p25": 2,
+          "p75": 6.75,
+          "min": 2,
+          "max": 10
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 2.35,
+          "p25": 1.79,
+          "p75": 12.35,
+          "min": 1.56,
+          "max": 28.52
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.03,
+          "p25": 0,
+          "p75": 0.15,
+          "min": 0,
+          "max": 0.25
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": 0.06,
+          "p25": 0.04,
+          "p75": 0.1,
+          "min": 0.02,
+          "max": 0.4
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 5.2,
+          "p25": 4.54,
+          "p75": 5.8,
+          "min": 2.4,
+          "max": 8.97
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0.2
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0.3
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0.1
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 0.5
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0.2
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0.7
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0.1
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0.3
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.1
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0.4
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0.2
+        }
+      }
+    },
+    "edutainment": {
+      "n": 3,
+      "ids": [
+        "4FUqZRhoRuI",
+        "lljd5Pk3vV4",
+        "taAalwWojXw"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 152.53,
+          "p25": 98.82,
+          "p75": 165.13,
+          "min": 45.12,
+          "max": 177.73
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 11.82,
+          "p25": 11.42,
+          "p75": 17.22,
+          "min": 11.01,
+          "max": 22.61
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 3.27,
+          "p25": 2.73,
+          "p75": 3.84,
+          "min": 2.2,
+          "max": 4.42
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 27.43,
+          "p25": 16.7,
+          "p75": 30.58,
+          "min": 5.98,
+          "max": 33.73
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 2.57,
+          "p25": 2.25,
+          "p75": 5.67,
+          "min": 1.92,
+          "max": 8.77
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -18.1,
+          "p25": -20,
+          "p75": -17.5,
+          "min": -21.9,
+          "max": -16.9
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 4.4,
+          "p25": 3.55,
+          "p75": 4.45,
+          "min": 2.7,
+          "max": 4.5
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": -2.1,
+          "p75": 0,
+          "min": -4.2,
+          "max": 0
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": -0.55,
+          "p25": -0.84,
+          "p75": 0.31,
+          "min": -1.14,
+          "max": 1.18
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 32.75,
+          "p25": 17.7,
+          "p75": 34.86,
+          "min": 2.66,
+          "max": 36.98
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.26,
+          "p25": 0.21,
+          "p75": 0.27,
+          "min": 0.16,
+          "max": 0.28
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.38,
+          "p25": 0.27,
+          "p75": 0.38,
+          "min": 0.16,
+          "max": 0.38
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.46,
+          "p25": 0.31,
+          "p75": 0.46,
+          "min": 0.16,
+          "max": 0.46
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.15,
+          "p25": 0.08,
+          "p75": 0.16,
+          "min": 0.01,
+          "max": 0.17
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.71,
+          "p25": 0.36,
+          "p75": 0.76,
+          "min": 0,
+          "max": 0.82
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 5.32,
+          "p25": 4.18,
+          "p75": 5.81,
+          "min": 3.04,
+          "max": 6.29
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 8.78,
+          "p25": 6.75,
+          "p75": 11.71,
+          "min": 4.72,
+          "max": 14.63
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.14,
+          "p25": 0.13,
+          "p75": 0.25,
+          "min": 0.12,
+          "max": 0.36
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0.06,
+          "p25": 0.03,
+          "p75": 0.14,
+          "min": 0,
+          "max": 0.21
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 15.53,
+          "p25": 11.09,
+          "p75": 18.38,
+          "min": 6.65,
+          "max": 21.24
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.5,
+          "p25": 0.5,
+          "p75": 0.5,
+          "min": 0.5,
+          "max": 0.5
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.64,
+          "p25": 0.64,
+          "p75": 0.64,
+          "min": 0.64,
+          "max": 0.64
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.44,
+          "p25": 0.44,
+          "p75": 0.44,
+          "min": 0.44,
+          "max": 0.44
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 1,
+          "p25": 1,
+          "p75": 1,
+          "min": 1,
+          "max": 1
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.81,
+          "p25": 0.81,
+          "p75": 0.81,
+          "min": 0.81,
+          "max": 0.81
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 177.8,
+          "p25": 172.79,
+          "p75": 192.63,
+          "min": 167.78,
+          "max": 207.45
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.91,
+          "p25": 0.85,
+          "p75": 0.93,
+          "min": 0.79,
+          "max": 0.94
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.22,
+          "p25": 0.2,
+          "p75": 0.27,
+          "min": 0.18,
+          "max": 0.32
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 19.88,
+          "p25": 19.69,
+          "p75": 21.84,
+          "min": 19.5,
+          "max": 23.79
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 1.01,
+          "p25": 0.9,
+          "p75": 1.17,
+          "min": 0.79,
+          "max": 1.33
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 8,
+          "p25": 8,
+          "p75": 8.5,
+          "min": 8,
+          "max": 9
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 6.4,
+          "p25": 4.11,
+          "p75": 7.01,
+          "min": 1.82,
+          "max": 7.62
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.03,
+          "p25": 0.02,
+          "p75": 0.07,
+          "min": 0,
+          "max": 0.11
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": 2.13,
+          "p25": 1.11,
+          "p75": 4.46,
+          "min": 0.08,
+          "max": 6.79
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 7.86,
+          "p25": 7.86,
+          "p75": 7.86,
+          "min": 7.86,
+          "max": 7.86
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0.67
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0.67
+        }
+      }
+    },
+    "gaming": {
+      "n": 2,
+      "ids": [
+        "8VFR6Z3DPeU",
+        "pzz6CmQyf3E"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 128.12,
+          "p25": 108.33,
+          "p75": 147.9,
+          "min": 88.54,
+          "max": 167.69
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 16.79,
+          "p25": 15.01,
+          "p75": 18.56,
+          "min": 13.24,
+          "max": 20.33
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 2.78,
+          "p25": 2.62,
+          "p75": 2.93,
+          "min": 2.47,
+          "max": 3.09
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 15.59,
+          "p25": 13.12,
+          "p75": 18.05,
+          "min": 10.66,
+          "max": 20.51
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 0.03,
+          "p25": 0.03,
+          "p75": 0.03,
+          "min": 0.03,
+          "max": 0.03
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -18.05,
+          "p25": -18.37,
+          "p75": -17.72,
+          "min": -18.7,
+          "max": -17.4
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 11.4,
+          "p25": 10,
+          "p75": 12.8,
+          "min": 8.6,
+          "max": 14.2
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": -1.5,
+          "p25": -1.65,
+          "p75": -1.35,
+          "min": -1.8,
+          "max": -1.2
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": 1.11,
+          "p25": -1,
+          "p75": 3.23,
+          "min": -3.11,
+          "max": 5.34
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0.18,
+          "p25": 0.09,
+          "p75": 0.26,
+          "min": 0,
+          "max": 0.35
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 24.26,
+          "p25": 19.1,
+          "p75": 29.41,
+          "min": 13.95,
+          "max": 34.56
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.21,
+          "p25": 0.21,
+          "p75": 0.22,
+          "min": 0.2,
+          "max": 0.22
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.5,
+          "p25": 0.46,
+          "p75": 0.54,
+          "min": 0.42,
+          "max": 0.58
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.74,
+          "p25": 0.63,
+          "p75": 0.85,
+          "min": 0.52,
+          "max": 0.96
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.12,
+          "p25": 0.09,
+          "p75": 0.15,
+          "min": 0.06,
+          "max": 0.18
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.36,
+          "p25": 0.29,
+          "p75": 0.43,
+          "min": 0.22,
+          "max": 0.5
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 7.73,
+          "p25": 5.84,
+          "p75": 9.63,
+          "min": 3.94,
+          "max": 11.52
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 5.59,
+          "p25": 5.17,
+          "p75": 6.02,
+          "min": 4.74,
+          "max": 6.44
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 1.72,
+          "p25": 1.22,
+          "p75": 2.21,
+          "min": 0.72,
+          "max": 2.71
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": 1.34,
+          "p25": 1.31,
+          "p75": 1.36,
+          "min": 1.29,
+          "max": 1.38
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.44,
+          "p25": 0.42,
+          "p75": 0.46,
+          "min": 0.4,
+          "max": 0.48
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0.18,
+          "p25": 0.14,
+          "p75": 0.22,
+          "min": 0.1,
+          "max": 0.26
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 17.95,
+          "p25": 12.02,
+          "p75": 23.89,
+          "min": 6.08,
+          "max": 29.82
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 156.46,
+          "p25": 146.68,
+          "p75": 166.25,
+          "min": 136.89,
+          "max": 176.04
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.62,
+          "p25": 0.6,
+          "p75": 0.65,
+          "min": 0.57,
+          "max": 0.67
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.22,
+          "p25": 0.21,
+          "p75": 0.23,
+          "min": 0.2,
+          "max": 0.24
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 21.86,
+          "p25": 15.95,
+          "p75": 27.76,
+          "min": 10.04,
+          "max": 33.67
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 3.37,
+          "p25": 2.36,
+          "p75": 4.37,
+          "min": 1.36,
+          "max": 5.37
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 12.5,
+          "p25": 9.75,
+          "p75": 15.25,
+          "min": 7,
+          "max": 18
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 4.34,
+          "p25": 2.61,
+          "p75": 6.07,
+          "min": 0.88,
+          "max": 7.8
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.04,
+          "p25": 0.02,
+          "p75": 0.05,
+          "min": 0,
+          "max": 0.07
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": 0.45,
+          "p25": 0.34,
+          "p75": 0.57,
+          "min": 0.22,
+          "max": 0.69
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0.5
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0.5
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 1
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0
+        }
+      }
+    },
+    "motion": {
+      "n": 7,
+      "ids": [
+        "8i3WzfJgih0",
+        "J0JtNgxh6u4",
+        "P9zUSpLDX6Q",
+        "lirInMjpqYI",
+        "nRno2CmIayE",
+        "nUm71bqlAmc",
+        "pcKlqFQPG-o"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 48.65,
+          "p25": 42.12,
+          "p75": 62.6,
+          "min": 21.99,
+          "max": 91.86
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 10.89,
+          "p25": 1.41,
+          "p75": 14.97,
+          "min": 1.23,
+          "max": 38.2
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 4.17,
+          "p25": 1.93,
+          "p75": 22.14,
+          "min": 0.96,
+          "max": 35.7
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 29.03,
+          "p25": 14.2,
+          "p75": 32.98,
+          "min": 4.6,
+          "max": 44.37
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 4.17,
+          "p25": 3.28,
+          "p75": 32.87,
+          "min": 1.58,
+          "max": 44.37
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -14.1,
+          "p25": -16.65,
+          "p75": -13.95,
+          "min": -17.9,
+          "max": -13.2
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 2.3,
+          "p25": 1.75,
+          "p75": 4.45,
+          "min": 1.6,
+          "max": 6.2
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": 0.2,
+          "p25": -0.4,
+          "p75": 0.5,
+          "min": -2.6,
+          "max": 0.8
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": 0.26,
+          "p25": -1.11,
+          "p75": 0.76,
+          "min": -1.62,
+          "max": 3.15
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 19.6,
+          "p25": 16.96,
+          "p75": 26.84,
+          "min": 5.46,
+          "max": 35.77
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.24,
+          "p25": 0.22,
+          "p75": 0.25,
+          "min": 0.18,
+          "max": 0.57
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.4,
+          "p25": 0.37,
+          "p75": 0.43,
+          "min": 0.34,
+          "max": 0.83
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.5,
+          "p25": 0.47,
+          "p75": 0.55,
+          "min": 0.38,
+          "max": 0.9
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.09,
+          "p25": 0.07,
+          "p75": 0.12,
+          "min": 0.05,
+          "max": 0.16
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.5,
+          "p25": 0.3,
+          "p75": 0.92,
+          "min": 0.07,
+          "max": 1
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 5.14,
+          "p25": 1.37,
+          "p75": 9.36,
+          "min": 0.65,
+          "max": 30.01
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 0.65,
+          "p25": 0,
+          "p75": 3,
+          "min": 0,
+          "max": 7.71
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": null,
+          "p25": null,
+          "p75": null,
+          "min": null,
+          "max": null
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.55,
+          "p25": 0.47,
+          "p75": 0.93,
+          "min": 0.35,
+          "max": 1
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0.29,
+          "p25": 0.16,
+          "p75": 0.5,
+          "min": 0.09,
+          "max": 0.67
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 8.12
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 13.06,
+          "p25": 10.16,
+          "p75": 16.32,
+          "min": 4.28,
+          "max": 37
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.5,
+          "p25": 0.5,
+          "p75": 0.53,
+          "min": 0.5,
+          "max": 0.55
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.43,
+          "p25": 0.43,
+          "p75": 0.6,
+          "min": 0.42,
+          "max": 0.76
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.37,
+          "p25": 0.32,
+          "p75": 0.54,
+          "min": 0.27,
+          "max": 0.72
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 0.67,
+          "p25": 0.67,
+          "p75": 0.67,
+          "min": 0.67,
+          "max": 0.67
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.55,
+          "p25": 0.52,
+          "p75": 0.6,
+          "min": 0.49,
+          "max": 0.65
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 209.07,
+          "p25": 200.33,
+          "p75": 228.72,
+          "min": 68.21,
+          "max": 254.72
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.89,
+          "p25": 0.87,
+          "p75": 0.91,
+          "min": 0.64,
+          "max": 0.93
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.34,
+          "p25": 0.25,
+          "p75": 0.46,
+          "min": 0.16,
+          "max": 1.28
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 14.67,
+          "p25": 11.19,
+          "p75": 20.19,
+          "min": 8.33,
+          "max": 23.4
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0.86
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 11,
+          "p25": 9,
+          "p75": 11,
+          "min": 5,
+          "max": 12
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 3.92,
+          "p25": 2.99,
+          "p75": 6.5,
+          "min": 1.26,
+          "max": 8.98
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.13,
+          "p25": 0.04,
+          "p75": 0.24,
+          "min": 0,
+          "max": 0.31
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": 0.11,
+          "p25": 0.05,
+          "p75": 0.25,
+          "min": -14.86,
+          "max": 1.88
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 9.33,
+          "p25": 6.91,
+          "p75": 12.09,
+          "min": 4.48,
+          "max": 14.84
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 0.43
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0.14
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0.29
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0.14
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0.43
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0.29
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0.29
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 0.71
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0.14
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0.43
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0.14
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0.43
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0.14
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.29
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0.29
+        }
+      }
+    },
+    "podcast": {
+      "n": 6,
+      "ids": [
+        "6cpSx2YBboI",
+        "9VNJB5DdNRk",
+        "QJRO573nHCQ",
+        "VDXpzb7i3Gk",
+        "npN4F1IyrhA",
+        "xgiy6ug8JjQ"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 95.17,
+          "p25": 65.4,
+          "p75": 113.31,
+          "min": 60.65,
+          "max": 178.21
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 23.68,
+          "p25": 17.22,
+          "p75": 29.28,
+          "min": 14.68,
+          "max": 32.65
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 1.81,
+          "p25": 1.64,
+          "p75": 2.13,
+          "min": 1.43,
+          "max": 2.63
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 9.85,
+          "p25": 6.04,
+          "p75": 12.11,
+          "min": 3.97,
+          "max": 18.03
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 1.57,
+          "p25": 1.31,
+          "p75": 2.45,
+          "min": 1.23,
+          "max": 2.9
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -14,
+          "p25": -14,
+          "p75": -10.48,
+          "min": -14,
+          "max": -8.7
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 2.65,
+          "p25": 2.45,
+          "p75": 2.85,
+          "min": 1.9,
+          "max": 3.8
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": -3.7,
+          "p25": -4.3,
+          "p75": -0.77,
+          "min": -4.7,
+          "max": 0.5
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": 0.08,
+          "p25": -0.22,
+          "p75": 0.29,
+          "min": -1.05,
+          "max": 0.34
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 16.9,
+          "p25": 12.55,
+          "p75": 22.84,
+          "min": 10.82,
+          "max": 29.28
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.18,
+          "p25": 0.18,
+          "p75": 0.2,
+          "min": 0.16,
+          "max": 0.2
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.24,
+          "p25": 0.22,
+          "p75": 0.28,
+          "min": 0.2,
+          "max": 0.32
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.34,
+          "p25": 0.25,
+          "p75": 0.46,
+          "min": 0.22,
+          "max": 0.58
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.06,
+          "p25": 0.04,
+          "p75": 0.08,
+          "min": 0.03,
+          "max": 0.11
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.24,
+          "p25": 0.18,
+          "p75": 0.26,
+          "min": 0.04,
+          "max": 0.41
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 2.14,
+          "p25": 1.69,
+          "p75": 3.75,
+          "min": 1.35,
+          "max": 5.94
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 14.04,
+          "p25": 9.61,
+          "p75": 16.77,
+          "min": 7.73,
+          "max": 19.7
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 3.01,
+          "p25": 2.25,
+          "p75": 3.17,
+          "min": 1.06,
+          "max": 3.96
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": 1.23,
+          "p25": 1.2,
+          "p75": 1.33,
+          "min": 1.18,
+          "max": 1.54
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.54,
+          "p25": 0.46,
+          "p75": 0.56,
+          "min": 0.34,
+          "max": 0.67
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0.1,
+          "p25": 0.08,
+          "p75": 0.13,
+          "min": 0.06,
+          "max": 0.2
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 3.6,
+          "p25": 1.93,
+          "p75": 4.78,
+          "min": 1.01,
+          "max": 5.41
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.6,
+          "p25": 0.53,
+          "p75": 0.64,
+          "min": 0.5,
+          "max": 0.65
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.92,
+          "p25": 0.91,
+          "p75": 0.94,
+          "min": 0.86,
+          "max": 0.95
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.68,
+          "p25": 0.61,
+          "p75": 0.68,
+          "min": 0.59,
+          "max": 0.68
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 1,
+          "p25": 1,
+          "p75": 1,
+          "min": 0.67,
+          "max": 1
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.56,
+          "p25": 0.55,
+          "p75": 0.58,
+          "min": 0.52,
+          "max": 0.59
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 217.81,
+          "p25": 204.05,
+          "p75": 226.18,
+          "min": 199.26,
+          "max": 242.07
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.88,
+          "p25": 0.86,
+          "p75": 0.89,
+          "min": 0.73,
+          "max": 0.92
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.17,
+          "p25": 0.14,
+          "p75": 0.2,
+          "min": 0.12,
+          "max": 0.22
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 28.86,
+          "p25": 18.56,
+          "p75": 36.4,
+          "min": 15.42,
+          "max": 46
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 1.37,
+          "p25": 0.59,
+          "p75": 2.51,
+          "min": 0,
+          "max": 5.32
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 10,
+          "p25": 9.25,
+          "p75": 11.5,
+          "min": 8,
+          "max": 12
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 39.79,
+          "p25": 16.26,
+          "p75": 45.71,
+          "min": 7.6,
+          "max": 50.98
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.09,
+          "p25": 0.06,
+          "p75": 0.14,
+          "min": 0.06,
+          "max": 0.18
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": -0.07,
+          "p25": -1.22,
+          "p75": 0.11,
+          "min": -6.42,
+          "max": 0.15
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 5.51,
+          "p25": 5.08,
+          "p75": 5.92,
+          "min": 4.92,
+          "max": 6.84
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0.5
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0.33
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.67
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0
+        }
+      }
+    },
+    "react": {
+      "n": 6,
+      "ids": [
+        "8hpAtxjLP_k",
+        "DNxGBX3OUG8",
+        "PlnqHAbMr80",
+        "WqfRpXBw-Dc",
+        "_ejxFReZPTU",
+        "y16gr-aGPOE"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 23.44,
+          "p25": 17.06,
+          "p75": 37.28,
+          "min": 14.74,
+          "max": 54.03
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 13.54,
+          "p25": 2.98,
+          "p75": 26.55,
+          "min": 0,
+          "max": 52.92
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 3.61,
+          "p25": 1.7,
+          "p75": 13.06,
+          "min": 0.6,
+          "max": 27.02
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 9.12,
+          "p25": 6.18,
+          "p75": 14.48,
+          "min": 4.6,
+          "max": 36.86
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 0.67,
+          "p25": 0.53,
+          "p75": 7.7,
+          "min": 0.2,
+          "max": 17.17
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -14,
+          "p25": -15.42,
+          "p75": -11.3,
+          "min": -16.7,
+          "max": -7.1
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 5.35,
+          "p25": 4.13,
+          "p75": 7.63,
+          "min": 1.9,
+          "max": 9.9
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": 0.3,
+          "p25": -3.32,
+          "p75": 0.4,
+          "min": -5.1,
+          "max": 0.4
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": -0.66,
+          "p25": -2.25,
+          "p75": -0.02,
+          "min": -9.09,
+          "max": 0.39
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0.29,
+          "min": 0,
+          "max": 0.39
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 23.71,
+          "p25": 12.21,
+          "p75": 28.09,
+          "min": 7.61,
+          "max": 40.71
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.27,
+          "p25": 0.23,
+          "p75": 0.3,
+          "min": 0.2,
+          "max": 0.33
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.45,
+          "p25": 0.4,
+          "p75": 0.52,
+          "min": 0.33,
+          "max": 0.59
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 0.49,
+          "p25": 0.46,
+          "p75": 0.6,
+          "min": 0.4,
+          "max": 1.4
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.11,
+          "p25": 0.06,
+          "p75": 0.16,
+          "min": 0.04,
+          "max": 0.21
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0.35,
+          "min": 0,
+          "max": 0.38
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 2.19,
+          "p25": 0,
+          "p75": 5.4,
+          "min": 0,
+          "max": 16.28
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 10.68,
+          "p25": 1.55,
+          "p75": 23.26,
+          "min": 0,
+          "max": 28.49
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 4.07
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": 1.33,
+          "p25": 1.33,
+          "p75": 1.33,
+          "min": 1.33,
+          "max": 1.33
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.06,
+          "p25": 0,
+          "p75": 0.22,
+          "min": 0,
+          "max": 1
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 20.77,
+          "p25": 14.21,
+          "p75": 27.95,
+          "min": 9.99,
+          "max": 28.68
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.42,
+          "p25": 0.29,
+          "p75": 0.56,
+          "min": 0.15,
+          "max": 0.7
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.78,
+          "p25": 0.7,
+          "p75": 0.87,
+          "min": 0.62,
+          "max": 0.95
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.32,
+          "p25": 0.31,
+          "p75": 0.34,
+          "min": 0.29,
+          "max": 0.35
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 0.58,
+          "p25": 0.54,
+          "p75": 0.63,
+          "min": 0.5,
+          "max": 0.67
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.68,
+          "p25": 0.65,
+          "p75": 0.7,
+          "min": 0.63,
+          "max": 0.72
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 97.07,
+          "p25": 86.62,
+          "p75": 135.93,
+          "min": 86.04,
+          "max": 159.8
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.59,
+          "p25": 0.52,
+          "p75": 0.68,
+          "min": 0.47,
+          "max": 0.71
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.58,
+          "p25": 0.24,
+          "p75": 0.68,
+          "min": 0.2,
+          "max": 1.04
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 10.5,
+          "p25": 5.47,
+          "p75": 30,
+          "min": 3.82,
+          "max": 39
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 3.8,
+          "min": 0,
+          "max": 5.85
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 5,
+          "p25": 3,
+          "p75": 10,
+          "min": 3,
+          "max": 11
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 3.8,
+          "p25": 1.32,
+          "p75": 3.86,
+          "min": 1.04,
+          "max": 28.94
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0.25
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": 3.27,
+          "p25": 0.5,
+          "p75": 7.55,
+          "min": -9.06,
+          "max": 14.03
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 4.78,
+          "p25": 4.7,
+          "p75": 4.86,
+          "min": 4.62,
+          "max": 4.94
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0.83
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 0.5
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 0.83
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 0.4
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0.6
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0.2
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0.2
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0.2
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.2
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0
+        }
+      }
+    },
+    "talkshow": {
+      "n": 6,
+      "ids": [
+        "PPRzOShok7I",
+        "TJusIDDiHJ8",
+        "VgNATvNoLDI",
+        "pWrEFSXi2Zw",
+        "so4YSA_qKQM",
+        "vjGg7OOErHA"
+      ],
+      "metricas": {
+        "duracao_s": {
+          "origem": "medido",
+          "mediana": 46.47,
+          "p25": 40.19,
+          "p75": 49.29,
+          "min": 35.48,
+          "max": 67.52
+        },
+        "cortes_por_min": {
+          "origem": "medido",
+          "mediana": 31.66,
+          "p25": 21.51,
+          "p75": 35.71,
+          "min": 16,
+          "max": 40.03
+        },
+        "plano_mediano_s": {
+          "origem": "medido",
+          "mediana": 1.58,
+          "p25": 1.5,
+          "p75": 1.93,
+          "min": 1.33,
+          "max": 3.32
+        },
+        "maior_plano_s": {
+          "origem": "medido",
+          "mediana": 5.47,
+          "p25": 4.01,
+          "p75": 7.67,
+          "min": 2.87,
+          "max": 8.81
+        },
+        "primeiro_corte_s": {
+          "origem": "medido",
+          "mediana": 1.9,
+          "p25": 1.34,
+          "p75": 2.61,
+          "min": 0.7,
+          "max": 5.1
+        },
+        "lufs_integrado": {
+          "origem": "medido",
+          "mediana": -14,
+          "p25": -18.8,
+          "p75": -14,
+          "min": -20.4,
+          "max": -13.1
+        },
+        "lra_lu": {
+          "origem": "medido",
+          "mediana": 4.45,
+          "p25": 4.33,
+          "p75": 6.38,
+          "min": 2.5,
+          "max": 10
+        },
+        "pico_real_dbtp": {
+          "origem": "medido",
+          "mediana": -2.95,
+          "p25": -4.45,
+          "p75": -1.75,
+          "min": -7.4,
+          "max": -0.9
+        },
+        "abertura_vs_media_lu": {
+          "origem": "medido",
+          "mediana": -1.73,
+          "p25": -2.8,
+          "p75": -0.16,
+          "min": -3.2,
+          "max": 0.73
+        },
+        "silencio_profundo_s": {
+          "origem": "medido",
+          "mediana": 0.18,
+          "p25": 0,
+          "p75": 0.64,
+          "min": 0,
+          "max": 2.69
+        },
+        "pausas_por_min": {
+          "origem": "estimado",
+          "mediana": 33.48,
+          "p25": 25.79,
+          "p75": 38.06,
+          "min": 21.98,
+          "max": 40.73
+        },
+        "pausa_mediana_s": {
+          "origem": "estimado",
+          "mediana": 0.29,
+          "p25": 0.27,
+          "p75": 0.3,
+          "min": 0.2,
+          "max": 0.32
+        },
+        "pausa_p90_s": {
+          "origem": "estimado",
+          "mediana": 0.7,
+          "p25": 0.52,
+          "p75": 0.77,
+          "min": 0.44,
+          "max": 0.91
+        },
+        "maior_pausa_s": {
+          "origem": "estimado",
+          "mediana": 1.03,
+          "p25": 0.81,
+          "p75": 1.24,
+          "min": 0.74,
+          "max": 1.36
+        },
+        "fracao_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.2,
+          "p25": 0.17,
+          "p75": 0.23,
+          "min": 0.11,
+          "max": 0.29
+        },
+        "cortes_em_pausa": {
+          "origem": "estimado",
+          "mediana": 0.46,
+          "p25": 0.35,
+          "p75": 0.54,
+          "min": 0.23,
+          "max": 0.55
+        },
+        "trocas_de_cena_por_min": {
+          "origem": "estimado",
+          "mediana": 12.83,
+          "p25": 5.47,
+          "p75": 19.63,
+          "min": 2.46,
+          "max": 26.69
+        },
+        "jump_cuts_por_min": {
+          "origem": "estimado",
+          "mediana": 12.18,
+          "p25": 9.98,
+          "p75": 13.57,
+          "min": 8.46,
+          "max": 23.1
+        },
+        "punch_ins_por_min": {
+          "origem": "estimado",
+          "mediana": 1.53,
+          "p25": 1.25,
+          "p75": 1.76,
+          "min": 0,
+          "max": 3.09
+        },
+        "escala_punch": {
+          "origem": "estimado",
+          "mediana": 1.5,
+          "p25": 1.46,
+          "p75": 1.5,
+          "min": 1.25,
+          "max": 1.54
+        },
+        "planos_com_zoom_continuo": {
+          "origem": "estimado",
+          "mediana": 0.19,
+          "p25": 0.13,
+          "p75": 0.23,
+          "min": 0,
+          "max": 0.46
+        },
+        "planos_com_pan": {
+          "origem": "estimado",
+          "mediana": 0.13,
+          "p25": 0.06,
+          "p75": 0.2,
+          "min": 0.03,
+          "max": 0.31
+        },
+        "flashes_por_min": {
+          "origem": "estimado",
+          "mediana": 0,
+          "p25": 0,
+          "p75": 0,
+          "min": 0,
+          "max": 0
+        },
+        "eventos_sonoros_por_min": {
+          "origem": "estimado",
+          "mediana": 29.5,
+          "p25": 25.02,
+          "p75": 44.18,
+          "min": 21.98,
+          "max": 50.24
+        },
+        "legenda_y": {
+          "origem": "estimado",
+          "mediana": 0.8,
+          "p25": 0.8,
+          "p75": 0.8,
+          "min": 0.15,
+          "max": 0.8
+        },
+        "legenda_presenca": {
+          "origem": "estimado",
+          "mediana": 0.56,
+          "p25": 0.52,
+          "p75": 0.66,
+          "min": 0.5,
+          "max": 0.85
+        },
+        "legenda_trocas_por_s": {
+          "origem": "estimado",
+          "mediana": 0.49,
+          "p25": 0.34,
+          "p75": 0.51,
+          "min": 0.26,
+          "max": 0.67
+        },
+        "legenda_bloco_s": {
+          "origem": "estimado",
+          "mediana": 0.67,
+          "p25": 0.67,
+          "p75": 0.67,
+          "min": 0.67,
+          "max": 0.67
+        },
+        "legenda_largura": {
+          "origem": "estimado",
+          "mediana": 0.59,
+          "p25": 0.43,
+          "p75": 0.6,
+          "min": 0.16,
+          "max": 0.63
+        },
+        "palavras_por_min": {
+          "origem": "estimado",
+          "mediana": 153.16,
+          "p25": 124.05,
+          "p75": 214.11,
+          "min": 89.58,
+          "max": 238.44
+        },
+        "cobertura_de_fala": {
+          "origem": "estimado",
+          "mediana": 0.63,
+          "p25": 0.57,
+          "p75": 0.72,
+          "min": 0.53,
+          "max": 0.82
+        },
+        "primeira_palavra_s": {
+          "origem": "estimado",
+          "mediana": 0.18,
+          "p25": 0.18,
+          "p75": 0.24,
+          "min": 0.14,
+          "max": 0.62
+        },
+        "palavras_por_frase": {
+          "origem": "estimado",
+          "mediana": 5.26,
+          "p25": 4.32,
+          "p75": 6.59,
+          "min": 3.67,
+          "max": 7.05
+        },
+        "perguntas_por_min": {
+          "origem": "inferido",
+          "mediana": 11.89,
+          "p25": 7.5,
+          "p75": 18.27,
+          "min": 4.63,
+          "max": 23.05
+        },
+        "gancho_palavras_ate_3s": {
+          "origem": "estimado",
+          "mediana": 11.5,
+          "p25": 4.75,
+          "p75": 13.75,
+          "min": 2,
+          "max": 15
+        },
+        "gancho_primeira_frase_s": {
+          "origem": "estimado",
+          "mediana": 1.19,
+          "p25": 1.17,
+          "p75": 1.67,
+          "min": 1.06,
+          "max": 7.36
+        },
+        "promessa_retomada_no_fim": {
+          "origem": "inferido",
+          "mediana": 0.04,
+          "p25": 0,
+          "p75": 0.08,
+          "min": 0,
+          "max": 0.13
+        },
+        "fala_termina_antes_do_fim_s": {
+          "origem": "estimado",
+          "mediana": 0.12,
+          "p25": 0.07,
+          "p75": 1.05,
+          "min": -0.08,
+          "max": 1.51
+        },
+        "legenda_palavras_por_bloco": {
+          "origem": "inferido",
+          "mediana": 5.74,
+          "p25": 5.7,
+          "p75": 5.86,
+          "min": 4.68,
+          "max": 7.79
+        }
+      },
+      "frequencias": {
+        "tem_legenda_dinamica": {
+          "origem": "estimado",
+          "fracao": 0.83
+        },
+        "legenda_com_caixa": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "legenda_com_cor_de_destaque": {
+          "origem": "estimado",
+          "fracao": 0.83
+        },
+        "titulo_fixo_na_tela": {
+          "origem": "estimado",
+          "fracao": 0
+        },
+        "tela_dividida": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "trechos_pb": {
+          "origem": "estimado",
+          "fracao": 0.17
+        },
+        "congelamento": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "possivel_loop_visual": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cartela_final": {
+          "origem": "estimado",
+          "fracao": 0.33
+        },
+        "tem_locucao": {
+          "origem": "estimado",
+          "fracao": 1
+        },
+        "fala_comeca_em_0_5s": {
+          "origem": "estimado",
+          "fracao": 0.83
+        },
+        "gancho_sem_mecanismo_detectado": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_com_saudacao_ou_enrolacao": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "rotulo_de_serie_repetido": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "cta_falado_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "pergunta_ao_publico_no_fim": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "possivel_loop_verbal": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_curiosidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_contraintuitivo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_risco_custo": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_especificidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_identidade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_in_media_res": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_erro": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_transformacao": {
+          "origem": "inferido",
+          "fracao": 0.17
+        },
+        "gancho_pergunta": {
+          "origem": "inferido",
+          "fracao": 0.83
+        },
+        "gancho_urgencia": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_autoridade": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_superlativo": {
+          "origem": "inferido",
+          "fracao": 0
+        },
+        "gancho_apresenta_personagem": {
+          "origem": "inferido",
+          "fracao": 0.17
+        }
+      }
+    }
+  }
+}

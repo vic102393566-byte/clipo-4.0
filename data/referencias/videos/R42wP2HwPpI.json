@@ -1,0 +1,106 @@
+{
+  "id": "R42wP2HwPpI",
+  "categoria": {
+    "valor": "autoridade",
+    "origem": "relatorio"
+  },
+  "medido": {
+    "duracao_s": 56.61,
+    "largura": 1080,
+    "altura": 1920,
+    "fps": 30,
+    "codec_video": "h264",
+    "faixas_audio": 1,
+    "idiomas_audio": [
+      "und"
+    ],
+    "taxa_amostragem": 44100,
+    "canais": 2,
+    "audio": {
+      "integrado_lufs": -23.3,
+      "faixa_lra_lu": 3.9,
+      "pico_real_dbtp": -7,
+      "curto_prazo_desvio_lu": 1.25,
+      "primeiros_2s_vs_integrado_lu": -1.16,
+      "ultimos_2_5s_lufs": -22.54
+    },
+    "silencio_absoluto": {
+      "limiar_db": -43,
+      "inicio_da_fala_s": 0,
+      "por_minuto": 0,
+      "mediana_s": null,
+      "p90_s": null,
+      "maior_s": 0,
+      "silencio_profundo_s": 0
+    },
+    "cortes": {
+      "detector": "scdet threshold=10 (quadros originais)",
+      "total_scdet": 0,
+      "por_minuto": 0,
+      "plano_mediano_s": 56.61,
+      "plano_p25_s": 56.61,
+      "plano_p75_s": 56.61,
+      "maior_plano_s": 56.61,
+      "primeiro_corte_s": null
+    }
+  },
+  "estimado": {
+    "nota": "heurísticas em quadros reduzidos (72x128 a 10 qps e 180x320 a 3 qps); aproximado",
+    "ritmo": {
+      "mudancas_visuais_por_minuto": 0,
+      "maior_trecho_sem_mudanca_s": 56.61,
+      "primeira_mudanca_s": null
+    },
+    "zoom": {
+      "metodo_cortes": "corte com histograma de tons parecido (≥0,75) = mesmo cenário; escala do zoom por alinhamento em imagem desfocada (baixa confiança)",
+      "trocas_de_cena_por_minuto": 0,
+      "cortes_mesmo_cenario_sem_zoom_por_minuto": 0,
+      "punch_ins_por_minuto": 0,
+      "punch_outs_por_minuto": 0,
+      "escala_mediana_punch": null,
+      "planos_com_zoom_continuo": 1,
+      "planos_com_pan": 0
+    },
+    "efeitos": {
+      "flashes_por_minuto": 0,
+      "congelamentos": 0,
+      "quadros_pb": 0,
+      "eventos_sonoros_subitos_por_min": 7.42
+    },
+    "pausas_de_fala": {
+      "metodo": "banda 300–3400 Hz, queda ≥12 dB abaixo do nível local (3 s), ≥150 ms; funciona com música de fundo",
+      "inicio_da_fala_s": 0,
+      "por_minuto": 0,
+      "mediana_s": null,
+      "p90_s": null,
+      "maior_s": 0,
+      "fracao_do_tempo": 0,
+      "cortes_em_pausa": null
+    },
+    "legendas": {
+      "legenda": null,
+      "titulos_fixos": [],
+      "primeira_aparicao_s": null
+    },
+    "layout": {
+      "linhas_horizontais": [
+        {
+          "y": 0.34,
+          "presenca": 0.99
+        },
+        {
+          "y": 0.66,
+          "presenca": 0.99
+        }
+      ],
+      "saturacao_mediana": 0.14
+    },
+    "final": {
+      "diferenca_primeiro_ultimo_quadro": 41.98,
+      "possivel_loop_visual": false,
+      "cartela_final": null,
+      "cartela_estatica_final": false,
+      "audio_continua_no_final": true
+    }
+  }
+}

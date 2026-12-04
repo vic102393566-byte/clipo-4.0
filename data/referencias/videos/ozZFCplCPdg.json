@@ -1,0 +1,126 @@
+{
+  "id": "ozZFCplCPdg",
+  "categoria": {
+    "valor": "curiosidade",
+    "origem": "relatorio"
+  },
+  "medido": {
+    "duracao_s": 58,
+    "largura": 1080,
+    "altura": 1920,
+    "fps": 60,
+    "codec_video": "h264",
+    "faixas_audio": 1,
+    "idiomas_audio": [
+      "und"
+    ],
+    "taxa_amostragem": 44100,
+    "canais": 2,
+    "audio": {
+      "integrado_lufs": -18.1,
+      "faixa_lra_lu": 2.9,
+      "pico_real_dbtp": 0,
+      "curto_prazo_desvio_lu": 1.12,
+      "primeiros_2s_vs_integrado_lu": 3.51,
+      "ultimos_2_5s_lufs": -20.33
+    },
+    "silencio_absoluto": {
+      "limiar_db": -38,
+      "inicio_da_fala_s": 0,
+      "por_minuto": 0,
+      "mediana_s": null,
+      "p90_s": null,
+      "maior_s": 0,
+      "silencio_profundo_s": 0
+    },
+    "cortes": {
+      "detector": "scdet threshold=10 (quadros originais)",
+      "total_scdet": 31,
+      "por_minuto": 32.07,
+      "plano_mediano_s": 1.958,
+      "plano_p25_s": 0.287,
+      "plano_p75_s": 3.142,
+      "maior_plano_s": 4.55,
+      "primeiro_corte_s": 2.97
+    }
+  },
+  "estimado": {
+    "nota": "heurísticas em quadros reduzidos (72x128 a 10 qps e 180x320 a 3 qps); aproximado",
+    "ritmo": {
+      "mudancas_visuais_por_minuto": 32.07,
+      "maior_trecho_sem_mudanca_s": 4.55,
+      "primeira_mudanca_s": 2.97
+    },
+    "zoom": {
+      "metodo_cortes": "corte com histograma de tons parecido (≥0,75) = mesmo cenário; escala do zoom por alinhamento em imagem desfocada (baixa confiança)",
+      "trocas_de_cena_por_minuto": 9.31,
+      "cortes_mesmo_cenario_sem_zoom_por_minuto": 19.66,
+      "punch_ins_por_minuto": 0,
+      "punch_outs_por_minuto": 0,
+      "escala_mediana_punch": null,
+      "planos_com_zoom_continuo": 0.36,
+      "planos_com_pan": 0.05
+    },
+    "efeitos": {
+      "flashes_por_minuto": 0,
+      "congelamentos": 3,
+      "quadros_pb": 0,
+      "eventos_sonoros_subitos_por_min": 9.31
+    },
+    "pausas_de_fala": {
+      "metodo": "banda 300–3400 Hz, queda ≥12 dB abaixo do nível local (3 s), ≥150 ms; funciona com música de fundo",
+      "inicio_da_fala_s": 0,
+      "por_minuto": 9.31,
+      "mediana_s": 0.16,
+      "p90_s": 0.24,
+      "maior_s": 0.24,
+      "fracao_do_tempo": 0.03,
+      "cortes_em_pausa": 0.03
+    },
+    "legendas": {
+      "legenda": {
+        "y_centro": 0.7,
+        "presenca": 0.98,
+        "trocas_por_s": 0.69,
+        "bloco_mediano_s": 1.333,
+        "altura_faixa": 0.03,
+        "quadros_com_cor": 0.01,
+        "cores": {
+          "vermelho": 1
+        },
+        "caixa_escura": 0.94,
+        "largura_mediana": 0.67
+      },
+      "titulos_fixos": [],
+      "primeira_aparicao_s": 0
+    },
+    "layout": {
+      "linhas_horizontais": [
+        {
+          "y": 0.68,
+          "presenca": 0.89
+        },
+        {
+          "y": 0.72,
+          "presenca": 0.86
+        },
+        {
+          "y": 0.7,
+          "presenca": 0.84
+        },
+        {
+          "y": 0.66,
+          "presenca": 0.75
+        }
+      ],
+      "saturacao_mediana": 0.23
+    },
+    "final": {
+      "diferenca_primeiro_ultimo_quadro": 100.42,
+      "possivel_loop_visual": false,
+      "cartela_final": null,
+      "cartela_estatica_final": false,
+      "audio_continua_no_final": true
+    }
+  }
+}

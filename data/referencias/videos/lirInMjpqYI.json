@@ -1,0 +1,97 @@
+{
+  "id": "lirInMjpqYI",
+  "categoria": {
+    "valor": "motion",
+    "origem": "relatorio"
+  },
+  "medido": {
+    "duracao_s": 39.89,
+    "largura": 1080,
+    "altura": 1920,
+    "fps": 60,
+    "codec_video": "h264",
+    "faixas_audio": 1,
+    "idiomas_audio": [
+      "und"
+    ],
+    "taxa_amostragem": 44100,
+    "canais": 2,
+    "audio": {
+      "integrado_lufs": -14.1,
+      "faixa_lra_lu": 1.6,
+      "pico_real_dbtp": -0.8,
+      "curto_prazo_desvio_lu": 0.56,
+      "primeiros_2s_vs_integrado_lu": 0.55,
+      "ultimos_2_5s_lufs": -15.61
+    },
+    "silencio_absoluto": {
+      "limiar_db": -34,
+      "inicio_da_fala_s": 0,
+      "por_minuto": 0,
+      "mediana_s": null,
+      "p90_s": null,
+      "maior_s": 0,
+      "silencio_profundo_s": 0
+    },
+    "cortes": {
+      "detector": "scdet threshold=10 (quadros originais)",
+      "total_scdet": 1,
+      "por_minuto": 1.5,
+      "plano_mediano_s": 19.945,
+      "plano_p25_s": 14.901,
+      "plano_p75_s": 24.989,
+      "maior_plano_s": 30.03,
+      "primeiro_corte_s": 30.03
+    }
+  },
+  "estimado": {
+    "nota": "heurísticas em quadros reduzidos (72x128 a 10 qps e 180x320 a 3 qps); aproximado",
+    "ritmo": {
+      "mudancas_visuais_por_minuto": 1.5,
+      "maior_trecho_sem_mudanca_s": 30.03,
+      "primeira_mudanca_s": 30.03
+    },
+    "zoom": {
+      "metodo_cortes": "corte com histograma de tons parecido (≥0,75) = mesmo cenário; escala do zoom por alinhamento em imagem desfocada (baixa confiança)",
+      "trocas_de_cena_por_minuto": 1.5,
+      "cortes_mesmo_cenario_sem_zoom_por_minuto": 0,
+      "punch_ins_por_minuto": 0,
+      "punch_outs_por_minuto": 0,
+      "escala_mediana_punch": null,
+      "planos_com_zoom_continuo": 0.5,
+      "planos_com_pan": 0.5
+    },
+    "efeitos": {
+      "flashes_por_minuto": 0,
+      "congelamentos": 9,
+      "quadros_pb": 0.01,
+      "eventos_sonoros_subitos_por_min": 10.53
+    },
+    "pausas_de_fala": {
+      "metodo": "banda 300–3400 Hz, queda ≥12 dB abaixo do nível local (3 s), ≥150 ms; funciona com música de fundo",
+      "inicio_da_fala_s": 0,
+      "por_minuto": 22.56,
+      "mediana_s": 0.24,
+      "p90_s": 0.392,
+      "maior_s": 0.48,
+      "fracao_do_tempo": 0.1,
+      "cortes_em_pausa": 1
+    },
+    "legendas": {
+      "legenda": null,
+      "titulos_fixos": [],
+      "primeira_aparicao_s": null
+    },
+    "layout": {
+      "linhas_horizontais": [],
+      "saturacao_mediana": 0.24
+    },
+    "final": {
+      "diferenca_primeiro_ultimo_quadro": 46.71,
+      "possivel_loop_visual": false,
+      "cartela_final": null,
+      "cartela_estatica_final": false,
+      "audio_continua_no_final": true
+    }
+  }
+}
