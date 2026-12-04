@@ -1,8 +1,11 @@
 import { calibrationFor } from "./calibration";
 import type { Clip, Project, Range, Word } from "./types";
 
-/** A pause right after a question (the beat before the answer or the laugh) — kept in humor/talk shows. */
-function followsQuestion(words: Word[], silenceStart: number) {
+/** Laughter as Whisper writes it: "[risos]", "(laughs)", "haha", "kkkk", "jajaja". */
+export const LAUGH = /^[[(]?(risos?|risadas?|laughs?|laughter|risas?)[\])]?[.,!]?$|^(ha|he|ja|je|rs|k){2,}[.,!]*$/i;
+
+/** A pause right after a question or a laugh (the beat before the answer or the punchline) — kept in humor/talk shows and reacts. */
+export function followsQuestion(words: Word[], silenceStart: number) {
   let lo = 0;
   let hi = words.length - 1;
   let idx = -1;
@@ -13,7 +16,9 @@ function followsQuestion(words: Word[], silenceStart: number) {
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  return idx >= 0 && silenceStart - words[idx].e < 0.3 && /\?["”]?$/.test(words[idx].w.trim());
+  if (idx < 0 || silenceStart - words[idx].e >= 0.3) return false;
+  const w = words[idx].w.trim();
+  return /\?["”]?$/.test(w) || LAUGH.test(w);
 }
 
 /**

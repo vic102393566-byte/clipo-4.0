@@ -12,6 +12,9 @@ import type { ClipEdits, Pace, Transition } from "./types";
 //   - the first change lands in the first 1–3 s; about half use a music bed
 // One camera becomes several: wide, medium, close, extreme close and offset
 // framings around the tracked face, switched on the beats of the speech.
+// Nothing is drawn at random: cut points come from sentence ends, commas and
+// pauses (pauses first in conversation categories), aimed at the category's
+// measured shot length and never longer than its longest measured hold.
 
 export type Angle = "wide" | "medium" | "close" | "xclose" | "left" | "right";
 export type SfxKind = "whoosh" | "swoosh" | "pop" | "ding" | "boom" | "thump" | "riser" | "glitch" | "cash" | "click" | "tick";
@@ -41,16 +44,6 @@ export function angleZoom(angle: Angle, wide: boolean) {
   return z[angle];
 }
 
-function rng(seed: number) {
-  let a = seed >>> 0 || 1;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const clean = (s: string) => s.replace(/[.,!?;:"“”…()]/g, "").trim();
 const MONEY = /^(r\$\S*|\d+[.,]?\d*\s*(mil|k|milhões?|bi)?|reais|mil|milhões?|bilhões?|\d+%|por\s?cento|dinheiro|grana|lucro|salário)$/i;
 const ORDINAL: [RegExp, string][] = [
@@ -78,11 +71,28 @@ export function planEdit(input: {
   sceneCuts?: number[]; // the source's own cuts, in source time
   zoomMax?: number; // category ceiling of the digital zoom (1 = no zoom)
   fxRate?: number; // 0..1 share of animated transitions kept (reports: 90–100% hard cuts)
+  /** measured rhythm of the category (calibration.ts); used when the creator kept the category's pace */
+  rhythm?: { shotMedian: number; maxStatic: number; preferPauses: boolean };
+  /** punch-in on emphasis: least seconds between them (0 = only the spacing rule) and how close */
+  punch?: { every: number; scale: number };
+  /** flash on the strongest word: only categories that use it (gaming); default keeps the old behaviour */
+  flash?: boolean;
 }): EditPlan {
   const { timeline, edits } = input;
   const dur = timeline.duration;
-  const r = rng(input.seed);
-  const pace = PACE[edits.pace ?? "dinamico"];
+  const base = PACE[edits.pace ?? "dinamico"];
+  // No dice: every cut is chosen from the speech. The seed only picks one of a few
+  // explicit variations ("Gerar outra variação"): where the framing cycle starts and
+  // whether shots lean a little shorter or longer.
+  const seed = input.seed >>> 0;
+  const variant = { phase: seed % 4, stretch: 0.88 + ((Math.floor(seed / 4) % 5) * 0.06) };
+  const rh = input.rhythm;
+  const pace = {
+    ...base,
+    median: (rh ? rh.shotMedian : base.median) * variant.stretch,
+    max: rh ? Math.max(base.min + 0.5, Math.min(rh.maxStatic, Math.max(base.max, rh.shotMedian * 3))) : base.max,
+  };
+  const preferPauses = rh?.preferPauses ?? false;
 
   // words in output time
   const words: OutWord[] = [];
@@ -125,8 +135,11 @@ export function planEdit(input: {
     const a = words[i - 1];
     const b = words[i];
     let strength = 1;
+    const pause = b.o0 - a.o1 > 0.3;
     if (/[.!?…]["”]?$/.test(a.text)) strength = 3;
-    else if (/[,;:]$/.test(a.text) || b.o0 - a.o1 > 0.3) strength = 2;
+    else if (/[,;:]$/.test(a.text) || pause) strength = 2;
+    // conversation (talk show, edutainment) cuts in the pauses; narration cuts on the text beats
+    if (preferPauses && (pause || b.o0 - a.o1 > 0.15)) strength += 1;
     // fast, continuous speech has no gaps between words: cut right where the next word starts
     let t = b.o0 - a.o1 >= 0.03 ? (a.o1 + b.o0) / 2 : b.o0;
     const nb = nearBeat(t);
@@ -143,7 +156,9 @@ export function planEdit(input: {
   let t = 0;
   let guard = 0;
   while (t < dur - pace.min && guard++ < 500) {
-    const d = Math.min(pace.max, Math.max(pace.min, pace.median * Math.exp(pace.sigma * gauss(r))));
+    // aim at the category's typical shot; the speech structure (sentence ends, commas,
+    // pauses) moves each cut, which is what keeps the rhythm irregular and natural
+    const d = Math.min(pace.max, Math.max(pace.min, pace.median));
     const target = t + d;
     const nextJump = jumps.find((j) => j > t + 0.25);
     if (nextJump !== undefined && nextJump <= target + 0.2) {
@@ -195,13 +210,24 @@ export function planEdit(input: {
     .filter((x) => x.score > 1.4 && x.w.o0 > 1.2 && x.w.o0 < dur - 1.5)
     .sort((a, b) => b.score - a.score);
   const punches: number[] = [];
+  const punchGap = Math.max(6, input.punch?.every ?? 0);
   for (const s of strong) {
-    if (punches.length >= Math.max(1, Math.floor(dur / 8))) break;
-    if (punches.some((p) => Math.abs(p - s.w.o0) < 6)) continue;
-    punches.push(s.w.o0 - 0.02);
+    if (punches.length >= Math.max(1, Math.floor(dur / Math.max(8, punchGap)))) break;
+    // the punch-in lands where the emphasis sentence starts, if that is close, not mid-word
+    const k = words.indexOf(s.w);
+    let j = k;
+    while (j > 0 && k - j < 6 && !/[.!?…]["”]?$/.test(words[j - 1].text) && s.w.o0 - words[j - 1].o0 < 1.5) j--;
+    const at = (j > 0 && /[.!?…]["”]?$/.test(words[j - 1].text) ? words[j].o0 : s.w.o0) - 0.02;
+    if (at < 1.2 || punches.some((p) => Math.abs(p - at) < punchGap)) continue;
+    punches.push(at);
   }
   for (const p of punches) {
-    if (merged.some((b) => Math.abs(b.t - p) < 0.35)) continue;
+    // a cut already planned at that sentence start becomes the punch-in (source jump cuts stay as they are)
+    const near = merged.find((b) => Math.abs(b.t - p) < 0.35);
+    if (near) {
+      if (!near.jump) near.strength = 5;
+      continue;
+    }
     merged.push({ t: p, strength: 5, jump: false });
   }
   merged.sort((a, b) => a.t - b.t);
@@ -211,29 +237,40 @@ export function planEdit(input: {
   const times = [0, ...merged.map((b) => b.t), dur];
   let prev: Angle = "medium";
   let lastFx = -10;
+  let fxBudget = 0;
+  let wideTurn = variant.phase;
+  let tightTurn = variant.phase;
   const fxPool: Transition[] = edits.transition === "none" ? [] : [edits.transition];
+  // framings in a fixed order: a new sentence moves between the open and the tight side;
+  // a cut inside a sentence stays on the same side with a smaller change
+  const OPEN: Angle[] = input.hasFace ? ["wide", "left", "wide", "right"] : ["wide"];
+  const TIGHT: Angle[] = ["close", "medium"];
   for (let i = 0; i < times.length - 1; i++) {
     const t0 = times[i];
     const t1 = times[i + 1];
     const b = i > 0 ? merged[i - 1] : null;
     const isPunch = !!b && b.strength === 5;
+    const openSide: boolean = prev === "wide" || prev === "left" || prev === "right";
     let angle: Angle;
     if (i === 0) angle = input.hasFace ? "close" : "medium";
     else if (isPunch) angle = prev === "xclose" ? "close" : "xclose";
-    else {
-      const closeSide: boolean = prev === "close" || prev === "xclose" || prev === "medium";
-      const pool: Angle[] = closeSide ? (input.hasFace ? ["wide", "left", "right", "wide"] : ["wide", "wide"]) : ["close", "medium", "close"];
-      angle = pool[Math.floor(r() * pool.length)];
-      if (angle === prev) angle = closeSide ? "wide" : "close";
-    }
+    else if (prev === "xclose") angle = "close"; // back out of a punch-in
+    else if (b && (b.strength >= 3 || b.jump) === openSide) angle = TIGHT[tightTurn++ % TIGHT.length];
+    else angle = OPEN[wideTurn++ % OPEN.length];
+    if (angle === prev) angle = openSide ? "close" : "wide";
     let enter: Transition = "none";
-    if (b && !isPunch && fxPool.length && (b.strength >= 3 || b.jump) && t0 - lastFx > 5 && r() < pace.fx * 2.2 * (input.fxRate ?? 1)) {
-      enter = fxPool[0];
-      lastFx = t0;
+    if (b && !isPunch && fxPool.length && (b.strength >= 3 || b.jump) && t0 - lastFx > 5) {
+      // a fixed share of the eligible cuts, not a coin flip
+      fxBudget += pace.fx * 2.2 * (input.fxRate ?? 1);
+      if (fxBudget >= 1) {
+        enter = fxPool[0];
+        lastFx = t0;
+        fxBudget -= 1;
+      }
     }
     // framings keep their order (wide < medium < close < extreme) but stay under the category ceiling
     const cap = input.zoomMax ?? 1.8;
-    const raw = angleZoom(angle, input.wideOut);
+    const raw = isPunch && input.punch?.scale ? Math.max(input.punch.scale, angleZoom("close", input.wideOut)) : angleZoom(angle, input.wideOut);
     const zoom = cap >= 1.8 ? raw : 1 + (raw - 1) * Math.max(0, cap - 1) / (angleZoom("xclose", input.wideOut) - 1);
     const dx = angle === "left" ? -0.12 : angle === "right" ? 0.12 : 0;
     shots.push({ t0, t1, angle, zoom, dx, enter, punch: isPunch });
@@ -303,7 +340,7 @@ export function planEdit(input: {
       lastEmoji = w.o0;
     }
   }
-  if (strong[0] && edits.sfx !== "off") {
+  if (strong[0] && edits.sfx !== "off" && (input.flash ?? true)) {
     const t0 = strong[0].w.o0 - 0.02;
     overlays.push({ kind: "flash", t0, t1: t0 + 0.14 });
   }
@@ -340,12 +377,6 @@ export function planEdit(input: {
   const cues: Cue[] = placed.sort((a, b) => a.t - b.t).map(({ t, kind, gain }) => ({ t, kind, gain }));
 
   return { shots, overlays, cues, beats, native: native.filter((n) => n > 0 && n < dur).length };
-}
-
-function gauss(r: () => number) {
-  const u = Math.max(1e-9, r());
-  const v = r();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
 export function shotAt(plan: EditPlan, t: number) {

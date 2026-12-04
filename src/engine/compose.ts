@@ -132,6 +132,10 @@ export function buildScene(
         sceneCuts: project.sceneCuts,
         zoomMax: cal.zoomMax,
         fxRate: cal.fxRate,
+        // the measured rhythm applies while the creator keeps the category's pace; another pace is their call
+        rhythm: e.pace === cal.pace ? cal.rhythm : undefined,
+        punch: cal.punch,
+        flash: cal.flash,
       })
     : null;
   const cues = plan ? plan.cues : eventsFor(e.sfx, sfx);
