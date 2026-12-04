@@ -1,5 +1,5 @@
 import type { HookType } from "@/lib/social";
-import { antiPatterns, ANTI_LABEL, CRITERIA_LABEL, hookCriteria, MECHANISM_LABEL, mechanisms, weakEnd, weakOpener, type AntiKind, type HookLang, type Mechanism } from "./hookLang";
+import { antiPatterns, ANTI_LABEL, CRITERIA_LABEL, hookCriteria, MECHANISM_LABEL, mechanisms, promiseKept, weakEnd, weakOpener, type AntiKind, type HookLang, type Mechanism } from "./hookLang";
 import type { ClipScore, Range, ScoreBreakdown } from "./types";
 
 // Absolute, explainable scoring. Every number comes from something you can
@@ -189,6 +189,8 @@ export function scoreSpan(x: SpanInput): ClipScore {
 
   // a promise the clip never comes back to is a warning, never a rejection (word overlap is only a floor)
   if (rubric.promise.kept === false) weaknesses.push("o fim não volta ao que o gancho promete — confira se o corte entrega");
+  // the last line picks up the first one: the clip can loop back to its start
+  if (promiseKept(x.firstText, x.lastText).shared >= 2) strengths.push("o final retoma o início: dá para emendar em loop");
 
   const breakdown: ScoreBreakdown = { hook: round1(hook), clarity: round1(clarity), value: round1(value), pace: round1(pace), fit: round1(fit) };
   const hookRubric = (Object.keys(rubric.criteria) as (keyof typeof rubric.criteria)[]).map((k) => ({ key: k, label: CRITERIA_LABEL[k], score: rubric.criteria[k] }));

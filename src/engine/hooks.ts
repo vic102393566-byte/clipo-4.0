@@ -55,6 +55,8 @@ type Ctx = {
   globalStd: number;
   preset: (typeof LENGTH_PRESETS)[ClipLength];
   lang: HookLang | null;
+  /** picture kept after the last word (category: reactions and music beats in react/edutainment) */
+  tail: number;
 };
 
 function spanCandidate(ctx: Ctx, i: number, j: number): Candidate {
@@ -82,7 +84,9 @@ function spanCandidate(ctx: Ctx, i: number, j: number): Candidate {
   const hf = hookFeatures(first.text, 0, ctx.lang);
   return {
     start: Math.max(0, first.s - 0.08),
-    end: last.e + 0.12,
+    // end right after the last word (measured: ~0.1 s), or keep the reaction beat where the category does,
+    // never running into the next sentence
+    end: last.e + Math.max(0.12, Math.min(ctx.tail, (ctx.sents[j + 1]?.s ?? Infinity) - last.e - 0.06)),
     title: titleFrom(first.text),
     hook: hf.hook,
     score: scoreInfo.total,
@@ -121,7 +125,7 @@ export function findClips(opts: {
   const lang = hookLang(opts.language);
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
-  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang };
+  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang, tail: opts.category ? CALIBRATION[opts.category].tail : 0.12 };
   const kw = (opts.keywords ?? "")
     .toLowerCase()
     .split(/[,;]+/)
@@ -179,7 +183,7 @@ export function clipAt(opts: { words: Word[]; energy: number[]; silences?: Range
   if (i < 0) return null;
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
-  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang: hookLang(opts.language) };
+  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang: hookLang(opts.language), tail: 0.12 };
   let best: Candidate | null = null;
   for (let j = i; j < sents.length; j++) {
     const dur = sents[j].e - sents[i].s;
@@ -196,7 +200,7 @@ export function splitWholeVideo(opts: { words: Word[]; energy: number[]; silence
   const sents = sentences(opts.words);
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
-  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang: hookLang(opts.language) };
+  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang: hookLang(opts.language), tail: opts.category ? CALIBRATION[opts.category].tail : 0.12 };
   const out: Candidate[] = [];
   let i = 0;
   while (i < sents.length) {

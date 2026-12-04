@@ -4,6 +4,7 @@ import { paginate, type CaptionWord } from "@/engine/captions";
 import { planEdit } from "@/engine/director";
 import { defaultEdits } from "@/engine/presets";
 import { buildTimeline } from "@/engine/timing";
+import { scoreSpan } from "@/engine/scoring";
 import type { Clip, ProjectSettings, Word } from "@/engine/types";
 
 const settings = (over: Partial<ProjectSettings> = {}): ProjectSettings => ({
@@ -113,5 +114,48 @@ describe("pausas que contam a piada", () => {
       return buildTimeline({ silences, retakes: [], words: ws, fillers: [], settings: st }, clip).duration;
     };
     expect(kept("talkshow")).toBeGreaterThan(kept("curiosidade") + 1);
+  });
+});
+
+describe("finais", () => {
+  it("react guarda a reação depois da última fala; curiosidade termina logo após a palavra", async () => {
+    const { findClips } = await import("@/engine/hooks");
+    const build = (after: string | null) => {
+      const ws: Word[] = [];
+      let t = 0;
+      const say = (text: string, pauseAfter: number) => {
+        for (const w of text.split(" ")) {
+          ws.push({ w, s: t, e: t + 0.3 });
+          t += 0.35;
+        }
+        t += pauseAfter;
+      };
+      say("Você já viu um gato abrir uma geladeira sozinho?", 0.2);
+      say("Esse gato abriu a geladeira e comeu o queijo inteiro da família.", 0.2);
+      say("O dono só descobriu quando viu a câmera da cozinha no fim do dia.", after ? 0.8 : 3);
+      if (after) say(after, 0);
+      return { ws, t };
+    };
+    const only = build(null);
+    const run = (b: { ws: Word[]; t: number }, category: "react" | "curiosidade") =>
+      findClips({ words: b.ws, energy: [], duration: b.t, length: "short", maxClips: 1, category, language: "pt" })[0];
+    const dia = only.ws[only.ws.length - 1].e;
+    expect(run(only, "react").end - dia).toBeGreaterThan(1); // the reaction beat stays
+    expect(run(only, "curiosidade").end - dia).toBeLessThanOrEqual(0.3);
+    // with another line 0.8 s later, the reaction stops before it
+    const next = build("Fim.");
+    const nextStart = next.ws[next.ws.length - 1].s;
+    for (const c of findClips({ words: next.ws, energy: [], duration: next.t, length: "short", maxClips: 3, category: "react", language: "pt" }))
+      if (c.end < nextStart + 0.1) expect(c.end).toBeLessThan(nextStart);
+  });
+
+  it("reconhece final que retoma o início (loop)", () => {
+    const s = scoreSpan({
+      firstText: "Esse gato abriu a geladeira sozinho.",
+      lastText: "E é por isso que esse gato abre a geladeira sozinho.",
+      fullText: "Esse gato abriu a geladeira sozinho. Ninguém ensinou. E é por isso que esse gato abre a geladeira sozinho.",
+      start: 0, end: 20, wordCount: 20, firstEnergyZ: 0, energyStd: 3, silences: [], ideal: 20, min: 10, max: 40, lang: "pt",
+    });
+    expect(s.strengths.join(" ")).toMatch(/loop/);
   });
 });

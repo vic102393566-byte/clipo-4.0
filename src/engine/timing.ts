@@ -50,6 +50,8 @@ export function buildTimeline(project: Pick<Project, "silences" | "retakes" | "w
       const len = r.e - r.s;
       if (len < e.minSilence || len <= pad * 2 + 0.06) continue;
       if (cal.silence.protectAfterQuestion && len <= cal.silence.protectAfterQuestion && followsQuestion(project.words, r.s)) continue;
+      // the reaction after the last line is the ending in react/edutainment: keep it
+      if (cal.tail > 0.3 && r.e >= e0 - 0.05) continue;
       cuts.push({ s: r.s + pad, e: r.e - pad });
     }
   }
