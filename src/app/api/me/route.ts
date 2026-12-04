@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminEmailsShape, isPreviewDeployment } from "@/lib/auth-diagnostics";
 import { getUser, normalizeEmail, touchUser, updateUser } from "@/lib/members";
 import { getSession, startSession } from "@/lib/session";
 
@@ -6,7 +7,30 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const user = session.role === "demo" ? null : await getUser(session.uid);
-  return NextResponse.json({ session, user });
+  return NextResponse.json({ session, user, access: accessCheck(session.role) });
+}
+
+/**
+ * Self-check for the owner: "am I an administrator in THIS deployment?".
+ * The role is the one decided on the server from ADMIN_EMAILS for this very
+ * request. On Preview deployments only, a non-admin also sees the SHAPE of
+ * ADMIN_EMAILS (defined? how many entries?) — never an address or a value —
+ * so a variable missing from this environment or branch is easy to spot.
+ */
+function accessCheck(role: string) {
+  const admin = role === "admin";
+  const base = {
+    role,
+    admin,
+    note: admin
+      ? "Conta administradora: acesso total, sem teste grátis e sem cobrança."
+      : role === "demo"
+        ? "Conta de demonstração."
+        : "Conta de cliente: acesso pelo plano ou pelo teste grátis. Se este é o e-mail do proprietário, ele não está em ADMIN_EMAILS neste ambiente.",
+  };
+  if (admin || !isPreviewDeployment()) return base;
+  const shape = adminEmailsShape();
+  return { ...base, preview: { adminEmailsDefined: shape.defined && !shape.empty, adminEmailsEntries: shape.entries, ignoredTokens: shape.ignoredTokens, similarVariableNames: shape.similarNames } };
 }
 
 export async function PATCH(req: Request) {

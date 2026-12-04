@@ -385,7 +385,7 @@ function UsageCard() {
   return (
     <Link href="/planos" className="block rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-ink-2">Plano {usage.planName}</span>
+        <span className="text-xs font-semibold text-ink-2">{usage.unlimited ? "Administrador · acesso total" : `Plano ${usage.planName}`}</span>
         <span className="font-mono text-[11px] text-ink-3">{limit ? `${hours(used)}h / ${hours(limit)}h` : `${hours(used)}h · sem limite`}</span>
       </div>
       <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
