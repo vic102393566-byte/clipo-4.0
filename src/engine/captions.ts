@@ -218,6 +218,50 @@ export function maskWord(w: string) {
   return `${pre}${core[0]}${"*".repeat(core.length - 2)}${core[core.length - 1]}${post}`;
 }
 
+/**
+ * Lays a caption block out in at most `maxLines` lines. A word too long for the
+ * line, or a block that would need a third line, makes the font smaller (down to
+ * `minScale` of the style size) instead of overflowing the frame.
+ * `measure(label, size)` returns the width of the label at that font size.
+ */
+export function layoutCaption<T extends { label: string }>(
+  items: T[],
+  measure: (label: string, size: number) => number,
+  size: number,
+  maxW: number,
+  space: (size: number) => number,
+  maxLines = 2,
+  minScale = 0.62,
+): { size: number; lines: { items: T[]; width: number }[] } {
+  const wrap = (s: number) => {
+    const lines: { items: T[]; width: number }[] = [];
+    let line: T[] = [];
+    let lw = 0;
+    for (const w of items) {
+      const ww = measure(w.label, s);
+      if (line.length && lw + space(s) + ww > maxW) {
+        lines.push({ items: line, width: lw });
+        line = [];
+        lw = 0;
+      }
+      lw += (line.length ? space(s) : 0) + ww;
+      line.push(w);
+    }
+    if (line.length) lines.push({ items: line, width: lw });
+    return lines;
+  };
+  let s = size;
+  // the longest word must fit on its own line
+  const widest = Math.max(0, ...items.map((w) => measure(w.label, s)));
+  if (widest > maxW) s = Math.max(size * minScale, s * (maxW / widest));
+  let lines = wrap(s);
+  while (lines.length > maxLines && s > size * minScale + 0.5) {
+    s = Math.max(size * minScale, s * 0.92);
+    lines = wrap(s);
+  }
+  return { size: s, lines };
+}
+
 /** Group words into short "pages", breaking on sentence ends and pauses. */
 export function paginate(words: CaptionWord[], perPage: number, maxChars = 22): CaptionPage[] {
   const pages: CaptionPage[] = [];

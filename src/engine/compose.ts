@@ -1,6 +1,6 @@
 import { drawBackground, type BackgroundId } from "./backgrounds";
 import { calibrationFor, type Calibration } from "./calibration";
-import { capHighlights, captionWords, emojiFor, paginate, styleById, TONE_COLOR, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
+import { capHighlights, captionWords, emojiFor, layoutCaption, paginate, styleById, TONE_COLOR, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
 import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement";
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
 import { faceSizePath, faceYPath } from "./face";
@@ -713,31 +713,36 @@ export function customStyle(style: CaptionStyle, c: Clip["edits"]["captionCustom
 function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: CaptionPage, t: number, scene: Scene, face: Band | null = null) {
   const e = scene.clip.edits;
   const style = customStyle(styleById(e.captionStyle), e.captionCustom);
-  const size = style.size * base * e.captionScale * (W > H ? 0.8 : 1);
+  const styleSize = style.size * base * e.captionScale * (W > H ? 0.8 : 1);
   const upper = style.uppercase && e.uppercase;
   ctx.save();
-  ctx.font = fontFor(style, scene, size);
-  setSpacing(ctx, (style.spacing ?? 0) * size);
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
 
   const words = page.words.map((w) => ({ ...w, label: upper ? w.text.toLocaleUpperCase("pt-BR") : w.text }));
-  const space = ctx.measureText(" ").width + (style.active.kind === "pill" ? size * 0.25 : 0);
   const maxW = W * (W > H ? 0.7 : 0.86);
-  const lines: { items: typeof words; width: number }[] = [];
-  let line: typeof words = [];
-  let lw = 0;
-  for (const w of words) {
-    const ww = ctx.measureText(w.label).width;
-    if (line.length && lw + space + ww > maxW) {
-      lines.push({ items: line, width: lw });
-      line = [];
-      lw = 0;
-    }
-    lw += (line.length ? space : 0) + ww;
-    line.push(w);
-  }
-  if (line.length) lines.push({ items: line, width: lw });
+  // at most two lines; a long word shrinks the font instead of leaving the frame
+  const setFont = (s: number) => {
+    ctx.font = fontFor(style, scene, s);
+    setSpacing(ctx, (style.spacing ?? 0) * s);
+  };
+  const laid = layoutCaption(
+    words,
+    (label, s) => {
+      setFont(s);
+      return ctx.measureText(label).width;
+    },
+    styleSize,
+    maxW,
+    (s) => {
+      setFont(s);
+      return ctx.measureText(" ").width + (style.active.kind === "pill" ? s * 0.25 : 0);
+    },
+  );
+  const size = laid.size;
+  const lines = laid.lines;
+  setFont(size);
+  const space = ctx.measureText(" ").width + (style.active.kind === "pill" ? size * 0.25 : 0);
 
   const lh = size * (style.block ? 1.32 : 1.16);
   // the creator's position, moved only to free the face and the platform's UI zones
