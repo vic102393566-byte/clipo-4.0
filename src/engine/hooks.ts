@@ -1,7 +1,8 @@
 import type { HookType } from "@/lib/social";
 import { sentences, type Sentence } from "./analysis";
 import { CALIBRATION, type Category } from "./calibration";
-import { GREETING, hookFeatures, scoreSpan } from "./scoring";
+import { hookLang, isGreeting, weakOpener, type HookLang } from "./hookLang";
+import { hookFeatures, scoreSpan } from "./scoring";
 import { LENGTH_PRESETS, type ClipLength, type ClipScore, type Range, type Word } from "./types";
 
 // The free, deterministic clip finder. It reads the transcript and the voice
@@ -20,7 +21,6 @@ export type Candidate = {
 };
 
 const TERMINAL = /[.!?…]["”]?$/;
-const WEAK_OPENER = /^(e|mas|então|aí|daí|tipo|né|porque|que|isso|esse|essa|ele|ela|também|só que|ou)\b[ ,]/i;
 
 function energyStats(energy: number[], s: number, e: number, hop = 0.1) {
   const a = Math.max(0, Math.floor(s / hop));
@@ -54,6 +54,7 @@ type Ctx = {
   globalMean: number;
   globalStd: number;
   preset: (typeof LENGTH_PRESETS)[ClipLength];
+  lang: HookLang | null;
 };
 
 function spanCandidate(ctx: Ctx, i: number, j: number): Candidate {
@@ -76,8 +77,9 @@ function spanCandidate(ctx: Ctx, i: number, j: number): Candidate {
     ideal: ctx.preset.ideal,
     min: ctx.preset.min,
     max: ctx.preset.max,
+    lang: ctx.lang,
   });
-  const hf = hookFeatures(first.text, 0);
+  const hf = hookFeatures(first.text, 0, ctx.lang);
   return {
     start: Math.max(0, first.s - 0.08),
     end: last.e + 0.12,
@@ -110,13 +112,16 @@ export function findClips(opts: {
   keywords?: string;
   extra?: number; // how many more candidates to return (for the AI re-ranking)
   category?: Category;
+  /** spoken language (detected); unknown reads PT, EN and ES */
+  language?: string | null;
 }): Candidate[] {
   const preset = lengthRange(opts.length, opts.category);
   const sents = sentences(opts.words);
   if (!sents.length) return [];
+  const lang = hookLang(opts.language);
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
-  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset };
+  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang };
   const kw = (opts.keywords ?? "")
     .toLowerCase()
     .split(/[,;]+/)
@@ -127,7 +132,7 @@ export function findClips(opts: {
   const ranked = sents
     .map((s, i) => {
       const e = energyStats(opts.energy, s.s, s.e);
-      const hf = hookFeatures(s.text, (e.mean - mean) / std);
+      const hf = hookFeatures(s.text, (e.mean - mean) / std, lang);
       const kwHit = kw.length && kw.some((k) => s.text.toLowerCase().includes(k)) ? 1.5 : 0;
       return { i, raw: hf.raw + kwHit };
     })
@@ -138,10 +143,12 @@ export function findClips(opts: {
   for (const { i: i0 } of starts) {
     const tryStarts = [i0];
     // a hook that leans on the previous line gets one sentence of context
-    if (i0 > 0 && WEAK_OPENER.test(sents[i0].text) && sents[i0 - 1].text.split(/\s+/).length < 16) tryStarts.push(i0 - 1);
+    if (i0 > 0 && weakOpener(sents[i0].text, lang) && sents[i0 - 1].text.split(/\s+/).length < 16) tryStarts.push(i0 - 1);
+    // an answer is stronger with the question that asked for it (talk shows, podcasts, interviews)
+    else if (i0 > 0 && /\?["”]?$/.test(sents[i0 - 1].text.trim()) && sents[i0].s - sents[i0 - 1].e < 2.5 && sents[i0 - 1].text.split(/\s+/).length <= 24) tryStarts.push(i0 - 1);
     for (let i of tryStarts) {
       // never open on a greeting: start on the next sentence (the premise comes first)
-      while (i < sents.length - 1 && GREETING.test(sents[i].text.trim())) i++;
+      while (i < sents.length - 1 && isGreeting(sents[i].text.trim(), lang)) i++;
       let best: Candidate | null = null;
       for (let j = i; j < sents.length; j++) {
         const dur = sents[j].e - sents[i].s;
@@ -165,14 +172,14 @@ export function findClips(opts: {
 }
 
 /** Builds (and honestly scores) a clip that starts at a given moment — used when the creator makes one by hand. */
-export function clipAt(opts: { words: Word[]; energy: number[]; silences?: Range[]; start: number; length: ClipLength }): Candidate | null {
+export function clipAt(opts: { words: Word[]; energy: number[]; silences?: Range[]; start: number; length: ClipLength; language?: string | null }): Candidate | null {
   const preset = LENGTH_PRESETS[opts.length];
   const sents = sentences(opts.words);
   const i = sents.findIndex((x) => x.e > opts.start + 0.05);
   if (i < 0) return null;
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
-  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset };
+  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang: hookLang(opts.language) };
   let best: Candidate | null = null;
   for (let j = i; j < sents.length; j++) {
     const dur = sents[j].e - sents[i].s;
@@ -184,12 +191,12 @@ export function clipAt(opts: { words: Word[]; energy: number[]; silences?: Range
 }
 
 /** "Corte completo": the whole video, in consecutive clips that start and end on sentences. */
-export function splitWholeVideo(opts: { words: Word[]; energy: number[]; silences?: Range[]; length: ClipLength; category?: Category }): Candidate[] {
+export function splitWholeVideo(opts: { words: Word[]; energy: number[]; silences?: Range[]; length: ClipLength; category?: Category; language?: string | null }): Candidate[] {
   const preset = lengthRange(opts.length, opts.category);
   const sents = sentences(opts.words);
   const mean = opts.energy.reduce((s, x) => s + x, 0) / Math.max(1, opts.energy.length);
   const std = Math.sqrt(opts.energy.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, opts.energy.length)) || 1;
-  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset };
+  const ctx: Ctx = { sents, words: opts.words, energy: opts.energy, silences: opts.silences ?? [], globalMean: mean, globalStd: std, preset, lang: hookLang(opts.language) };
   const out: Candidate[] = [];
   let i = 0;
   while (i < sents.length) {

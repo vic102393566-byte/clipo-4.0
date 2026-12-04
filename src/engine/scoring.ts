@@ -1,4 +1,5 @@
 import type { HookType } from "@/lib/social";
+import { antiPatterns, ANTI_LABEL, CRITERIA_LABEL, hookCriteria, MECHANISM_LABEL, mechanisms, weakEnd, weakOpener, type AntiKind, type HookLang, type Mechanism } from "./hookLang";
 import type { ClipScore, Range, ScoreBreakdown } from "./types";
 
 // Absolute, explainable scoring. Every number comes from something you can
@@ -29,6 +30,25 @@ export const HOOK_PATTERNS: Pattern[] = [
   { re: /^(a[íi],? )?(eu )?(falei|falou|disse|chegou|cheguei|olhei|peguei|veio|vieram|tava|estava|entrei|bateu)\b/i, w: 0.9, hook: "historia", why: "começa no meio da ação" },
 ];
 
+/** Weight of each mechanism when the language has no hand-tuned pattern list (EN, ES) or a PT pattern misses it. */
+const MECH_W: Record<Mechanism, { w: number; hook?: HookType }> = {
+  curiosidade: { w: 1.4, hook: "segredo" },
+  contraintuitivo: { w: 1.4, hook: "polemica" },
+  risco: { w: 0.8, hook: "erro" },
+  especificidade: { w: 0.9 },
+  identidade: { w: 1.1, hook: "pergunta" },
+  acao: { w: 0.9, hook: "historia" },
+  erro: { w: 1.25, hook: "erro" },
+  transformacao: { w: 1.0 },
+  pergunta: { w: 1.3, hook: "pergunta" },
+  urgencia: { w: 0.6 },
+  autoridade: { w: 0.9 },
+  superlativo: { w: 0.7 },
+  personagem: { w: 1.0, hook: "historia" },
+};
+/** Anti-patterns cost points: the 53 reference videos had no greeting or throat-clearing at all. */
+const ANTI_W: Record<AntiKind, number> = { saudacao: 2.5, enrolacao: 2, provocacao_vaga: 1, referencia_solta: 0.8 };
+
 /** Openers that waste the first seconds ("oi gente, tudo bem?") — the reports found none in 53 videos. */
 export const GREETING = /^(oi|ol[áa]|fala|e a[íi]|eai|bom dia|boa tarde|boa noite)\b[^.!?]{0,40}\b(gente|galera|pessoal|turma|fam[íi]lia|todo mundo|tudo bem|tudo certo)\b|^tudo (bem|certo)\b/i;
 
@@ -50,23 +70,44 @@ const sat = (x: number, k: number) => 10 * (1 - Math.exp(-Math.max(0, x) / k));
 const clamp10 = (x: number) => Math.max(0, Math.min(10, x));
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
-export function hookFeatures(text: string, energyZ: number) {
-  let raw = 0;
+/**
+ * How strongly a sentence works as the opening of a clip. Portuguese keeps its
+ * hand-tuned patterns; every language (PT, EN, ES) also gets the hook-writer
+ * mechanisms and the anti-patterns. lang = null reads all three.
+ */
+export function hookFeatures(text: string, energyZ: number, lang: HookLang | null = null) {
+  let ptRaw = 0;
   const reasons = new Set<string>();
   const votes: Partial<Record<HookType, number>> = {};
-  for (const p of HOOK_PATTERNS) {
-    if (p.re.test(text)) {
-      raw += p.w;
-      reasons.add(p.why);
-      if (p.hook) votes[p.hook] = (votes[p.hook] ?? 0) + p.w;
+  if (lang === "pt" || lang === null) {
+    for (const p of HOOK_PATTERNS) {
+      if (p.re.test(text)) {
+        ptRaw += p.w;
+        reasons.add(p.why);
+        if (p.hook) votes[p.hook] = (votes[p.hook] ?? 0) + p.w;
+      }
     }
   }
+  const mech = mechanisms(text, lang);
+  let mechRaw = 0;
+  for (const m of mech) {
+    mechRaw += MECH_W[m].w;
+    const h = MECH_W[m].hook;
+    if (h) votes[h] = (votes[h] ?? 0) + MECH_W[m].w * 0.5;
+  }
+  // the two readings overlap: take the stronger, plus a little for what only one saw
+  let raw = Math.max(ptRaw, mechRaw) + Math.min(ptRaw, mechRaw) * 0.25;
+  if (!reasons.size || mechRaw > ptRaw) for (const m of mech.slice(0, 2)) reasons.add(MECHANISM_LABEL[m]);
+  const anti = antiPatterns(text, lang);
+  for (const a of anti) raw -= ANTI_W[a];
   const n = text.split(/\s+/).filter(Boolean).length;
   if (n <= 14) raw += 0.5;
   else if (n > 24) raw -= 0.5;
-  raw += Math.min(2, Math.max(0, energyZ)) * 0.35;
+  // a loud voice only helps a line that stands on its own (the-clip-framework)
+  const standsAlone = !weakOpener(text, lang) && !anti.includes("referencia_solta");
+  if (standsAlone) raw += Math.min(2, Math.max(0, energyZ)) * 0.35;
   const hook = (Object.entries(votes).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0]?.[0] as HookType | undefined) ?? (/\?/.test(text) ? "pergunta" : "historia");
-  return { raw, hook, reasons: [...reasons] };
+  return { raw, hook, reasons: [...reasons], mechanisms: mech, anti };
 }
 
 export type SpanInput = {
@@ -82,6 +123,8 @@ export type SpanInput = {
   ideal: number;
   min: number;
   max: number;
+  /** spoken language of the video; null reads PT, EN and ES */
+  lang?: HookLang | null;
 };
 
 export function scoreSpan(x: SpanInput): ClipScore {
@@ -90,21 +133,27 @@ export function scoreSpan(x: SpanInput): ClipScore {
   const weaknesses: string[] = [];
 
   // 1. hook — the first sentence carries the clip
-  const hf = hookFeatures(x.firstText, x.firstEnergyZ);
+  const lang = x.lang ?? null;
+  const pt = lang === null || lang === "pt";
+  const hf = hookFeatures(x.firstText, x.firstEnergyZ, lang);
   const hook = clamp10(sat(hf.raw, 2.1));
   if (hook >= 7) strengths.push(`gancho forte: ${hf.reasons[0] ?? "abre direto ao ponto"}`);
   else if (hook < 4) weaknesses.push("a primeira frase não prende — considere um gancho na tela");
+  if (hf.anti.length) weaknesses.push(`o início ${ANTI_LABEL[hf.anti[0]]}`);
+  // hook-writer rubric, 0–2 per criterion; "verdade" = the ending comes back to the promise
+  const ending = x.fullText.split(/\s+/).slice(-Math.max(12, Math.round(x.wordCount / 4))).join(" ");
+  const rubric = hookCriteria(x.firstText, ending, lang);
 
   // 2. clarity — makes sense on its own, ends on a full thought
   let clarity = 10;
-  if (WEAK_OPENER.test(x.firstText)) {
+  if (weakOpener(x.firstText, lang) || (pt && WEAK_OPENER.test(x.firstText))) {
     clarity -= 3;
     weaknesses.push(`começa com "${x.firstText.split(/\s+/)[0]}" — pode depender do contexto anterior`);
-  } else if (DANGLING_REF.test(x.firstText.split(/\s+/).slice(0, 4).join(" "))) {
+  } else if (hf.anti.includes("referencia_solta") || (pt && DANGLING_REF.test(x.firstText.split(/\s+/).slice(0, 4).join(" ")))) {
     clarity -= 1.5;
   }
   if (!TERMINAL.test(x.lastText.trim())) clarity -= 2;
-  if (WEAK_END.test(x.lastText.trim())) {
+  if (weakEnd(x.lastText.trim(), lang) || (pt && WEAK_END.test(x.lastText.trim()))) {
     clarity -= 2.5;
     weaknesses.push("termina no meio de uma ideia");
   }
@@ -138,8 +187,12 @@ export function scoreSpan(x: SpanInput): ClipScore {
   else fit = 4 + 6 * ((x.max - dur) / Math.max(1, x.max - x.ideal * 1.25));
   fit = clamp10(fit);
 
+  // a promise the clip never comes back to is a warning, never a rejection (word overlap is only a floor)
+  if (rubric.promise.kept === false) weaknesses.push("o fim não volta ao que o gancho promete — confira se o corte entrega");
+
   const breakdown: ScoreBreakdown = { hook: round1(hook), clarity: round1(clarity), value: round1(value), pace: round1(pace), fit: round1(fit) };
-  return { total: totalOf(breakdown), breakdown, source: "regras", strengths: strengths.slice(0, 3), weaknesses: weaknesses.slice(0, 2) };
+  const hookRubric = (Object.keys(rubric.criteria) as (keyof typeof rubric.criteria)[]).map((k) => ({ key: k, label: CRITERIA_LABEL[k], score: rubric.criteria[k] }));
+  return { total: totalOf(breakdown), breakdown, source: "regras", strengths: strengths.slice(0, 3), weaknesses: weaknesses.slice(0, 3), hookRubric };
 }
 
 export const SCORE_WEIGHTS: Record<keyof ScoreBreakdown, number> = { hook: 0.34, clarity: 0.2, value: 0.2, pace: 0.14, fit: 0.12 };

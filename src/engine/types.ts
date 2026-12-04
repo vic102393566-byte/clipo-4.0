@@ -29,6 +29,8 @@ export type ClipScore = {
   source: "regras" | "ia";
   strengths: string[];
   weaknesses: string[];
+  /** hook-writer rubric of the opening, 0–2 per criterion (rules only; absent on AI scores) */
+  hookRubric?: { key: string; label: string; score: number }[];
 };
 
 export type ClipEdits = {

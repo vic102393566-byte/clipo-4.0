@@ -151,7 +151,7 @@ export function ProjectView({ id }: { id: string }) {
   function createAt(s: number, text: string) {
     if (!project) return;
     const preset = LENGTH_PRESETS[project.settings.clipLength];
-    const cand = clipAt({ words: project.words, energy: project.energy, silences: project.silences, start: s, length: project.settings.clipLength });
+    const cand = clipAt({ words: project.words, energy: project.energy, silences: project.silences, start: s, length: project.settings.clipLength, language: project.detectedLanguage });
     const clip: Clip = {
       id: `m${Date.now().toString(36)}`,
       start: cand?.start ?? Math.max(0, s - 0.1),
@@ -439,6 +439,21 @@ function ScoreBreakdownView({ clip }: { clip: Clip }) {
           );
         })}
       </ul>
+      {info.hookRubric && info.hookRubric.length > 0 && (
+        <div className="mt-2.5" title="Critérios da primeira frase (0 a 2 cada)">
+          <p className="text-[10px] uppercase tracking-wide text-ink-4">Gancho por critério</p>
+          <ul className="mt-1 flex flex-wrap gap-1">
+            {info.hookRubric.map((c) => (
+              <li
+                key={c.key}
+                className={cn("rounded-full border px-2 py-0.5 text-[10px]", c.score >= 2 ? "border-mint/40 text-ink-2" : c.score === 1 ? "border-butter/40 text-ink-3" : "border-danger/40 text-ink-3")}
+              >
+                {c.label} · {c.score}/2
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {info.strengths.length > 0 && (
         <ul className="mt-2.5 space-y-1">
           {info.strengths.map((r) => (

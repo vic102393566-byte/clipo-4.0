@@ -148,7 +148,7 @@ export async function processVideo(
     const hasWords = project.words.length > 0;
     let candidates: (Candidate & { hookLine?: string })[] =
       settings.wholeVideo && hasWords
-        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category })
+        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage })
         : hasWords
           ? findClips({
               words: project.words,
@@ -160,6 +160,7 @@ export async function processVideo(
               keywords: settings.keywords,
               extra: settings.useAI ? Math.min(8, settings.maxClips) : 0,
               category,
+              language: project.detectedLanguage,
             })
           : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips, category });
 
