@@ -2,24 +2,26 @@
 
 import type { Word } from "./types";
 
-const LANG: Record<string, string> = { pt: "portuguese", en: "english", es: "spanish", fr: "french", de: "german", it: "italian", ja: "japanese", ko: "korean", hi: "hindi", ar: "arabic", ru: "russian", zh: "chinese" };
-
-/** Runs Whisper inside a Web Worker so the UI stays smooth. */
+/**
+ * Runs Whisper inside a Web Worker so the UI stays smooth. The worker detects
+ * the spoken language itself; `expected` (the creator's choice or the track tag)
+ * is used only if detection fails. Never forces a language onto the audio.
+ */
 export function transcribeLocally(
   audio: Float32Array,
-  language: string,
+  expected: string,
   onProgress: (stage: "download" | "transcribe", p: number) => void,
-): Promise<Word[]> {
+): Promise<{ words: Word[]; language: string | null }> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./whisper.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<{ type: string; progress?: number; words?: Word[]; message?: string }>) => {
+    worker.onmessage = (e: MessageEvent<{ type: string; progress?: number; words?: Word[]; language?: string; message?: string }>) => {
       const m = e.data;
       if (m.type === "download") onProgress("download", m.progress ?? 0);
       if (m.type === "ready") onProgress("transcribe", 0);
       if (m.type === "progress") onProgress("transcribe", m.progress ?? 0);
       if (m.type === "done") {
         worker.terminate();
-        resolve(m.words ?? []);
+        resolve({ words: m.words ?? [], language: m.language ?? null });
       }
       if (m.type === "error") {
         worker.terminate();
@@ -32,7 +34,6 @@ export function transcribeLocally(
     };
     // copy so the caller keeps its buffer
     const copy = audio.slice();
-    // "auto": the model detects the language itself (no forced translation)
-    worker.postMessage({ type: "transcribe", audio: copy, language: LANG[language] }, [copy.buffer]);
+    worker.postMessage({ type: "transcribe", audio: copy, language: expected && expected !== "auto" ? expected : undefined }, [copy.buffer]);
   });
 }

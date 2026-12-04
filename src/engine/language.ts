@@ -63,8 +63,24 @@ export function languageFromWhisper(v: unknown): string | null {
   return NAMES[s] ?? null;
 }
 
-/** The language to transcribe with: the creator's choice, else the track's own tag, else auto. */
-export function transcriptionLanguage(chosen: string | undefined, trackLanguage: string | null): string {
+/**
+ * The language sent to Whisper: always "auto". A forced language that is not the
+ * one spoken makes Whisper TRANSLATE (Portuguese captions over English audio), and
+ * neither the creator's pick nor the file's track tag is proof of what is heard.
+ * Both remain the *expected* language, compared with the detected one afterwards.
+ */
+export function transcriptionLanguage(): "auto" {
+  return "auto";
+}
+
+/** What the creator or the file says should be heard ("auto" = no expectation). */
+export function expectedLanguage(chosen: string | undefined, trackLanguage: string | null): string | null {
   if (chosen && chosen !== "auto") return chosen;
-  return trackLanguage ?? "auto";
+  return trackLanguage;
+}
+
+/** A notice when the detected language is not the expected one (nothing is translated or forced). */
+export function languageNotice(expected: string | null, heard: string | null): string | null {
+  if (!expected || !heard || expected.slice(0, 2) === heard.slice(0, 2)) return null;
+  return `Você indicou ${languageLabel(expected)}, mas o áudio está em ${languageLabel(heard)}. As legendas foram escritas em ${languageLabel(heard)}, o idioma falado; nada foi traduzido.`;
 }

@@ -5,7 +5,7 @@ import { categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
-import { transcriptionLanguage } from "./language";
+import { expectedLanguage, languageLabel, languageNotice, transcriptionLanguage } from "./language";
 import { extractAudio, keepAudioTrack, listAudioTracks, poster, probe } from "./media";
 import { defaultEdits } from "./presets";
 import { totalOf } from "./scoring";
@@ -47,8 +47,17 @@ export async function processVideo(
   let audioMeta: Project["audio"];
   let trackLanguage: string | null = null;
   const tracks = await listAudioTracks(file).catch(() => []);
+  const notices: string[] = [];
+  // a track asked for (by index) that this file does not have: say so instead of silently using another
+  if (settings.audioTrack !== undefined && settings.audioTrack !== null && !tracks[settings.audioTrack] && settings.audioTrack > 0) {
+    const main = tracks.find((t) => t.primary) ?? tracks[0];
+    notices.push(
+      `A faixa de áudio escolhida não existe neste arquivo${tracks.length ? ` (ele tem ${tracks.length === 1 ? "só 1 faixa" : `${tracks.length} faixas`})` : ""}. ` +
+        `Usamos a faixa principal${main?.language ? ` (${languageLabel(main.language)})` : ""}.`,
+    );
+  }
   if (tracks.length > 1) {
-    const want = tracks[settings.audioTrack ?? tracks.findIndex((t) => t.primary)] ?? tracks[0];
+    const want = tracks[settings.audioTrack ?? tracks.findIndex((t) => t.primary)] ?? tracks.find((t) => t.primary) ?? tracks[0];
     trackLanguage = want.language;
     if (!want.primary) {
       onProgress({ stage: "read", progress: 0.15, detail: "separando a faixa de áudio escolhida" });
@@ -81,7 +90,8 @@ export async function processVideo(
     clips: [],
     transcriptSource: "none",
     audio: audioMeta,
-    detectedLanguage: settings.language && settings.language !== "auto" ? settings.language : trackLanguage,
+    detectedLanguage: expectedLanguage(settings.language, trackLanguage),
+    notices: notices.length ? notices : undefined,
   };
   await saveFile(projectId, file);
   project.thumb = info.hasVideo && info.canDecodeVideo ? await poster(file, info.duration) : undefined;
@@ -108,7 +118,9 @@ export async function processVideo(
     project.silences = silences;
     onProgress({ stage: "silence", progress: 1 });
 
-    const lang = transcriptionLanguage(settings.language, trackLanguage);
+    // Whisper always detects; the creator's pick and the track tag are only what we expect to hear
+    const expected = expectedLanguage(settings.language, trackLanguage);
+    const lang = transcriptionLanguage();
     try {
       const { words, language: heard } = await transcribe(
         samples,
@@ -127,18 +139,24 @@ export async function processVideo(
       // no server transcriber: run Whisper on the device itself (already charged above)
       try {
         onProgress({ stage: "transcribe", progress: 0, detail: "transcrevendo no seu aparelho (Whisper)" });
-        project.words = await transcribeLocally(samples, lang, (stage, p) =>
+        const local = await transcribeLocally(samples, expected ?? lang, (stage, p) =>
           onProgress({
             stage: "transcribe",
             progress: stage === "download" ? p * 0.25 : 0.25 + p * 0.75,
             detail: stage === "download" ? `baixando o modelo de voz (só na 1ª vez) · ${Math.round(p * 100)}%` : `transcrevendo no seu aparelho · ${Math.round(p * 100)}%`,
           }),
         );
+        project.words = local.words;
+        project.detectedLanguage = local.language ?? project.detectedLanguage ?? null;
         project.transcriptSource = "local";
       } catch (localErr) {
         console.warn("local transcription failed", localErr);
         onProgress({ stage: "transcribe", progress: 1, detail: "transcrição indisponível — cortando pelas pausas" });
       }
+    }
+    if (project.transcriptSource !== "none") {
+      const note = languageNotice(expected, project.detectedLanguage ?? null);
+      if (note) project.notices = [...(project.notices ?? []), note];
     }
 
     onProgress({ stage: "hooks", progress: 0.2 });

@@ -5,7 +5,7 @@ vi.mock("@/lib/env", async () => ({ env: (await import("../helpers/env")).testEn
 vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn() }));
 
 import { POST as transcribeRoute } from "@/app/api/transcribe/route";
-import { languageFromTrackCode, languageFromWhisper, transcriptionLanguage } from "@/engine/language";
+import { expectedLanguage, languageFromTrackCode, languageFromWhisper, languageNotice, transcriptionLanguage } from "@/engine/language";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { setMemberStatus } from "@/lib/members";
@@ -27,11 +27,17 @@ describe("idioma do áudio", () => {
     expect(languageFromWhisper(undefined)).toBeNull();
   });
 
-  it("escolha do criador > idioma da faixa > detecção automática", () => {
-    expect(transcriptionLanguage("pt", "en")).toBe("pt");
-    expect(transcriptionLanguage("auto", "en")).toBe("en");
-    expect(transcriptionLanguage("auto", null)).toBe("auto");
-    expect(transcriptionLanguage(undefined, null)).toBe("auto");
+  it("nunca força o Whisper: a escolha do criador e a etiqueta da faixa são só o idioma esperado", () => {
+    expect(transcriptionLanguage()).toBe("auto");
+    expect(expectedLanguage("pt", "en")).toBe("pt");
+    expect(expectedLanguage("auto", "en")).toBe("en");
+    expect(expectedLanguage("auto", null)).toBeNull();
+  });
+
+  it("avisa quando o áudio não está no idioma indicado", () => {
+    expect(languageNotice("pt", "en")).toMatch(/Inglês/);
+    expect(languageNotice("pt", "pt")).toBeNull();
+    expect(languageNotice(null, "en")).toBeNull();
   });
 });
 

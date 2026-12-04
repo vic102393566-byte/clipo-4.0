@@ -177,6 +177,8 @@ export type Project = {
   detectedLanguage?: string | null;
   /** audio tracks of the original file and the one kept in the project */
   audio?: { tracks: number; chosen: number; language: string | null };
+  /** plain-language notes about the processing (language heard ≠ expected, missing audio track…) */
+  notices?: string[];
   aiProvider?: string;
   thumb?: string; // small jpeg data url
   cloud?: CloudState;

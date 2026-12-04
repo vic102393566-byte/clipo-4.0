@@ -246,6 +246,11 @@ export function ProjectView({ id }: { id: string }) {
           <WarningCircle weight="fill" className="size-5 shrink-0 text-danger" /> {project.error ?? "Falha ao processar."}
         </div>
       )}
+      {project.notices?.map((n) => (
+        <div key={n} className="mt-3 flex items-start gap-3 rounded-2xl border border-butter/40 bg-surface p-3 text-sm text-ink-2">
+          <WarningCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-butter" /> {n}
+        </div>
+      ))}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-ink-3">Formato de todos:</span>
