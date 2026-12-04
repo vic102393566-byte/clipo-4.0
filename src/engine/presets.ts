@@ -235,6 +235,13 @@ export function applyPreset(edits: ClipEdits, id: string): ClipEdits {
   };
 }
 
+/** Stable seed from the clip title (FNV-1a). */
+export function seedFrom(text: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0) % 1e9 || 7;
+}
+
 export function defaultEdits(settings: ProjectSettings, title: string): ClipEdits {
   const base: ClipEdits = {
     format: settings.format,
@@ -259,7 +266,8 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
     emphasisCards: true,
     stickers: true,
     beatSync: true,
-    seed: Math.floor(Math.random() * 1e9),
+    // deterministic: the same clip gets the same edit; "Variar" in the editor changes it on purpose
+    seed: seedFrom(title),
     voice: null,
     transition: "flash",
     sfx: "viral",
@@ -287,6 +295,7 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
     ...preset,
     captionY: cal.captionY,
     minSilence: cal.silence.min,
+    pace: cal.pace,
     music: cal.music ? preset.music : { ...preset.music, track: null },
     sfx: cal.sfx ? preset.sfx : "off",
     transition: cal.fxRate === 0 ? "none" : preset.transition,

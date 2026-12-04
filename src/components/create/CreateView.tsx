@@ -29,6 +29,7 @@ import { CaptionStylePicker } from "@/components/editor/CaptionStylePicker";
 import { captionFontClass } from "@/engine/captionFonts";
 import { styleById } from "@/engine/captions";
 import { downloadToBlob } from "@/engine/cloud";
+import { CALIBRATION, CATEGORIES, CATEGORY_CAPTION_STYLE, categoryOf, isCategory } from "@/engine/calibration";
 import { LANGUAGES, languageLabel } from "@/engine/language";
 import { listAudioTracks, type AudioTrackInfo } from "@/engine/media";
 import { processVideo, STAGES, type Progress, type StageKey } from "@/engine/pipeline";
@@ -483,6 +484,36 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                       ))}
                     </div>
                     {settings.styleOverrides && <p className="mt-2 text-xs text-mint">{templateId ? `Usando o modelo “${templates.find((t) => t.id === templateId)?.name ?? ""}”.` : "Usando o estilo aprendido do vídeo de referência."}</p>}
+                  </Field>
+
+                  <Field label="Tipo de conteúdo">
+                    <select
+                      value={settings.category ?? "auto"}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (!isCategory(v)) return set("category", undefined);
+                        // the category suggests the caption look most of its references use; the creator can change it
+                        setSettings((s) => ({ ...s, category: v, captionStyle: s.styleOverrides ? s.captionStyle : CATEGORY_CAPTION_STYLE[v] }));
+                      }}
+                      className="input text-sm"
+                      aria-label="Tipo de conteúdo"
+                    >
+                      <option value="auto">Automático (pelo estilo de edição: {CALIBRATION[categoryOf(settings.editPreset)].label})</option>
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {CALIBRATION[c].label} — {CALIBRATION[c].hint}
+                        </option>
+                      ))}
+                    </select>
+                    {(() => {
+                      const cal = CALIBRATION[categoryOf(settings.editPreset, settings.category)];
+                      return (
+                        <p className="mt-1.5 text-[11px] text-ink-4">
+                          Ajusta ritmo, pausas, zoom, posição da legenda e final. Calibrado em {cal.evidence.videos} vídeos de referência
+                          {cal.evidence.level === "baixa" ? " (amostra pequena: ajustes leves)" : ""}.
+                        </p>
+                      );
+                    })()}
                   </Field>
 
                   <Field label={`Legenda · ${styleById(settings.captionStyle).name}`}>

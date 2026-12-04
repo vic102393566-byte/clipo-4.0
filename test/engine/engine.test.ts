@@ -44,7 +44,8 @@ describe("categorias", () => {
   });
 
   it("duração automática segue a categoria; escolha explícita do criador continua valendo", () => {
-    expect(lengthRange("auto", "edutainment")).toMatchObject({ min: 45, max: 150, ideal: 90 });
+    expect(lengthRange("auto", "edutainment")).toMatchObject(CALIBRATION.edutainment.length);
+    expect(CALIBRATION.edutainment.length.ideal).toBeGreaterThan(90); // the references run longer (~150 s), with a small sample
     expect(lengthRange("short", "edutainment")).toMatchObject({ max: 32 });
   });
 });
