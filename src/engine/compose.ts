@@ -4,6 +4,7 @@ import { capHighlights, captionWords, emojiFor, layoutCaption, paginate, styleBy
 import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement";
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
 import { faceSizePath, faceYPath } from "./face";
+import { translatedWords } from "./translate";
 import { framingAt, planFraming, SPLIT_TOP, type CamBox, type FrameState } from "./framing";
 import { trackBpm } from "./music";
 import { eventsFor } from "./sfx";
@@ -76,7 +77,7 @@ export function outputSize(format: Format, long = 1920) {
 }
 
 export function buildScene(
-  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency">,
+  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency"> & Partial<Pick<Project, "captionTranslation">>,
   clip: Clip,
   cropX: (t: number) => number,
   fonts: Record<CaptionFont, string>,
@@ -85,7 +86,9 @@ export function buildScene(
   const from = timeline.ranges[0].s;
   const to = timeline.ranges[timeline.ranges.length - 1].e;
   const extraHidden = project.settings.removeFillers ? new Set(project.fillers) : undefined;
-  const words = captionWords(project.words, from, to, clip.edits, extraHidden).filter((w) => timeline.toOutput((w.s + w.e) / 2) !== null);
+  // translated captions (optional): same timing per sentence, text in the chosen language
+  const tr = clip.edits.captionLanguage && project.captionTranslation?.language === clip.edits.captionLanguage ? project.captionTranslation : null;
+  const words = (tr ? translatedWords(tr, from, to) : captionWords(project.words, from, to, clip.edits, extraHidden)).filter((w) => timeline.toOutput((w.s + w.e) / 2) !== null);
   const style = styleById(clip.edits.captionStyle);
   const pages = paginate(words, clip.edits.wordsPerPage || style.words, clip.edits.format === "16:9" ? 34 : 22);
 

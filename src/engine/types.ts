@@ -99,6 +99,8 @@ export type ClipEdits = {
   manualCuts: Range[]; // source ranges deleted in the timeline
   splits: number[]; // source times where the user split the clip
   /** optional profanity censoring: masked caption text and/or a bleep/mute on the audio */
+  /** language of the captions on screen; undefined = the spoken language */
+  captionLanguage?: string;
   censor: { text: boolean; audio: "off" | "beep" | "mute" };
 };
 
@@ -179,6 +181,8 @@ export type Project = {
   audio?: { tracks: number; chosen: number; language: string | null };
   /** plain-language notes about the processing (language heard ≠ expected, missing audio track…) */
   notices?: string[];
+  /** optional translated captions (the audio is never translated) */
+  captionTranslation?: import("./translate").CaptionTranslation;
   aiProvider?: string;
   thumb?: string; // small jpeg data url
   cloud?: CloudState;

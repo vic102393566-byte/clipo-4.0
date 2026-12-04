@@ -34,6 +34,8 @@ import { outputSize, resolveFonts } from "@/engine/compose";
 import { cloudEnabled } from "@/engine/cloud";
 import { deleteClip, inTab, isExported, publicationOf, reconcile, reviewOf, setReview, toggleApprove, type ClipTab } from "@/engine/clipState";
 import { clipAt } from "@/engine/hooks";
+import { LANGUAGES, languageLabel } from "@/engine/language";
+import { translationSegments, type TranslatedSegment } from "@/engine/translate";
 import { backupSource } from "@/engine/pipeline";
 import { getFile } from "@/engine/store";
 import { defaultEdits } from "@/engine/presets";
@@ -251,6 +253,7 @@ export function ProjectView({ id }: { id: string }) {
           <WarningCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-butter" /> {n}
         </div>
       ))}
+      {project.status === "ready" && project.words.length > 0 && <CaptionLanguageBox project={project} update={update} />}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-ink-3">Formato de todos:</span>
@@ -374,6 +377,91 @@ export function ProjectView({ id }: { id: string }) {
 function scoreTone(score: number) {
   const l = scoreLevel(score).tone;
   return l === "accent" ? "text-accent" : l === "butter" ? "text-butter" : l === "ink" ? "text-ink-2" : "text-ink-4";
+}
+
+/**
+ * Caption language: the spoken one by default; optionally translated with a free AI.
+ * The audio never changes. Shown only when the server says a free provider exists.
+ */
+function CaptionLanguageBox({ project, update }: { project: Project; update: (fn: (p: Project) => Project | void) => void }) {
+  const spoken = project.detectedLanguage ?? null;
+  const current = project.clips.find((c) => c.edits.captionLanguage)?.edits.captionLanguage ?? "";
+  const [target, setTarget] = useState(current || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/ai/translate")
+      .then((r) => (r.ok ? r.json() : { available: false }))
+      .then((j: { available?: boolean }) => live && setAvailable(!!j.available))
+      .catch(() => live && setAvailable(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const options = LANGUAGES.filter((l) => l.id !== "auto" && l.id !== spoken);
+
+  const apply = (lang: string | undefined) =>
+    update((p) => {
+      for (const c of p.clips) c.edits.captionLanguage = lang;
+    });
+
+  async function translate() {
+    if (!target) return apply(undefined);
+    if (project.captionTranslation?.language === target) return apply(target);
+    setBusy(true);
+    setError(null);
+    try {
+      const segs = translationSegments(project.words);
+      const out: TranslatedSegment[] = [];
+      let provider = "";
+      for (let k = 0; k < segs.length; k += 60) {
+        const batch = segs.slice(k, k + 60);
+        const r = await fetch("/api/ai/translate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ lines: batch.map((s) => s.text), target, source: spoken }),
+        });
+        const j = (await r.json().catch(() => ({}))) as { lines?: string[]; provider?: string; error?: string };
+        if (!r.ok || !j.lines) throw new Error(j.error ?? "Não foi possível traduzir agora.");
+        provider = j.provider ?? provider;
+        batch.forEach((s, i) => out.push({ ...s, text: j.lines![i] }));
+      }
+      update((p) => {
+        p.captionTranslation = { language: target, from: spoken, segments: out, provider };
+        for (const c of p.clips) c.edits.captionLanguage = target;
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível traduzir agora.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-2xl border border-line bg-surface p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-ink-3">Idioma das legendas:</span>
+        <select value={target} onChange={(e) => setTarget(e.target.value)} className="input h-8 w-auto py-0 text-xs" aria-label="Idioma das legendas">
+          <option value="">Original ({languageLabel(spoken)})</option>
+          {options.map((l) => (
+            <option key={l.id} value={l.id}>
+              Traduzir para {l.label}
+            </option>
+          ))}
+        </select>
+        <button type="button" disabled={busy || target === current || (!!target && available !== true)} onClick={translate} className="btn btn-soft btn-sm">
+          {busy ? "Traduzindo…" : target ? "Aplicar tradução" : "Voltar ao original"}
+        </button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-ink-4">
+        O áudio continua em {languageLabel(spoken)}; só o texto na tela muda. Tradução automática por IA gratuita, sincronizada por frase: revise antes de publicar.
+      </p>
+      {available === false && <p className="mt-1 text-xs text-ink-3">Tradução indisponível: nenhum serviço gratuito de IA está configurado. As legendas ficam no idioma falado.</p>}
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+    </div>
+  );
 }
 
 function CloudBadge({ project }: { project: Project }) {

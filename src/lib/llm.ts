@@ -83,9 +83,14 @@ function parse<T>(text: string): T {
   }
 }
 
-export async function chatJSON<T>(opts: { system: string; user: string; schema: JsonSchema; name: string; maxTokens?: number }): Promise<T> {
-  const p = textProvider();
-  if (!p) throw new LLMError("Nenhuma IA configurada", 503);
+/** A text AI that costs nothing per call (Groq free tier), or null. Used by optional extras like caption translation. */
+export function freeTextProvider(): Provider | null {
+  return env.groqKey ? { id: "groq", label: "Groq · gpt-oss-120b", free: true } : null;
+}
+
+export async function chatJSON<T>(opts: { system: string; user: string; schema: JsonSchema; name: string; maxTokens?: number; freeOnly?: boolean }): Promise<T> {
+  const p = opts.freeOnly ? freeTextProvider() : textProvider();
+  if (!p) throw new LLMError(opts.freeOnly ? "Nenhuma IA gratuita configurada" : "Nenhuma IA configurada", 503);
   const maxTokens = opts.maxTokens ?? 3000;
   if (p.id === "claude") {
     try {

@@ -79,3 +79,40 @@ describe("transcrição: 'auto' não força português (causa das legendas em PT
     expect(sent!.has("language")).toBe(false);
   });
 });
+
+describe("tradução de legendas: só com IA gratuita", () => {
+  beforeEach(async () => {
+    (db as unknown as { reset(): void }).reset();
+    await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Criador" });
+    vi.mocked(getSession).mockResolvedValue({ uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member" });
+  });
+  const post = (body: unknown) => new Request("http://localhost/api/ai/translate", { method: "POST", body: JSON.stringify(body) });
+
+  it("sem serviço gratuito configurado, informa que está indisponível", async () => {
+    env.groqKey = "";
+    const { GET, POST } = await import("@/app/api/ai/translate/route");
+    expect((await (await GET()).json()).available).toBe(false);
+    const r = await POST(post({ lines: ["Olá"], target: "en" }));
+    expect(r.status).toBe(503);
+  });
+
+  it("com Groq, traduz frase a frase e nunca chama outro provedor", async () => {
+    env.groqKey = "gk_test";
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => {
+      calls.push(String(u));
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ lines: ["The bank charges a fee.", "Nobody notices."] }) } }] });
+    });
+    const { POST } = await import("@/app/api/ai/translate/route");
+    const r = await POST(post({ lines: ["O banco cobra uma taxa.", "Ninguém percebe."], target: "en", source: "pt" }));
+    expect(r.status).toBe(200);
+    expect((await r.json()).lines).toEqual(["The bank charges a fee.", "Nobody notices."]);
+    expect(calls.every((c) => c.includes("groq"))).toBe(true);
+  });
+
+  it("idioma de destino inválido é recusado", async () => {
+    env.groqKey = "gk_test";
+    const { POST } = await import("@/app/api/ai/translate/route");
+    expect((await POST(post({ lines: ["Olá"], target: "xx" }))).status).toBe(400);
+  });
+});
