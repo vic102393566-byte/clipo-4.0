@@ -29,6 +29,8 @@ export type FramingInput = {
   ranges: Range[]; // where to plan (the clips)
   srcAspect: number; // width / height of the source
   outAspect: number; // width / height of the output
+  /** react: the creator reacts in a webcam box over another video; accept a bigger, less cornered box */
+  preferSplit?: boolean;
 };
 
 export type FrameState = { mode: FrameMode; cx: number; cam?: CamBox; prev?: { mode: FrameMode; cx: number; cam?: CamBox }; blend: number };
@@ -78,7 +80,7 @@ export function bestWindow(cols: number[], width: number): { cx: number; coverag
 }
 
 /** A small, steady face in a corner while the rest of the picture is busy = webcam over gameplay. */
-export function detectCam(faces: FaceSample[], cols: number[] | null): CamBox | null {
+export function detectCam(faces: FaceSample[], cols: number[] | null, relaxed = false): CamBox | null {
   if (faces.length < 3) return null;
   // a webcam shows one person; a group in the picture is a scene, not a facecam
   if (faces.filter((f) => (f.n ?? 1) > 1).length > faces.length * 0.3) return null;
@@ -91,8 +93,8 @@ export function detectCam(faces: FaceSample[], cols: number[] | null): CamBox | 
   const h = median(hs);
   const w = median(ws);
   const steady = Math.max(...xs) - Math.min(...xs) < 0.08 && Math.max(...ys) - Math.min(...ys) < 0.1;
-  const small = h < 0.26;
-  const corner = (x < 0.3 || x > 0.7) && (y < 0.42 || y > 0.58);
+  const small = h < (relaxed ? 0.34 : 0.26);
+  const corner = relaxed ? x < 0.36 || x > 0.64 || y < 0.3 || y > 0.7 : (x < 0.3 || x > 0.7) && (y < 0.42 || y > 0.58);
   if (!steady || !small || !corner) return null;
   // the game must carry most of the detail away from the webcam
   if (cols && cols.length) {
@@ -107,7 +109,7 @@ export function detectCam(faces: FaceSample[], cols: number[] | null): CamBox | 
   return { x: clamp(x - bw / 2, 0, 1 - bw), y: clamp(y - bh / 2, 0, 1 - bh), w: bw, h: bh };
 }
 
-function decide(faces: FaceSample[], sal: SaliencySample[], cropW: number): Omit<FrameSpan, "t0" | "t1" | "shot"> {
+function decide(faces: FaceSample[], sal: SaliencySample[], cropW: number, preferSplit = false): Omit<FrameSpan, "t0" | "t1" | "shot"> {
   const samples = Math.max(1, sal.length, faces.length);
   const faceRate = faces.length / samples;
   const cols = sal.length ? sal[0].cols.map((_, i) => sal.reduce((s, x) => s + (x.cols[i] ?? 0), 0)) : null;
@@ -115,7 +117,7 @@ function decide(faces: FaceSample[], sal: SaliencySample[], cropW: number): Omit
   if (cropW >= 0.95) return { mode: "face", cx: 0.5, reason: "o formato já mostra o quadro inteiro" };
 
   if (faces.length && faceRate >= 0.4) {
-    const cam = detectCam(faces, cols);
+    const cam = detectCam(faces, cols, preferSplit);
     if (cam) {
       // the game band is wider than a full-height crop: centre it on the game's own detail, webcam excluded
       const gameW = Math.min(1, cropW / (1 - SPLIT_TOP));
@@ -160,7 +162,7 @@ export function planFraming(input: FramingInput): FrameSpan[] {
         const t1 = a + ((b - a) * (k + 1)) / n;
         const f = input.faces.filter((x) => x.t >= t0 && x.t < t1);
         const s = input.saliency.filter((x) => x.t >= t0 && x.t < t1);
-        spans.push({ t0, t1, shot, ...decide(f, s, cropW) });
+        spans.push({ t0, t1, shot, ...decide(f, s, cropW, input.preferSplit) });
       }
     }
   }

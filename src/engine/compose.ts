@@ -152,6 +152,7 @@ export function buildScene(
       ranges: [{ s: from - 0.5, e: to + 0.5 }],
       srcAspect,
       outAspect: out.width / out.height,
+      preferSplit: cal.preferSplit,
     });
     framing = (t: number) => framingAt(spans, t, cropX);
   }
@@ -462,7 +463,10 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
         face = faceBandFit(fy, fh, (1 - bandH) / 2 - 0.04, bandH);
       }
     }
-    drawCaption(ctx, W, H, base, page, tSrc, scene, face);
+    // automatic webcam split: the caption sits on the seam, off the face and off most of the content
+    // (react references: caption at ~42% of the height, exactly where the split lands)
+    const seam = fr?.mode === "split" && H > W ? SPLIT_TOP : undefined;
+    drawCaption(ctx, W, H, base, page, tSrc, scene, face, seam);
   }
   for (const o of active) {
     if (o.kind === "badge") drawBadge(ctx, W, H, base, o, tOut, scene);
@@ -710,7 +714,7 @@ export function customStyle(style: CaptionStyle, c: Clip["edits"]["captionCustom
   };
 }
 
-function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: CaptionPage, t: number, scene: Scene, face: Band | null = null) {
+function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: CaptionPage, t: number, scene: Scene, face: Band | null = null, seam?: number) {
   const e = scene.clip.edits;
   const style = customStyle(styleById(e.captionStyle), e.captionCustom);
   const styleSize = style.size * base * e.captionScale * (W > H ? 0.8 : 1);
@@ -747,7 +751,7 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
   const lh = size * (style.block ? 1.32 : 1.16);
   // the creator's position, moved only to free the face and the platform's UI zones
   const vertical = H > W && e.format !== "1:1";
-  const cy = placeCaption(e.captionY, (lines.length * lh + size * 0.4) / H, face, vertical) * H;
+  const cy = placeCaption(seam ?? e.captionY, (lines.length * lh + size * 0.4) / H, face, vertical) * H;
   const top = cy - (lines.length * lh) / 2 + lh / 2;
   let activeIdx = -1;
   for (let k = 0; k < words.length; k++) if (words[k].s <= t) activeIdx = k;

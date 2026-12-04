@@ -96,4 +96,12 @@ describe("enquadramento inteligente 9:16", () => {
   it("rosto grande no centro não é confundido com webcam", () => {
     expect(detectCam(times(0, 3).map((t) => face(t, 0.5, { h: 0.4 })), null)).toBeNull();
   });
+
+  it("react: aceita a webcam maior e menos no canto do react, mas nunca um rosto central grande", () => {
+    // webcam box at the top-right, face 30% tall: too big for gameplay rules, typical of a react
+    const reactCam = times(0, 3).map((t) => face(t, 0.68, { y: 0.22, h: 0.3 }));
+    expect(detectCam(reactCam, null)).toBeNull();
+    expect(detectCam(reactCam, null, true)).not.toBeNull();
+    expect(detectCam(times(0, 3).map((t) => face(t, 0.5, { h: 0.4 })), null, true)).toBeNull();
+  });
 });
