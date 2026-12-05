@@ -26,3 +26,20 @@ Tudo roda no navegador ou nas rotas do próprio Clipo, sem depender de uma sess�
 6. **Legenda em gravação de tela:** esconder a legenda quando já há texto na tela não foi implementado. Sem OCR, o app não sabe se há texto na tela.
 7. **Ganchos por regras:** só reconhecem o que está listado. Em react, o gancho costuma ser a imagem; a nota de texto não captura isso.
 8. **Promessa cumprida:** mede só a repetição de palavras, então é um piso. Por isso gera um aviso e nunca elimina o corte.
+
+## Fase de finalização (dezembro de 2026)
+
+| Commit | O que mudou |
+|---|---|
+| e8e101e | Lint zerado: os 32 erros das regras do React Compiler foram corrigidos sem mudar o comportamento |
+| b601858 | Cloudflare R2 privado: envio direto por URL assinada, limite global de 9 GB (com envios simultâneos), isolamento por usuário, monitoramento, limpeza. Detalhes em `docs/armazenamento-r2.md` |
+| (publicação) | O limite de contas do plano agora vale também na publicação, não só na conexão |
+| 653bd1c | O envio ao Vercel Blob aceita só formatos de mídia explícitos (sem SVG) |
+| e15ec63 | Legenda em duas camadas no gaming (palavra de pico gigante sobre a legenda pequena). Vícios de linguagem em EN/ES |
+
+**Testes:** 361 testes em 36 arquivos passando. TypeScript, lint e build sem erros.
+
+**O que não foi verificado nesta fase:**
+- Exportação 720p/1080p e detecção de idioma num navegador real. Dependem de WebCodecs e WebGPU, que não rodam nos testes automáticos.
+- Envio real ao R2. Nenhuma operação foi feita no bucket. A assinatura foi validada localmente, e o teste de conexão fica no painel do dono.
+- Vídeos brutos de ponta a ponta. Nenhum vídeo novo autorizado foi processado.
