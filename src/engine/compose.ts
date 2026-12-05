@@ -139,6 +139,7 @@ export function buildScene(
         rhythm: e.pace === cal.pace ? cal.rhythm : undefined,
         punch: cal.punch,
         flash: cal.flash,
+        layered: cal.layered,
       })
     : null;
   const cues = plan ? plan.cues : eventsFor(e.sfx, sfx);
@@ -449,7 +450,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   }
   // where the face is on the output frame (emojis sit next to it)
   const faceOutX = clamp01((faceX - (cx - cwFrac / 2)) / Math.max(0.01, cwFrac));
-  if (card) drawEmphasis(ctx, W, H, base, card, tOut, scene);
+  if (card && !card.layered) drawEmphasis(ctx, W, H, base, card, tOut, scene);
   else if (page) {
     // where the face sits on the output frame during this caption block (one position per block: no jitter)
     let face: Band | null = null;
@@ -471,6 +472,8 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     const seam = fr?.mode === "split" && H > W ? SPLIT_TOP : undefined;
     drawCaption(ctx, W, H, base, page, tSrc, scene, face, seam);
   }
+  // two-layer captions: the peak word over the running caption
+  if (card?.layered) drawPeakWord(ctx, W, H, base, card, tOut, scene);
   for (const o of active) {
     if (o.kind === "badge") drawBadge(ctx, W, H, base, o, tOut, scene);
     else if (o.kind === "emoji") drawEmoji(ctx, W, H, base, o, tOut, faceOutX);
@@ -638,6 +641,37 @@ function drawEmphasis(ctx: Ctx2D, W: number, H: number, base: number, o: Extract
     ctx.restore();
     y += h + gap;
   });
+  ctx.restore();
+}
+
+/**
+ * Second caption layer: the peak word, giant and colored, above the small caption
+ * (never over it: it sits a block higher, or lower if the caption is high on the frame).
+ */
+function drawPeakWord(ctx: Ctx2D, W: number, H: number, base: number, o: Extract<Overlay, { kind: "emphasis" }>, t: number, scene: Scene) {
+  const local = t - o.t0;
+  const alpha = Math.min(1, local / 0.06, (o.t1 - t) / 0.12);
+  if (alpha <= 0) return;
+  const text = o.lines[0].text.toLocaleUpperCase("pt-BR");
+  const big = (s: number) => `400 ${Math.round(s)}px ${scene.fonts.anton || "sans-serif"}`;
+  const size = fitFont(ctx, text, big, base * (W > H ? 0.16 : 0.2), W * (W > H ? 0.55 : 0.8));
+  const capY = scene.clip.edits.captionY;
+  const y = (capY > 0.45 ? capY * H - base * 0.2 - size * 0.5 : capY * H + base * 0.2 + size * 0.5);
+  const p = easeBack(local / 0.2);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(W / 2, y);
+  ctx.rotate((-4 * Math.PI) / 180);
+  ctx.scale(1.6 - 0.6 * p, 1.6 - 0.6 * p);
+  ctx.font = big(size);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = size * 0.1;
+  ctx.strokeStyle = "rgba(0,0,0,0.9)";
+  ctx.strokeText(text, 0, 0);
+  ctx.fillStyle = o.money ? "#5FE08A" : accentOf(scene);
+  ctx.fillText(text, 0, 0);
   ctx.restore();
 }
 

@@ -105,6 +105,11 @@ export type Calibration = {
   fxRate: number;
   /** flashes and similar effects: only where the category uses them */
   flash: boolean;
+  /**
+   * two-layer captions (multicam/gaming references): the small caption keeps running
+   * and the peak word pops giant and colored above it, instead of a card replacing it
+   */
+  layered: boolean;
   /** preferred caption centre (fraction of the frame height) on a vertical frame */
   captionY: number;
   /** look most of the category's references use (a hint: the creator's choice always wins) */
@@ -146,6 +151,7 @@ function build(cat: Category): Calibration {
     zoomMax: p.zoomMax,
     fxRate: p.fxRate,
     flash: p.flash,
+    layered: cat === "gaming",
     captionY: r2(Math.min(SAFE_ZONE.bottom - 0.02, Math.max(SAFE_ZONE.top + 0.2, blend(p.captionY, m.captionY, m.n, est)))),
     captionLook: m.captionBox >= 0.6 ? "caixa" : m.highlight >= 0.6 ? "destaque" : "livre",
     preferSplit: m.split >= 0.6 && m.n >= 4,

@@ -41,7 +41,7 @@ function plan(category: "curiosidade" | "talkshow" | "podcast" | "gaming", seed 
     words: ws,
     plan: planEdit({
       timeline, words: cws, pages: paginate(cws, 3), edits, energy: new Array(500).fill(-20), hasFace: true, wideOut: false, bpm: null, seed,
-      zoomMax: cal.zoomMax, fxRate: cal.fxRate, rhythm: rhythmOn ? cal.rhythm : undefined, punch: cal.punch, flash: cal.flash,
+      zoomMax: cal.zoomMax, fxRate: cal.fxRate, rhythm: rhythmOn ? cal.rhythm : undefined, punch: cal.punch, flash: cal.flash, layered: cal.layered,
     }),
   };
 }
@@ -157,5 +157,29 @@ describe("finais", () => {
       start: 0, end: 20, wordCount: 20, firstEnergyZ: 0, energyStd: 3, silences: [], ideal: 20, min: 10, max: 40, lang: "pt",
     });
     expect(s.strengths.join(" ")).toMatch(/loop/);
+  });
+});
+
+describe("legenda em duas camadas", () => {
+  it("gaming: a palavra de pico entra por cima, sem substituir a legenda", () => {
+    const { plan: p, cal } = plan("gaming");
+    expect(cal.layered).toBe(true);
+    const cards = p.overlays.filter((o) => o.kind === "emphasis");
+    expect(cards.length).toBeGreaterThan(0);
+    for (const c of cards) {
+      if (c.kind !== "emphasis") continue;
+      expect(c.layered).toBe(true);
+      expect(c.lines).toHaveLength(1);
+      expect(c.lines[0].big).toBe(true);
+      expect(c.t1 - c.t0).toBeLessThanOrEqual(1.4);
+    }
+  });
+
+  it("podcast e talk show mantêm o cartão de frase (uma camada)", () => {
+    for (const cat of ["podcast", "talkshow", "curiosidade"] as const) {
+      const { plan: p, cal } = plan(cat);
+      expect(cal.layered).toBe(false);
+      expect(p.overlays.some((o) => o.kind === "emphasis" && o.layered)).toBe(false);
+    }
   });
 });

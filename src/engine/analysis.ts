@@ -62,7 +62,15 @@ export function chunkPlan(duration: number, silences: Range[], maxSec = 95): Ran
   return chunks;
 }
 
-const FILLERS = new Set(["hum", "hmm", "humm", "ahn", "ãhn", "ã", "ãã", "éé", "ééé", "eh", "ehh", "uhm", "hã", "ah", "ahh", "aham"]);
+// pure hesitation sounds (PT, EN, ES): always cuttable
+const FILLERS = new Set([
+  "hum", "hmm", "humm", "ahn", "ãhn", "ã", "ãã", "éé", "ééé", "eh", "ehh", "uhm", "hã", "ah", "ahh", "aham",
+  "um", "umm", "uh", "uhh", "erm", "er", "mm", "mmm", "ehm", "eeh", "mmh",
+]);
+// real words that are fillers only when short and isolated by a pause ("né", EN "like", ES "este")
+const SOFT_FILLERS = new Set(["né", "tipo", "é", "like", "este", "esto"]);
+// common words elsewhere: a filler only when a hesitation pause follows
+const PAUSE_AFTER_ONLY = new Set(["like", "este", "esto"]);
 
 const clean = (w: string) =>
   w
@@ -71,18 +79,18 @@ const clean = (w: string) =>
     .replace(/[.,!?;:"“”…()]/g, "")
     .trim();
 
-/** Indexes of filler words ("hum", "ééé", a trailing "né"…) that can be cut. */
+/** Indexes of filler words ("hum", "ééé", "uh", a trailing "né"…) that can be cut. */
 export function detectFillers(words: Word[]): number[] {
   const out: number[] = [];
   words.forEach((w, i) => {
     const c = clean(w.w);
     if (FILLERS.has(c)) out.push(i);
-    else if ((c === "né" || c === "tipo" || c === "é") && w.e - w.s < 0.45) {
+    else if (SOFT_FILLERS.has(c) && w.e - w.s < 0.45) {
       const next = words[i + 1];
       const gapAfter = next ? next.s - w.e : 1;
       const prev = words[i - 1];
       const gapBefore = prev ? w.s - prev.e : 1;
-      if (gapAfter > 0.3 || gapBefore > 0.4) out.push(i);
+      if (gapAfter > 0.3 || (gapBefore > 0.4 && !PAUSE_AFTER_ONLY.has(c))) out.push(i);
     }
   });
   return out;

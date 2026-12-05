@@ -21,7 +21,7 @@ export type SfxKind = "whoosh" | "swoosh" | "pop" | "ding" | "boom" | "thump" | 
 
 export type Shot = { t0: number; t1: number; angle: Angle; zoom: number; dx: number; enter: Transition; punch: boolean };
 export type Overlay =
-  | { kind: "emphasis"; t0: number; t1: number; lines: { text: string; big: boolean }[]; money: boolean }
+  | { kind: "emphasis"; t0: number; t1: number; lines: { text: string; big: boolean }[]; money: boolean; layered?: boolean }
   | { kind: "badge"; t0: number; t1: number; text: string }
   | { kind: "emoji"; t0: number; t1: number; char: string; side: 1 | -1 }
   | { kind: "flash"; t0: number; t1: number };
@@ -77,6 +77,8 @@ export function planEdit(input: {
   punch?: { every: number; scale: number };
   /** flash on the strongest word: only categories that use it (gaming); default keeps the old behaviour */
   flash?: boolean;
+  /** two-layer captions: the peak word pops above the running caption instead of replacing it */
+  layered?: boolean;
 }): EditPlan {
   const { timeline, edits } = input;
   const dur = timeline.duration;
@@ -298,6 +300,14 @@ export function planEdit(input: {
       const t0 = span[0].o0 - 0.05;
       const t1 = Math.min(ctaStart - 0.2, Math.max(t0 + 0.9, span[span.length - 1].o1 + 0.3), t0 + 2.2);
       if (busy(t0, t1)) continue;
+      if (input.layered) {
+        // second layer: only the peak word, short, while the small caption keeps running below
+        const t1w = Math.min(ctaStart - 0.2, Math.max(s.w.o0 + 0.7, s.w.o1 + 0.35), s.w.o0 + 1.3);
+        overlays.push({ kind: "emphasis", t0: s.w.o0 - 0.04, t1: t1w, lines: [{ text: clean(s.w.text), big: true }], money: MONEY.test(clean(s.w.text)), layered: true });
+        lastCard = s.w.o0;
+        placed++;
+        continue;
+      }
       const lines: { text: string; big: boolean }[] = [];
       const before = span.filter((w) => w !== s.w && w.o0 < s.w.o0).map((w) => clean(w.text)).join(" ");
       const after = span.filter((w) => w !== s.w && w.o0 > s.w.o0).map((w) => clean(w.text)).join(" ");
