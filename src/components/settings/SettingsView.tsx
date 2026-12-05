@@ -196,8 +196,10 @@ function Notifications() {
   const [prefs, setPrefs] = useState<Record<NotifyKind, boolean>>({ ready: true, export: true });
   const [perm, setPerm] = useState<string>("default");
   useEffect(() => {
-    setPrefs(notifyPrefs());
-    setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+    void Promise.resolve().then(() => {
+      setPrefs(notifyPrefs());
+      setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+    });
   }, []);
   const rows: { kind: NotifyKind; label: string; hint: string }[] = [
     { kind: "ready", label: "Cortes prontos", hint: "quando o Clipo terminar de processar um vídeo" },

@@ -65,3 +65,6 @@ export function clamp(n: number, min: number, max: number) {
 export function uid(prefix = "") {
   return `${prefix}${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
 }
+
+/** Current time in ms. For event handlers: keeps the impure clock read out of component bodies. */
+export const nowMs = () => Date.now();

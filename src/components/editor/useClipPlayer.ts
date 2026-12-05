@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CaptionFont } from "@/engine/captions";
 import { buildScene, drawFrame, ensureFonts, type Scene } from "@/engine/compose";
 import { cropPath } from "@/engine/face";
@@ -36,8 +36,13 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
     () => (fonts ? buildScene(project, clip, cropX, fonts) : null),
     [project, clip, cropX, fonts],
   );
+  // latest values for the frame loop (written after render, read in callbacks)
   const sceneRef = useRef(scene);
-  sceneRef.current = scene;
+  const canvasRef = useRef(canvas);
+  useLayoutEffect(() => {
+    sceneRef.current = scene;
+    canvasRef.current = canvas;
+  }, [scene, canvas]);
   const sfx = useRef<ReturnType<typeof createSfxPlayer> | null>(null);
   useEffect(() => {
     sfx.current = createSfxPlayer();
@@ -69,15 +74,18 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
   const draw = useCallback(() => {
     const v = videoRef.current;
     const s = sceneRef.current;
-    if (!v || !s || !canvas) return;
-    const ctx = canvas.getContext("2d");
+    const cv = canvasRef.current;
+    if (!v || !s || !cv) return;
+    const ctx = cv.getContext("2d");
     if (!ctx) return;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    if (cv.width !== width || cv.height !== height) {
+      cv.width = width;
+      cv.height = height;
     }
     const hasFrame = v.readyState >= 2;
     drawFrame(ctx, width, height, hasFrame ? v : null, v.videoWidth, v.videoHeight, v.currentTime, s);
+    // canvas is read through its ref; listed so a new canvas redraws
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas, width, height]);
 
   // fonts first, then redraw whenever the scene changes
@@ -114,6 +122,7 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, clip.id]);
 
+  const tickRef = useRef<() => void>(() => {});
   const tick = useCallback(() => {
     const v = videoRef.current;
     const s = sceneRef.current;
@@ -136,8 +145,11 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
       if (!v.muted) void sfx.current?.tick(out, s.cues);
     }
     draw();
-    rafRef.current = requestAnimationFrame(tick);
+    rafRef.current = requestAnimationFrame(() => tickRef.current());
   }, [draw, loop, onEnded]);
+  useLayoutEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
 
   const play = useCallback(async () => {
     const v = videoRef.current;
@@ -164,6 +176,14 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
+  /** live audio controls without recreating the video element */
+  const setMuted = useCallback((m: boolean) => {
+    if (videoRef.current) videoRef.current.muted = m;
+  }, []);
+  const setVolume = useCallback((vol: number) => {
+    if (videoRef.current) videoRef.current.volume = vol;
+  }, []);
+
   return {
     playing,
     ready,
@@ -175,6 +195,8 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
     pause,
     toggle: () => (playing ? pause() : play()),
     seekOut,
+    setMuted,
+    setVolume,
     redraw: draw,
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -32,7 +32,8 @@ export type ShellUser = { name: string; email: string; avatar?: string; role: Ro
 function useTheme() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+    const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+    void Promise.resolve().then(() => setTheme(current));
   }, []);
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -46,11 +47,16 @@ function useTheme() {
 }
 
 function logout() {
-  fetch("/api/auth/logout", { method: "POST" }).finally(() => window.location.assign("/login"));
+  // a full page load on purpose: drops every in-memory state of the session
+  fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload clears the session state
+    window.location.href = "/login";
+  });
 }
 
 export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggle } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -59,9 +65,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   setCloudEnabled(user.cloud ?? user.role !== "demo");
 
   useEffect(() => {
-    setMoreOpen(false);
-    setMenuOpen(false);
-  }, [pathname]);
+    void Promise.resolve().then(() => {
+      setMoreOpen(false);
+      setMenuOpen(false);
+    });
+  }, [pathname, router]);
 
   const items = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.roles || i.roles.includes(user.role)) }));
 
@@ -71,11 +79,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       const el = e.target as HTMLElement;
       if (e.key.toLowerCase() !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable) return;
-      if (!pathname.startsWith("/studio")) window.location.assign("/criar");
+      if (!pathname.startsWith("/studio")) router.push("/criar");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pathname]);
+  }, [pathname, router]);
 
   if (immersive) {
     return (

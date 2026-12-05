@@ -88,7 +88,8 @@ export function AgendaView({ demo }: { demo: boolean }) {
     }
   }, [demo]);
   useEffect(() => {
-    void load();
+    // first load after mount (a microtask: no state change inside the effect body)
+    void Promise.resolve().then(load);
   }, [load]);
 
   // deep link from a clip card
@@ -98,7 +99,7 @@ export function AgendaView({ demo }: { demo: boolean }) {
     if (!pid || !cid || !projects) return;
     const project = projects.find((p) => p.id === pid);
     const clip = project?.clips.find((c) => c.id === cid);
-    if (project && clip) setScheduling({ project, clip });
+    if (project && clip) void Promise.resolve().then(() => setScheduling({ project, clip }));
   }, [search, projects]);
 
   const queue = useMemo(

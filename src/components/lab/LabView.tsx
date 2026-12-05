@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useHydrated } from "@/lib/useHydrated";
+import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Brain, CheckCircle, Flask, Lightbulb, Plus, Sparkle, Trophy } from "@phosphor-icons/react";
 import { Heatmap } from "@/components/charts/Heatmap";
@@ -44,8 +45,7 @@ const TESTS = [
 ];
 
 export function LabView({ demo }: { demo: boolean }) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const ready = useHydrated();
   if (!ready)
     return (
       <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">

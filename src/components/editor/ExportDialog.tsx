@@ -43,12 +43,15 @@ export function ExportDialog({
   useEffect(() => {
     if (!open) {
       abortRef.current?.abort();
-      setState("idle");
-      setProgress(0);
-      setError(null);
       if (result) URL.revokeObjectURL(result.url);
-      setResult(null);
-      setCloud({ status: "off", progress: 0 });
+      // reset after the close (a microtask: no state change inside the effect body)
+      void Promise.resolve().then(() => {
+        setState("idle");
+        setProgress(0);
+        setError(null);
+        setResult(null);
+        setCloud({ status: "off", progress: 0 });
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

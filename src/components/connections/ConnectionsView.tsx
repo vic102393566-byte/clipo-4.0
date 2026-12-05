@@ -44,7 +44,8 @@ export function ConnectionsView() {
   }, []);
 
   useEffect(() => {
-    void load();
+    // first load after mount (a microtask: no state change inside the effect body)
+    void Promise.resolve().then(load);
   }, [load]);
 
   // back from the network's login page
@@ -53,7 +54,7 @@ export function ConnectionsView() {
     if (!p) return;
     toast({ title: `${PLATFORM_NAMES[p] ?? p} conectado`, body: "Já dá para publicar e acompanhar as métricas por aqui." });
     router.replace("/conexoes");
-    void load();
+    void Promise.resolve().then(load);
   }, [search, router, toast, load]);
 
   async function connect(platform: string) {

@@ -109,7 +109,7 @@ export function Tour() {
 
   useEffect(() => {
     try {
-      if (!localStorage.getItem(KEY)) setOpen(true);
+      if (!localStorage.getItem(KEY)) void Promise.resolve().then(() => setOpen(true));
     } catch {}
   }, []);
 

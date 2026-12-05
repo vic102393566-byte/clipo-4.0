@@ -864,7 +864,8 @@ function NarrationSection({ clip, set }: { clip: Clip; set: SetEdits }) {
   const [error, setError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
-    if (!voiceId && ai?.voices[0]) setVoiceId(ai.voices[0].id);
+    const first = ai?.voices[0]?.id;
+    if (!voiceId && first) void Promise.resolve().then(() => setVoiceId(first));
   }, [ai, voiceId]);
   useEffect(() => () => audioRef.current?.pause(), []);
 

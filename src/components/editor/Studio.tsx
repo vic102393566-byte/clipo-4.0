@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowClockwise,
@@ -136,7 +136,9 @@ function StudioInner({
   }, []);
   const undo = useRef<ClipEdits[]>([]);
   const redo = useRef<ClipEdits[]>([]);
-  const [, force] = useState(0);
+  // undo/redo sizes mirrored in state, so the buttons never read a ref during render
+  const [hist, setHist] = useState({ undo: 0, redo: 0 });
+  const syncHist = useCallback(() => setHist({ undo: undo.current.length, redo: redo.current.length }), []);
 
   const [boxRef, box] = useSize<HTMLDivElement>();
   const out = outputSize(clip.edits.format, 1920);
@@ -148,15 +150,17 @@ function StudioInner({
   const renderH = Math.round(renderW / aspect);
 
   const player = useClipPlayer({ project, clip, fileUrl, canvas, width: renderW, height: renderH, fonts, muted: false });
-  const { playing, tOut, duration, scene, toggle, seekOut, video } = player;
+  const { playing, tOut, duration, scene, toggle, seekOut, setMuted: setVideoMuted, setVolume, ready } = player;
 
   useEffect(() => {
-    if (video.current) video.current.muted = muted;
-  }, [muted, video, fileUrl]);
+    setVideoMuted(muted);
+  }, [muted, setVideoMuted, fileUrl, ready]);
 
   // ---------- edits with undo/redo ----------
   const editsRef = useRef(clip.edits);
-  editsRef.current = clip.edits;
+  useLayoutEffect(() => {
+    editsRef.current = clip.edits;
+  }, [clip.edits]);
   const lastPush = useRef(0);
   const set = useCallback(
     (patch: Partial<ClipEdits>) => {
@@ -171,9 +175,9 @@ function StudioInner({
       updateClip(clip.id, (c) => {
         c.edits = { ...c.edits, ...patch };
       });
-      force((n) => n + 1);
+      syncHist();
     },
-    [clip.id, updateClip],
+    [clip.id, updateClip, syncHist],
   );
 
   const doUndo = useCallback(() => {
@@ -182,16 +186,16 @@ function StudioInner({
     redo.current.push(structuredClone(editsRef.current));
     updateClip(clip.id, (c) => void (c.edits = prev));
     lastPush.current = 0;
-    force((n) => n + 1);
-  }, [clip.id, updateClip]);
+    syncHist();
+  }, [clip.id, updateClip, syncHist]);
   const doRedo = useCallback(() => {
     const next = redo.current.pop();
     if (!next) return;
     undo.current.push(structuredClone(editsRef.current));
     updateClip(clip.id, (c) => void (c.edits = next));
     lastPush.current = 0;
-    force((n) => n + 1);
-  }, [clip.id, updateClip]);
+    syncHist();
+  }, [clip.id, updateClip, syncHist]);
 
   // ---------- timeline editing ----------
   const segments = segmentsOf(clip);
@@ -229,7 +233,9 @@ function StudioInner({
     [segments, clip.edits.manualCuts, set],
   );
 
-  useEffect(() => setSelected(null), [clip.id]);
+  useEffect(() => {
+    void Promise.resolve().then(() => setSelected(null));
+  }, [clip.id]);
 
   // ---------- keyboard ----------
   useEffect(() => {
@@ -291,17 +297,16 @@ function StudioInner({
   }, [clip.edits.voice?.url]);
   useEffect(() => {
     const a = voiceRef.current;
-    const v = video.current;
     const vo = clip.edits.voice;
     const speaking = !!a && !!vo && playing && !muted && tOut < vo.duration;
-    if (v) v.volume = speaking ? 0.3 : 1;
+    setVolume(speaking ? 0.3 : 1);
     if (!a || !vo) return;
     if (speaking) {
       a.volume = Math.min(1, vo.volume);
       if (Math.abs(a.currentTime - tOut) > 0.3) a.currentTime = tOut;
       if (a.paused) void a.play().catch(() => {});
     } else if (!a.paused) a.pause();
-  }, [playing, tOut, muted, clip.edits.voice, video]);
+  }, [playing, tOut, muted, clip.edits.voice, setVolume]);
 
   useEffect(() => {
     const a = musicRef.current;
@@ -318,7 +323,7 @@ function StudioInner({
       );
       a.volume = Math.min(1, clip.edits.music.volume * (clip.edits.music.duck && speaking ? 0.35 : 1) * 1.6);
     } else if (!a.paused) a.pause();
-  }, [playing, tOut, muted, scene, clip.edits.music]);
+  }, [playing, tOut, muted, scene, clip.edits.music, duration]);
 
   // ---------- drag captions, CTA and hook on the preview ----------
   type DragTarget = "caption" | "cta" | "hook";
@@ -430,10 +435,10 @@ function StudioInner({
             <CaretRight className="size-4" />
           </button>
           <span className="mx-1 h-5 w-px bg-line" />
-          <button type="button" onClick={doUndo} disabled={!undo.current.length} className="btn btn-soft btn-icon btn-sm" aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
+          <button type="button" onClick={doUndo} disabled={!hist.undo} className="btn btn-soft btn-icon btn-sm" aria-label="Desfazer" title="Desfazer (Ctrl+Z)">
             <ArrowCounterClockwise className="size-4" />
           </button>
-          <button type="button" onClick={doRedo} disabled={!redo.current.length} className="btn btn-soft btn-icon btn-sm" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)">
+          <button type="button" onClick={doRedo} disabled={!hist.redo} className="btn btn-soft btn-icon btn-sm" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)">
             <ArrowClockwise className="size-4" />
           </button>
         </div>

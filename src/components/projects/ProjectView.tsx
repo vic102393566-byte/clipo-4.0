@@ -1,5 +1,6 @@
 "use client";
 
+import { nowMs } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -155,7 +156,7 @@ export function ProjectView({ id }: { id: string }) {
     const preset = LENGTH_PRESETS[project.settings.clipLength];
     const cand = clipAt({ words: project.words, energy: project.energy, silences: project.silences, start: s, length: project.settings.clipLength, language: project.detectedLanguage });
     const clip: Clip = {
-      id: `m${Date.now().toString(36)}`,
+      id: `m${nowMs().toString(36)}`,
       start: cand?.start ?? Math.max(0, s - 0.1),
       end: cand?.end ?? Math.min(project.file.duration, s + preset.ideal),
       title: cand?.title ?? (text.length > 64 ? `${text.slice(0, 61)}…` : text),

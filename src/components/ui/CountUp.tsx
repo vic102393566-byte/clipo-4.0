@@ -10,8 +10,8 @@ export function CountUp({ value, format, duration = 900 }: { value: number; form
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
-      setShown(value);
-      return;
+      const raf = requestAnimationFrame(() => setShown(value));
+      return () => cancelAnimationFrame(raf);
     }
     const start = performance.now();
     const a = first.current ? value * 0.6 : from.current;

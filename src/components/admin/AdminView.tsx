@@ -46,7 +46,8 @@ export function AdminView() {
     if (r.ok) setData(await r.json());
   }, []);
   useEffect(() => {
-    void load();
+    // first load after mount (a microtask: no state change inside the effect body)
+    void Promise.resolve().then(load);
   }, [load]);
 
   async function act(action: "grant" | "revoke" | "simulate", target = email) {

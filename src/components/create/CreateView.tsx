@@ -102,9 +102,9 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
 
   // dubbed videos carry one audio track per language: let the creator pick which one is used
   useEffect(() => {
-    setTracks([]);
-    if (!file) return;
     let alive = true;
+    void Promise.resolve().then(() => alive && setTracks([]));
+    if (!file) return;
     listAudioTracks(file)
       .then((t) => {
         if (!alive) return;

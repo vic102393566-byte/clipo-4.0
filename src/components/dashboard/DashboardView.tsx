@@ -1,7 +1,8 @@
 "use client";
 
+import { useHydrated } from "@/lib/useHydrated";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowRight,
@@ -55,8 +56,7 @@ function greeting() {
 
 export function DashboardView({ firstName, demo }: { firstName: string; demo: boolean }) {
   // Demo data depends on the viewer's clock/timezone: render it on the client only.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const ready = useHydrated();
   if (!ready) return <DashboardSkeleton />;
   return demo ? <DashboardInner firstName={firstName} /> : <LiveDashboard firstName={firstName} />;
 }

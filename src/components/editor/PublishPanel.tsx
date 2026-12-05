@@ -1,5 +1,6 @@
 "use client";
 
+import { nowMs } from "@/lib/utils";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CalendarBlank, CheckCircle, Info, PaperPlaneTilt, Sparkle, WarningCircle } from "@phosphor-icons/react";
@@ -135,7 +136,7 @@ export function PublishPanel({
       return;
     }
     const at = schedule ? new Date(when) : null;
-    if (at && (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000)) {
+    if (at && (Number.isNaN(at.getTime()) || at.getTime() < nowMs() + 60_000)) {
       setError("Escolha uma data e um horário pelo menos 1 minuto no futuro.");
       return;
     }

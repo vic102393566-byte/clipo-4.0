@@ -32,7 +32,7 @@ export function useSocialAnalytics(days: number, enabled = true): State {
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    setState({ status: "loading" });
+    void Promise.resolve().then(() => alive && setState({ status: "loading" }));
     fetch(`/api/social/analytics?days=${days}`, { cache: "no-store" })
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));

@@ -4,6 +4,7 @@ vi.mock("@/lib/db", async () => ({ db: (await import("../helpers/memory-db")).me
 vi.mock("@/lib/env", async () => ({ env: (await import("../helpers/env")).testEnv() }));
 vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn() }));
 
+import { GET as translateStatus, POST as translateRoute } from "@/app/api/ai/translate/route";
 import { POST as transcribeRoute } from "@/app/api/transcribe/route";
 import { expectedLanguage, languageFromTrackCode, languageFromWhisper, languageNotice, transcriptionLanguage } from "@/engine/language";
 import { db } from "@/lib/db";
@@ -90,9 +91,8 @@ describe("tradução de legendas: só com IA gratuita", () => {
 
   it("sem serviço gratuito configurado, informa que está indisponível", async () => {
     env.groqKey = "";
-    const { GET, POST } = await import("@/app/api/ai/translate/route");
-    expect((await (await GET()).json()).available).toBe(false);
-    const r = await POST(post({ lines: ["Olá"], target: "en" }));
+    expect((await (await translateStatus()).json()).available).toBe(false);
+    const r = await translateRoute(post({ lines: ["Olá"], target: "en" }));
     expect(r.status).toBe(503);
   });
 
@@ -103,8 +103,7 @@ describe("tradução de legendas: só com IA gratuita", () => {
       calls.push(String(u));
       return Response.json({ choices: [{ message: { content: JSON.stringify({ lines: ["The bank charges a fee.", "Nobody notices."] }) } }] });
     });
-    const { POST } = await import("@/app/api/ai/translate/route");
-    const r = await POST(post({ lines: ["O banco cobra uma taxa.", "Ninguém percebe."], target: "en", source: "pt" }));
+    const r = await translateRoute(post({ lines: ["O banco cobra uma taxa.", "Ninguém percebe."], target: "en", source: "pt" }));
     expect(r.status).toBe(200);
     expect((await r.json()).lines).toEqual(["The bank charges a fee.", "Nobody notices."]);
     expect(calls.every((c) => c.includes("groq"))).toBe(true);
@@ -112,7 +111,6 @@ describe("tradução de legendas: só com IA gratuita", () => {
 
   it("idioma de destino inválido é recusado", async () => {
     env.groqKey = "gk_test";
-    const { POST } = await import("@/app/api/ai/translate/route");
-    expect((await POST(post({ lines: ["Olá"], target: "xx" }))).status).toBe(400);
+    expect((await translateRoute(post({ lines: ["Olá"], target: "xx" }))).status).toBe(400);
   });
 });
