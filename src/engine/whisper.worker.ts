@@ -11,7 +11,7 @@
 
 import { env, pipeline, Tensor } from "@huggingface/transformers";
 
-type In = { type: "transcribe"; audio: Float32Array; language?: string; model?: string };
+type In = { type: "transcribe"; audio: Float32Array; language?: string; model?: string; device?: "wasm" };
 
 env.allowLocalModels = false;
 
@@ -27,9 +27,9 @@ const NAME: Record<string, string> = { pt: "portuguese", en: "english", es: "spa
 let transcriber: Transcriber | null = null;
 let loadedModel = "";
 
-async function load(model: string) {
+async function load(model: string, forceWasm = false) {
   if (transcriber && loadedModel === model) return transcriber;
-  const hasGpu = typeof navigator !== "undefined" && "gpu" in navigator && !!(await (navigator as unknown as { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null));
+  const hasGpu = !forceWasm && typeof navigator !== "undefined" && "gpu" in navigator && !!(await (navigator as unknown as { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null));
   const files = new Map<string, number>();
   const make = (device: "webgpu" | "wasm") =>
     pipeline("automatic-speech-recognition", model, {
@@ -77,7 +77,7 @@ self.onmessage = async (e: MessageEvent<In>) => {
   const msg = e.data;
   if (msg.type !== "transcribe") return;
   try {
-    const t = await load(msg.model ?? "Xenova/whisper-base");
+    const t = await load(msg.model ?? "Xenova/whisper-base", msg.device === "wasm");
     // the creator's choice is only what they expect to hear; the audio decides
     const detected = await detectLanguage(t, msg.audio);
     const language = detected?.language ?? msg.language ?? null;
