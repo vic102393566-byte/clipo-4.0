@@ -68,6 +68,7 @@ export function PublishPanel({
   const [busy, setBusy] = useState<"ai" | "send" | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [published, setPublished] = useState(false);
+  const [limit, setLimit] = useState<number | null>(null);
   const [partial, setPartial] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // one id per attempt: a double click or a network retry never creates two posts
@@ -77,10 +78,14 @@ export function PublishPanel({
   useEffect(() => {
     fetch("/api/social/accounts")
       .then((r) => r.json())
-      .then((j: { configured: boolean; demo: boolean; accounts: Account[] }) => {
+      .then((j: { configured: boolean; demo: boolean; accounts: Account[]; limit?: number | null }) => {
         setState({ configured: j.configured, demo: j.demo });
-        setAccounts(j.accounts ?? []);
-        setChosen((j.accounts ?? []).filter((a) => a.healthy !== false).map((a) => a.id));
+        // accounts past the plan's limit (in connection order) are shown but cannot publish
+        const list = j.accounts ?? [];
+        const allowed = j.limit ? list.slice(0, j.limit) : list;
+        setAccounts(list);
+        setLimit(j.limit ?? null);
+        setChosen(allowed.filter((a) => a.healthy !== false).map((a) => a.id));
       })
       .catch(() => setAccounts([]));
   }, []);
@@ -219,16 +224,18 @@ export function PublishPanel({
     <div className="mt-4 rounded-2xl border border-line bg-surface-2 p-4">
       <p className="text-sm font-semibold">Publicar nas suas redes</p>
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {accounts.map((a) => {
+        {accounts.map((a, i) => {
           const on = chosen.includes(a.id);
+          const overLimit = limit !== null && i >= limit;
           return (
             <button
               key={a.id}
               type="button"
+              disabled={overLimit}
               onClick={() => setChosen((c) => (on ? c.filter((x) => x !== a.id) : [...c, a.id]))}
-              className={cn("flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-semibold transition-colors", on ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-3")}
+              className={cn("flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-semibold transition-colors disabled:opacity-40", on ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-3")}
               aria-pressed={on}
-              title={a.healthy === false ? "A conexão desta conta precisa ser renovada em Conexões" : undefined}
+              title={overLimit ? `Seu plano publica em até ${limit} contas. Desconecte outra conta ou faça upgrade.` : a.healthy === false ? "A conexão desta conta precisa ser renovada em Conexões" : undefined}
             >
               <BrandLogo brand={brandOf(a.platform)} size={22} />
               {a.username ? `@${a.username.replace(/^@/, "")}` : PLATFORM_NAMES[a.platform] ?? a.platform}

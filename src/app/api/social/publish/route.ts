@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import type { Project } from "@/engine/types";
 import { normalizeStatus } from "@/lib/publish-status";
-import { isProjectId, ledgerApplies, meterProject, projectLedger, UsageLimitExceeded } from "@/lib/usage";
+import { isProjectId, ledgerApplies, meterProject, planOf, projectLedger, UsageLimitExceeded } from "@/lib/usage";
+import { planById } from "@/lib/plans";
 import { trialGate } from "@/lib/plan-guard";
 import { presignGet } from "@/lib/r2";
 import { countOps, isR2Ref, keyOfRef, ownedObject, requireR2, StorageError } from "@/lib/storage";
@@ -98,6 +99,7 @@ export async function POST(req: Request) {
       throw err;
     }
   }
+  const plan = await planOf(g.session);
   try {
     const post = await publish(g.session.uid, {
       caption: String(body.caption ?? ""),
@@ -106,7 +108,7 @@ export async function POST(req: Request) {
       targets,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy,
-    });
+    }, { maxAccounts: plan.unlimited ? null : planById(plan.id).accounts });
     const record: ClipoPost = {
       id: post._id,
       projectId: body.projectId,

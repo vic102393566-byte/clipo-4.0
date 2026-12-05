@@ -162,9 +162,15 @@ export type PublishInput = {
   tiktokPrivacy?: TikTokPrivacy;
 };
 
-export async function publish(uid: string, input: PublishInput) {
+export async function publish(uid: string, input: PublishInput, opts: { maxAccounts?: number | null } = {}) {
   const accounts = await listAccounts(uid);
-  const mine = new Set(accounts.map((a) => a.id));
+  // the plan's account limit also applies here: an account connected past the limit
+  // (two tabs at once, or a downgrade) does not publish until another is disconnected
+  const allowed = opts.maxAccounts ? accounts.slice(0, opts.maxAccounts) : accounts;
+  const mine = new Set(allowed.map((a) => a.id));
+  const outside = input.targets.filter((t) => !mine.has(t.accountId) && accounts.some((a) => a.id === t.accountId));
+  if (outside.length)
+    throw new ZernioError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402);
   const targets = input.targets.filter((t) => mine.has(t.accountId));
   if (!targets.length) throw new ZernioError("Escolha pelo menos uma conta conectada", 400);
   const title = (input.title || input.caption.split(/\r?\n/)[0] || "Clipo").slice(0, 100);
