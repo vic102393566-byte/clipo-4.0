@@ -182,6 +182,11 @@ export async function processVideo(
             })
           : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips, category });
 
+    // a video shorter than the category's minimum (or with no span of the right length) still
+    // gets clips: the whole speech, split on sentences, instead of an empty project
+    if (!candidates.length && hasWords)
+      candidates = splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage });
+
     // the AI reads every candidate and scores it; the rules keep pace and duration honest
     if (settings.useAI && hasWords) {
       onProgress({ stage: "hooks", progress: 0.45, detail: "a IA está lendo cada corte" });

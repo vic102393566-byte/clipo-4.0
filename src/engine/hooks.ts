@@ -218,7 +218,9 @@ export function findClipsBySilence(opts: { duration: number; silences: Range[]; 
   const out: Candidate[] = [];
   let s = 0;
   let k = 1;
-  while (s < opts.duration - preset.min && out.length < opts.maxClips) {
+  // shorter than the minimum length: the whole video is the clip
+  const minimum = opts.duration < preset.min && opts.duration >= 3 ? 0 : preset.min;
+  while (s < opts.duration - minimum && out.length < opts.maxClips && (minimum > 0 || out.length === 0)) {
     const target = s + preset.ideal;
     const cut = opts.silences.find((r) => r.s > s + preset.min && r.s < s + preset.max && Math.abs(r.s - target) < preset.ideal * 0.5);
     const e = cut ? cut.s + 0.1 : Math.min(opts.duration, s + preset.ideal);
