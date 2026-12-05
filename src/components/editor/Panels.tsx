@@ -187,6 +187,7 @@ export function StylePanel({ edits, set }: { edits: ClipEdits; set: SetEdits }) 
     <>
       <TemplatesSection edits={edits} set={set} />
       <Section title="Estilo da legenda" hint={`${style.name} · a palavra falada acende no ritmo da voz`}>
+        <Toggle on={edits.captions !== false} onChange={(v) => set({ captions: v ? undefined : false })} label="Mostrar legenda" hint="desligada, o corte sai sem texto da fala na tela" />
         <CaptionStylePicker value={edits.captionStyle} onChange={(id) => set({ captionStyle: id, wordsPerPage: styleById(id).words })} compact />
       </Section>
       <Section title="Ajustes">

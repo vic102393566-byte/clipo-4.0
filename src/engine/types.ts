@@ -37,6 +37,8 @@ export type ClipEdits = {
   format: Format;
   preset: string;
   captionStyle: string;
+  /** false = rendered without captions (chosen on the create screen or in the editor); undefined = on */
+  captions?: boolean;
   captionY: number; // 0..1 of frame height (center of caption block)
   /** 0..1 of frame width (center of caption block); 0.5 when absent */
   captionX?: number;
@@ -152,6 +154,10 @@ export type ProjectSettings = {
   styleNote?: string;
   /** content category (calibration of cuts, pace, captions and audio); derived from the look when absent */
   category?: string;
+  /** false = clips without captions; undefined = with captions */
+  captions?: boolean;
+  /** "full" = complete smart edit, "cuts" = smart cuts only, no added effects (see engine/editModes.ts) */
+  editMode?: string;
 };
 
 export type CloudState = { status: "uploading" | "done" | "error"; progress?: number; url?: string; error?: string };

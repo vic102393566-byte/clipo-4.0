@@ -1,5 +1,6 @@
 import { calibrationFor } from "./calibration";
 import { styleById } from "./captions";
+import { editModeById, withCaptions } from "./editModes";
 import type { ClipEdits, FilterId, HookStyle, Pace, ProjectSettings, SfxPack, Transition, ZoomMode } from "./types";
 
 // An edit preset is a whole "look": captions, camera, transitions, sound and color.
@@ -303,7 +304,7 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
   // the caption style picked on the upload screen wins over the preset's,
   // and a style learned from a reference video wins over both
   const o = settings.styleOverrides ?? {};
-  return {
+  const full: ClipEdits = {
     ...withPreset,
     captionStyle: settings.captionStyle,
     wordsPerPage: styleById(settings.captionStyle).words,
@@ -314,13 +315,19 @@ export function defaultEdits(settings: ProjectSettings, title: string): ClipEdit
     cta: o.cta ? { ...withPreset.cta, ...o.cta } : withPreset.cta,
     music: { ...withPreset.music, ...(o.music ?? {}) },
   };
+  // the edit mode and the captions switch are the creator's explicit choices: applied last
+  return withCaptions(editModeById(settings.editMode).apply(full), settings.captions);
 }
 
 /** Projects saved by older versions miss newer fields: fill them in. */
 export function migrateEdits(e: Partial<ClipEdits> & { zoomPunch?: boolean; sfx?: unknown }): ClipEdits {
   const legacyZoom = typeof e.zoomPunch === "boolean" ? (e.zoomPunch ? "punch" : "off") : undefined;
   const sfx = typeof e.sfx === "string" ? (e.sfx as SfxPack) : e.sfx === true ? "viral" : "off";
+  // optional fields (caption position and language, hook placement, captions on/off…) are kept as saved
+  const rest: Partial<ClipEdits> & { zoomPunch?: boolean } = { ...e };
+  delete rest.zoomPunch;
   return {
+    ...rest,
     format: e.format ?? "9:16",
     preset: e.preset ?? "viral",
     captionStyle: e.captionStyle ?? "marca-texto",

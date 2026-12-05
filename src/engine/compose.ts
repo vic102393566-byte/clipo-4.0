@@ -1,5 +1,6 @@
 import { drawBackground, type BackgroundId } from "./backgrounds";
 import { calibrationFor, type Calibration } from "./calibration";
+import { captionsOn } from "./editModes";
 import { capHighlights, captionWords, emojiFor, layoutCaption, paginate, styleById, TONE_COLOR, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
 import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement";
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
@@ -104,7 +105,7 @@ export function buildScene(
 
   const sfx: SfxEvent[] = [{ t: 0.02, kind: "hook" }];
   for (const c of cuts) sfx.push({ t: c, kind: "transition" });
-  for (const p of pages) {
+  for (const p of captionsOn(clip.edits) ? pages : []) {
     const o = timeline.toOutput(p.s);
     if (o !== null && o > 0.4) sfx.push({ t: o, kind: "page" });
   }
@@ -450,8 +451,9 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   }
   // where the face is on the output frame (emojis sit next to it)
   const faceOutX = clamp01((faceX - (cx - cwFrac / 2)) / Math.max(0.01, cwFrac));
+  const showCaptions = captionsOn(e);
   if (card && !card.layered) drawEmphasis(ctx, W, H, base, card, tOut, scene);
-  else if (page) {
+  else if (page && showCaptions) {
     // where the face sits on the output frame during this caption block (one position per block: no jitter)
     let face: Band | null = null;
     const tMid = (page.s + page.e) / 2;
@@ -473,7 +475,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     drawCaption(ctx, W, H, base, page, tSrc, scene, face, seam);
   }
   // two-layer captions: the peak word over the running caption
-  if (card?.layered) drawPeakWord(ctx, W, H, base, card, tOut, scene);
+  if (card?.layered && showCaptions) drawPeakWord(ctx, W, H, base, card, tOut, scene);
   for (const o of active) {
     if (o.kind === "badge") drawBadge(ctx, W, H, base, o, tOut, scene);
     else if (o.kind === "emoji") drawEmoji(ctx, W, H, base, o, tOut, faceOutX);

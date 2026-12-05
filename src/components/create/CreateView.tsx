@@ -34,6 +34,7 @@ import { LANGUAGES, languageLabel } from "@/engine/language";
 import { listAudioTracks, type AudioTrackInfo } from "@/engine/media";
 import { processVideo, STAGES, type Progress, type StageKey } from "@/engine/pipeline";
 import { EDIT_PRESETS, presetById } from "@/engine/presets";
+import { EDIT_MODES, editModeById } from "@/engine/editModes";
 import { analyzeReference } from "@/engine/reference";
 import { LENGTH_PRESETS, type ClipEdits, type ClipLength, type Format, type ProjectSettings } from "@/engine/types";
 import { askPermission, notify } from "@/lib/notify";
@@ -466,6 +467,30 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                     </Field>
                   )}
 
+                  <Field label="Tipo de edição">
+                    <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Tipo de edição">
+                      {EDIT_MODES.map((m) => {
+                        const on = editModeById(settings.editMode).id === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => set("editMode", m.id)}
+                            className={cn("rounded-xl border px-3 py-2 text-left transition-colors", on ? "border-accent bg-accent-soft" : "border-line hover:border-line-3")}
+                          >
+                            <span className="block text-[13px] font-semibold">{m.name}</span>
+                            <span className="line-clamp-2 block text-[11px] leading-snug text-ink-4">{m.hint}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {editModeById(settings.editMode).id === "cuts" && (
+                      <p className="mt-1.5 text-[11px] text-ink-4">Sem zooms, transições, cartões, emojis, sons, música ou filtro. O enquadramento vertical continua. Dá para ligar qualquer efeito depois no editor.</p>
+                    )}
+                  </Field>
+
                   <Field label="Estilo de edição">
                     <div className="grid grid-cols-2 gap-1.5">
                       {EDIT_PRESETS.map((p) => (
@@ -516,8 +541,32 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                     })()}
                   </Field>
 
-                  <Field label={`Legenda · ${styleById(settings.captionStyle).name}`}>
-                    <CaptionStylePicker value={settings.captionStyle} onChange={(v) => set("captionStyle", v)} compact />
+                  <Field label={settings.captions === false ? "Legenda · desligada" : `Legenda · ${styleById(settings.captionStyle).name}`}>
+                    <div className="mb-2 flex gap-1.5" role="radiogroup" aria-label="Legendas">
+                      {[
+                        { on: true, label: "Com legendas" },
+                        { on: false, label: "Sem legendas" },
+                      ].map((o) => {
+                        const active = (settings.captions !== false) === o.on;
+                        return (
+                          <button
+                            key={o.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => set("captions", o.on ? undefined : false)}
+                            className={cn("chip cursor-pointer", active && "border-accent bg-accent-soft")}
+                          >
+                            {o.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {settings.captions === false ? (
+                      <p className="text-[11px] text-ink-4">Os cortes saem sem legenda na tela. A transcrição continua sendo feita (para escolher os cortes e escrever os textos), e dá para ligar a legenda depois no editor.</p>
+                    ) : (
+                      <CaptionStylePicker value={settings.captionStyle} onChange={(v) => set("captionStyle", v)} compact />
+                    )}
                   </Field>
 
                   <Field label="Idioma do áudio">
