@@ -24,6 +24,8 @@ export const env = {
   zernioKey: process.env.ZERNIO_API_KEY ?? "",
   elevenKey: process.env.ELEVENLABS_API_KEY ?? "",
   blobToken: process.env.BLOB_READ_WRITE_TOKEN ?? "",
+  // Cloudflare R2 (private bucket); see lib/r2.ts. Takes priority over Vercel Blob.
+  r2: Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME && (process.env.R2_ENDPOINT || process.env.R2_ACCOUNT_ID)),
   resendKey: process.env.RESEND_API_KEY ?? "",
   emailFrom: process.env.EMAIL_FROM ?? "", // e.g. "Clipo <acesso@seudominio.com>" (domain verified on Resend)
   databaseUrl: process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "",
@@ -43,7 +45,8 @@ export function integrationStatus() {
     youtube: Boolean(env.youtubeKey),
     social: Boolean(env.zernioKey),
     voice: Boolean(env.elevenKey),
-    storage: Boolean(env.blobToken),
+    storage: Boolean(env.blobToken || env.r2),
+    storageProvider: env.r2 ? "Cloudflare R2" : env.blobToken ? "Vercel Blob" : null,
     email: Boolean(env.resendKey),
     demoMode: env.demoMode,
   };

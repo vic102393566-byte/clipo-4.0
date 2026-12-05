@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { StoragePanel } from "./StoragePanel";
 import { ArrowsClockwise, CheckCircle, Lightning, ShieldCheck, UserPlus, Warning, XCircle } from "@phosphor-icons/react";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
@@ -86,6 +87,8 @@ export function AdminView() {
         <Kpi label="Total de membros" value={members.length} />
         <Kpi label="Eventos recebidos" value={data?.logs.length ?? 0} />
       </div>
+
+      <StoragePanel />
 
       <section className="card mt-4 p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold">

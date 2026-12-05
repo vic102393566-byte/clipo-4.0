@@ -4,6 +4,8 @@ import type { Project } from "@/engine/types";
 import { normalizeStatus } from "@/lib/publish-status";
 import { isProjectId, ledgerApplies, meterProject, projectLedger, UsageLimitExceeded } from "@/lib/usage";
 import { trialGate } from "@/lib/plan-guard";
+import { presignGet } from "@/lib/r2";
+import { countOps, isR2Ref, keyOfRef, ownedObject, requireR2, StorageError } from "@/lib/storage";
 import { listPosts, publish, TIKTOK_PRIVACY, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
   const blocked = await trialGate(g.session, { allowExhausted: true });
   if (blocked) return blocked;
   const body = (await req.json().catch(() => null)) as Body | null;
-  if (!body?.videoUrl || !/^https:\/\//.test(body.videoUrl)) return NextResponse.json({ error: "Exporte o corte antes de publicar" }, { status: 400 });
+  if (!body?.videoUrl || !(/^https:\/\//.test(body.videoUrl) || isR2Ref(body.videoUrl))) return NextResponse.json({ error: "Exporte o corte antes de publicar" }, { status: 400 });
   const targets = (body.targets ?? []).filter((t) => t && typeof t.accountId === "string" && typeof t.platform === "string").slice(0, 10);
   const when = body.scheduledFor ? new Date(body.scheduledFor) : null;
   if (when && (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000)) return NextResponse.json({ error: "Escolha uma data no futuro" }, { status: 400 });
@@ -82,11 +84,25 @@ export async function POST(req: Request) {
       }
     }
   }
+  // a private R2 file: Zernio gets a signed link to this member's own file, valid up to 7 days
+  let mediaUrl = body.videoUrl;
+  if (isR2Ref(body.videoUrl)) {
+    if (when && when.getTime() > Date.now() + 6.5 * 86400_000)
+      return NextResponse.json({ error: "Com o armazenamento privado, agende para no máximo 6 dias à frente (o link do vídeo vale 7 dias)." }, { status: 400 });
+    try {
+      const obj = await ownedObject(g.session.uid, keyOfRef(body.videoUrl));
+      mediaUrl = await presignGet(requireR2(), obj.key, 604800);
+      await countOps(0, 1);
+    } catch (err) {
+      if (err instanceof StorageError) return NextResponse.json({ error: "O vídeo exportado não foi encontrado na nuvem. Exporte de novo." }, { status: err.status });
+      throw err;
+    }
+  }
   try {
     const post = await publish(g.session.uid, {
       caption: String(body.caption ?? ""),
       title: String(body.title ?? ""),
-      videoUrl: body.videoUrl,
+      videoUrl: mediaUrl,
       targets,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy,

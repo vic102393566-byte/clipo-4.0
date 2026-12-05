@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle, CloudCheck, CloudArrowUp, DownloadSimple, Export, ShareNetwork, WarningCircle, X } from "@phosphor-icons/react";
 import type { CaptionFont } from "@/engine/captions";
-import { cloudEnabled, uploadToCloud } from "@/engine/cloud";
+import { cloudEnabled, resolveCloudUrl, uploadToCloud } from "@/engine/cloud";
 import { exportClip, fileNameFor, type ExportQuality } from "@/engine/export";
 import { getFile } from "@/engine/store";
 import type { Clip, Project } from "@/engine/types";
@@ -167,9 +167,23 @@ export function ExportDialog({
                   <Export weight="bold" className="size-5" /> Exportar MP4
                 </button>
                 {clip.exportUrl && (
-                  <a href={clip.exportUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm mt-2 w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // private R2 files open through a temporary signed link
+                      const tab = window.open("", "_blank");
+                      if (tab) tab.opener = null;
+                      resolveCloudUrl(clip.exportUrl!, true)
+                        .then((u) => {
+                          if (tab) tab.location.href = u;
+                          else window.open(u, "_blank", "noreferrer");
+                        })
+                        .catch(() => tab?.close());
+                    }}
+                    className="btn btn-ghost btn-sm mt-2 w-full"
+                  >
                     <CloudCheck className="size-4" /> Abrir a última exportação salva
-                  </a>
+                  </button>
                 )}
               </>
             )}

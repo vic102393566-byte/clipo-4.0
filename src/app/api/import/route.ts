@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
-import { env } from "@/lib/env";
 import { userFolder } from "@/lib/folders";
 import { safeGet, type SafeResponse } from "@/lib/safe-fetch";
 import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
+import { deleteObject, putStream } from "@/lib/r2";
+import { commitServerUpload, dropReservation, R2_SCHEME, requireR2, reserve, StorageError, storageProvider, type Reservation } from "@/lib/storage";
 
 // "Paste a link": the server copies a public video file into the member's
 // cloud folder, then the browser processes it like an upload.
@@ -85,10 +86,10 @@ export async function POST(req: Request) {
   // not a storage message that looks like a configuration problem
   const n = normalize(String(body?.url ?? ""));
   if ("error" in n) return NextResponse.json({ error: n.error }, { status: 422 });
-  if (!env.blobToken)
+  if (!storageProvider())
     return NextResponse.json(
       {
-        error: "A importação por link ainda não está ativa neste Clipo: falta o armazenamento na nuvem (Vercel Blob). Envie o arquivo do computador ou do celular — funciona normalmente.",
+        error: "A importação por link ainda não está ativa neste Clipo: falta o armazenamento na nuvem (Cloudflare R2 ou Vercel Blob). Envie o arquivo do computador ou do celular — funciona normalmente.",
         code: "storage_not_configured",
       },
       { status: 503 },
@@ -130,12 +131,36 @@ export async function POST(req: Request) {
     }),
   );
   const name = fileName(r, n.url);
+  const contentType = type.startsWith("video/") ? type : "video/mp4";
+
+  // Cloudflare R2 (private): the space is reserved under the global cap first.
+  // R2 needs the size up front, so a link without Content-Length is refused here.
+  if (storageProvider() === "r2") {
+    if (!length) return refuse("Esse link não informa o tamanho do arquivo. Baixe o vídeo e envie direto do aparelho.", 422);
+    let res: Reservation;
+    try {
+      res = await reserve(session.uid, { kind: "videos", name: `link-${name}`, size: length, type: /^video\/(mp4|quicktime|webm|x-matroska|x-m4v|3gpp)$/.test(contentType) ? contentType : "video/mp4" });
+    } catch (e) {
+      if (e instanceof StorageError) return refuse(e.message, e.status);
+      throw e;
+    }
+    try {
+      await putStream(requireR2(), res.key, counted, length, res.type);
+      if (seen !== length) throw new Error("tamanho diferente");
+      await commitServerUpload(res, seen);
+      return NextResponse.json({ url: `${R2_SCHEME}${res.key}`, name, size: seen, contentType: res.type, source: n.source });
+    } catch (e) {
+      await deleteObject(requireR2(), res.key).catch(() => {});
+      await dropReservation(res.id).catch(() => {});
+      return NextResponse.json({ error: e instanceof Error && /grande/.test(e.message) ? "O vídeo passou do limite de 400 MB." : "Não consegui copiar o vídeo para a nuvem." }, { status: 502 });
+    }
+  }
   try {
     const blob = await put(`u/${userFolder(session.uid)}/videos/link-${name}`, counted, {
       access: "public",
       multipart: true,
       addRandomSuffix: true,
-      contentType: type.startsWith("video/") ? type : "video/mp4",
+      contentType,
     });
     return NextResponse.json({ url: blob.url, name, size: seen, contentType: blob.contentType, source: n.source });
   } catch (e) {

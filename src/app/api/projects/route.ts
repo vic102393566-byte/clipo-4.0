@@ -6,9 +6,10 @@ import { getSession } from "@/lib/session";
 import type { Project } from "@/engine/types";
 import { userFolder } from "@/lib/folders";
 import { isProjectId, ledgerApplies, meterProject, UsageLimitExceeded } from "@/lib/usage";
+import { isR2Ref, keyOfRef, removeObject } from "@/lib/storage";
 
 // Project metadata (transcript, cuts, edits) lives in Postgres per user;
-// the heavy video files live in Vercel Blob.
+// the heavy video files live in Cloudflare R2 (private) or Vercel Blob.
 
 export const maxDuration = 30;
 
@@ -70,6 +71,11 @@ export async function DELETE(req: Request) {
   if (p && env.blobToken) {
     const urls = [p.cloud?.url, ...p.clips.map((c) => c.exportUrl)].filter((u): u is string => !!u && u.includes("blob.vercel-storage.com"));
     if (urls.length) await del(urls).catch(() => {});
+  }
+  // private R2 files of this project (ownership is checked again for each one)
+  if (p) {
+    const refs = [p.cloud?.url, ...p.clips.map((c) => c.exportUrl)].filter(isR2Ref);
+    for (const ref of refs) await removeObject(session.uid, keyOfRef(ref)).catch(() => {});
   }
   await db.del(col(session.uid), id);
   return NextResponse.json({ ok: true });
