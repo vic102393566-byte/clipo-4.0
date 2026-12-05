@@ -19,6 +19,7 @@ export default defineConfig({
     env: {
       AUTH_SECRET: "e2e-secret-with-enough-entropy-0123456789",
       CAKTO_WEBHOOK_SECRET: "e2e-webhook-secret",
+      ADMIN_EMAILS: "e2e-admin@example.com",
       NEXT_PUBLIC_CAKTO_CHECKOUT_URL: "https://pay.cakto.com.br/e2e-criador",
       NEXT_PUBLIC_CAKTO_CHECKOUT_PRO: "https://pay.cakto.com.br/e2e-pro",
       NEXT_PUBLIC_CAKTO_CHECKOUT_AGENCIA: "https://pay.cakto.com.br/e2e-agencia",
