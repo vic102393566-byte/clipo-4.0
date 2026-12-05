@@ -528,7 +528,7 @@ function StudioInner({
               )}
 
               {/* drag handles (paused): caption, hook and CTA move freely; size, font and colours in the side panels */}
-              {!playing && project.words.length > 0 && (
+              {!playing && project.words.length > 0 && clip.edits.captions !== false && (
                 <div
                   className="group absolute h-[11%] w-[80%] -translate-x-1/2 -translate-y-1/2 cursor-move rounded-lg border border-dashed border-transparent hover:border-butter/80"
                   style={{ top: `${clip.edits.captionY * 100}%`, left: `${(clip.edits.captionX ?? 0.5) * 100}%` }}
