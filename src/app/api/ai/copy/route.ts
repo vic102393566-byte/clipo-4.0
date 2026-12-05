@@ -1,3 +1,4 @@
+import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { chatJSON, textProvider } from "@/lib/llm";
 import { trialGate } from "@/lib/plan-guard";
@@ -36,6 +37,8 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
+  const limited = await aiRateLimit(session, "copy");
+  if (limited) return limited;
   const body = (await req.json().catch(() => null)) as { title?: string; text?: string; language?: string } | null;
   if (!body?.text) return NextResponse.json({ error: "Texto do corte ausente" }, { status: 400 });
   const language = body.language === "en" || body.language === "es" ? body.language : "pt";

@@ -1,3 +1,4 @@
+import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
 import { accountPlan, ElevenError, listVoices, mp3Seconds, speak } from "@/lib/eleven";
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
+  const limited = await aiRateLimit(session, "voice");
+  if (limited) return limited;
   const body = (await req.json().catch(() => null)) as { text?: string; voiceId?: string } | null;
   const text = String(body?.text ?? "").trim().slice(0, 220);
   if (!text || !body?.voiceId) return NextResponse.json({ error: "Texto e voz são obrigatórios" }, { status: 400 });

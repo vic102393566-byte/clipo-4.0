@@ -1,3 +1,4 @@
+import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { chatJSON, LLMError, textProvider } from "@/lib/llm";
 import { trialGate } from "@/lib/plan-guard";
@@ -71,6 +72,8 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
+  const limited = await aiRateLimit(session, "clips");
+  if (limited) return limited;
   const provider = textProvider();
   if (!provider) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
 

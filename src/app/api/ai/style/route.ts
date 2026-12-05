@@ -1,3 +1,4 @@
+import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { CAPTION_STYLES } from "@/engine/captions";
 import { EDIT_PRESETS } from "@/engine/presets";
@@ -57,6 +58,8 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
+  const limited = await aiRateLimit(session, "style");
+  if (limited) return limited;
   if (!visionProvider()) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { frames?: string[]; cutsPerMinute?: number; avgShot?: number; motion?: number; vertical?: boolean } | null;
   const frames = (body?.frames ?? []).filter((f) => typeof f === "string" && f.startsWith("data:image/") && f.length < 400_000).slice(0, 3); // the free vision model accepts at most 3 images

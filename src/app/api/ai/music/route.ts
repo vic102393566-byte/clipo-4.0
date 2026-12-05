@@ -1,3 +1,4 @@
+import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
 import { compose, ElevenError } from "@/lib/eleven";
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
+  const limited = await aiRateLimit(session, "music");
+  if (limited) return limited;
   if (!env.elevenKey) return NextResponse.json({ error: "ElevenLabs não configurada" }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { prompt?: string; seconds?: number } | null;
   const prompt = String(body?.prompt ?? "").trim().slice(0, 200);

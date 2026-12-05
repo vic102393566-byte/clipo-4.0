@@ -1,3 +1,4 @@
+import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { LANGUAGES, languageLabel } from "@/engine/language";
 import { chatJSON, freeTextProvider, LLMError } from "@/lib/llm";
@@ -32,6 +33,8 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   const blocked = await trialGate(session, { allowExhausted: true });
   if (blocked) return blocked;
+  const limited = await aiRateLimit(session, "translate");
+  if (limited) return limited;
   const provider = freeTextProvider();
   if (!provider) return NextResponse.json({ error: "Tradução indisponível: nenhum serviço gratuito de IA está configurado.", code: "no_free_ai" }, { status: 503 });
 
