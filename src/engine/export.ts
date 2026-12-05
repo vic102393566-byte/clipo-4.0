@@ -96,9 +96,9 @@ export async function exportClip(opts: {
         rate = firstSample.sampleRate;
         firstSample.close();
       }
-      const total = Math.ceil(timeline.duration * rate);
-      const L = new Float32Array(total);
-      const R = new Float32Array(total);
+      let total = Math.ceil(timeline.duration * rate);
+      let L = new Float32Array(total);
+      let R = new Float32Array(total);
       for (let i = 0; i < timeline.ranges.length; i++) {
         const range = timeline.ranges[i];
         const outStart = timeline.starts[i];
@@ -136,6 +136,16 @@ export async function exportClip(opts: {
             R[s1 - 1 - k] *= g;
           }
         }
+      }
+
+      // AAC encoders only take 44.1/48 kHz: phone, screen-recorder and TTS audio (8–32 kHz) is
+      // resampled once here, before anything else is mixed at the output rate
+      if (!ENCODER_RATES.includes(rate)) {
+        const up = await resampleStereo(L, R, rate, 48000);
+        L = up.L;
+        R = up.R;
+        rate = 48000;
+        total = L.length;
       }
 
       // voice clean-up before anything is mixed on top (high-pass 85 Hz + 3:1 compression)
@@ -231,6 +241,23 @@ export async function exportClip(opts: {
   } finally {
     input.dispose();
   }
+}
+
+/** Sample rates every AAC/Opus encoder in the browsers accepts. */
+export const ENCODER_RATES = [44100, 48000];
+
+/** High-quality resampling with the browser's own audio engine. */
+async function resampleStereo(L: Float32Array, R: Float32Array, from: number, to: number) {
+  const src = new AudioBuffer({ length: Math.max(1, L.length), numberOfChannels: 2, sampleRate: from });
+  src.copyToChannel(L as Float32Array<ArrayBuffer>, 0);
+  src.copyToChannel(R as Float32Array<ArrayBuffer>, 1);
+  const ctx = new OfflineAudioContext(2, Math.max(1, Math.round((L.length * to) / from)), to);
+  const node = ctx.createBufferSource();
+  node.buffer = src;
+  node.connect(ctx.destination);
+  node.start();
+  const out = await ctx.startRendering();
+  return { L: out.getChannelData(0).slice(), R: out.getChannelData(1).slice() };
 }
 
 export function fileNameFor(clip: Clip) {
