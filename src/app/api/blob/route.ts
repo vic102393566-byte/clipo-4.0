@@ -27,7 +27,8 @@ export async function POST(req: Request) {
         const folder = `u/${userFolder(session.uid)}/`;
         if (!pathname.startsWith(folder)) throw new Error("Caminho inválido");
         return {
-          allowedContentTypes: ["video/*", "image/*", "audio/*"],
+          // explicit list: no SVG/HTML (they could carry scripts)
+          allowedContentTypes: ["video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "video/x-m4v", "video/3gpp", "image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm"],
           maximumSizeInBytes: 4 * 1024 * 1024 * 1024,
           addRandomSuffix: true,
           tokenPayload: JSON.stringify({ uid: session.uid }),
