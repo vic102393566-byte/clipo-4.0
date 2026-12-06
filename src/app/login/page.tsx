@@ -8,7 +8,7 @@ import { safeNextPath } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; motivo?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; motivo?: string; compra?: string; email?: string }> }) {
   const params = await searchParams;
   const motivo = params.motivo;
   // ?next= is attacker-controlled: keep only same-site paths
@@ -18,6 +18,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     ? `https://wa.me/${env.supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Preciso de ajuda com meu acesso ao Clipo.")}`
     : "mailto:suporte@clipo.app";
   const plansUrl = "/assinar";
+  // the Cakto "after purchase" redirect lands here: /login?compra=1 (optionally &email=)
+  const purchase = params.compra !== undefined;
+  const purchaseEmail = typeof params.email === "string" && /^[^@s]{1,64}@[^@s]{1,190}.[^@s]{2,}$/.test(params.email.trim()) ? params.email.trim().toLowerCase() : undefined;
 
   return (
     <main className="relative grid min-h-dvh lg:grid-cols-[1.08fr_1fr]">
@@ -55,10 +58,20 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               Área de membros
             </span>
             <h1 className="text-[2.35rem] font-bold leading-[1.02] tracking-[-0.045em] sm:text-[2.75rem]">
-              Bem-vindo de volta. Bora <span className="hl">viralizar</span>?
+              {purchase ? (
+                <>
+                  Pagamento recebido. Bora <span className="hl">viralizar</span>?
+                </>
+              ) : (
+                <>
+                  Bem-vindo de volta. Bora <span className="hl">viralizar</span>?
+                </>
+              )}
             </h1>
             <p className="mb-8 mt-3 text-[0.975rem] leading-relaxed text-ink-2">
-              Entre com a conta Google ou o e-mail usado na compra. O acesso é liberado automaticamente para quem assina pela Cakto.
+              {purchase
+                ? "Entre com a conta Google ou o e-mail que você usou na compra. Sua assinatura é reconhecida automaticamente, sem cadastro extra."
+                : "Entre com a conta Google ou o e-mail usado na compra. O acesso é liberado automaticamente para quem assina pela Cakto."}
             </p>
 
             <LoginForm
@@ -68,6 +81,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               supportUrl={supportUrl}
               plansUrl={plansUrl}
               notice={notice}
+              purchase={purchase}
+              initialEmail={purchaseEmail}
             />
           </div>
         </div>

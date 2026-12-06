@@ -28,10 +28,18 @@ type Props = {
   supportUrl: string;
   plansUrl: string;
   notice?: string;
+  /** Arrived from the Cakto checkout right after paying: no trial offers, and a missing subscription means "not confirmed yet". */
+  purchase?: boolean;
+  initialEmail?: string;
 };
 
-export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice }: Props) {
-  const [email, setEmail] = useState("");
+// The Cakto webhook usually lands a few seconds after the redirect: say so instead of "no subscription".
+export function pendingPurchaseMessage(email?: string) {
+  return `Ainda não recebemos da Cakto a confirmação do pagamento${email ? ` para ${email}` : ""}. Ela costuma chegar em até 1 minuto. Confira se é o mesmo e-mail da compra e tente de novo em instantes.`;
+}
+
+export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice, purchase = false, initialEmail }: Props) {
+  const [email, setEmail] = useState(initialEmail ?? "");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [trial, setTrial] = useState(false);
@@ -63,14 +71,21 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ credential: resp.credential }),
       });
-      const data = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string; status?: string | null };
+      const data = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string; status?: string | null; email?: string };
       if (data.ok && data.redirect) return finish(data.redirect);
+      const noSubscription = r.status === 403 && data.status === null;
+      if (purchase && noSubscription) {
+        setError(pendingPurchaseMessage(data.email));
+        setLoading(null);
+        return;
+      }
       // a Google account with no subscription at all can start the free trial right here
-      if (!trialRef.current && r.status === 403 && data.status === null) setGoogleTrial(resp.credential);
-      setError(data.error ?? "Não foi possível entrar com o Google.");
+      if (!trialRef.current && noSubscription) setGoogleTrial(resp.credential);
+      // say which Google account was chosen: the usual cause is picking a different one than the purchase e-mail
+      setError(noSubscription && data.email ? `A conta Google ${data.email} não tem assinatura. Se comprou com outro e-mail, escolha a conta dele ou entre com o código abaixo.` : (data.error ?? "Não foi possível entrar com o Google."));
       setLoading(null);
     },
-    [finish],
+    [finish, purchase],
   );
 
   const renderGoogle = useCallback(() => {
@@ -112,13 +127,14 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email }),
     }).catch(() => null);
-    const data = (await r?.json().catch(() => ({}))) as { ok?: boolean; error?: string; step?: string } | undefined;
+    const data = (await r?.json().catch(() => ({}))) as { ok?: boolean; error?: string; step?: string; status?: string | null } | undefined;
     setLoading(null);
     if (data?.ok && data.step === "code") {
       setCode("");
       setStep("code");
       return;
     }
+    if (purchase && !trial && r?.status === 403 && data?.status === null) return setError(pendingPurchaseMessage(email.trim().toLowerCase()));
     setError(data?.error ?? "Algo deu errado. Tente novamente.");
   }
 
@@ -171,6 +187,7 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
               </div>
             )}
           </div>
+          <p className="mt-2 text-center text-xs text-ink-4">Escolha a conta Google com o mesmo e-mail usado na compra.</p>
         </>
       ) : (
         <button
@@ -264,7 +281,7 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
         </form>
       )}
 
-      {step === "email" && (
+      {step === "email" && !purchase && (
         <p className="mt-3 text-center text-xs text-ink-3">
           {trial ? (
             <>

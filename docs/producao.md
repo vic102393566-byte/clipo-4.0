@@ -36,3 +36,12 @@
 2. Variáveis obrigatórias acima.
 3. Exportação: navegadores sem codificador AAC (Chromium de código aberto, Firefox) geram áudio Opus no MP4 — risco de recusa nas redes; solução definitiva é converter no servidor (FFmpeg). No Chrome, a exportação 720p/1080p foi validada (H.264 + AAC 48 kHz, −14 LUFS).
 4. Revisão e aprovação do PR; teste em um deploy de preview (Chrome, Safari e celular; vídeo real com rosto).
+
+## Cakto: webhook e retorno depois da compra
+
+- **Webhook** (nos 3 produtos): `https://<domínio de produção>/api/webhooks/cakto`, com o mesmo segredo de `CAKTO_WEBHOOK_SECRET` da Vercel.
+  A prévia (`*-git-*.vercel.app`) é protegida pela Vercel e devolve 401 para a Cakto. Para testar o webhook na prévia sem tirar a proteção, use o "Protection Bypass for Automation" da Vercel e acrescente `?x-vercel-protection-bypass=<segredo>` à URL do webhook.
+- **Página de obrigado / redirecionamento** (nos 3 produtos): `https://<domínio de produção>/login?compra=1`.
+  Essa página não oferece teste grátis e, se o webhook ainda não chegou, explica a espera em vez de dizer que não há assinatura.
+- **Google OAuth**: em "Origens JavaScript autorizadas" do Client ID, inclua o domínio de produção (e o da prévia, se for testar lá). O login usa o botão do Google em popup, sem URI de redirecionamento.
+- O acesso é ligado ao **e-mail da compra** (sem diferença de maiúsculas). O cliente entra com a conta Google desse e-mail ou com o código de 6 dígitos enviado a ele.

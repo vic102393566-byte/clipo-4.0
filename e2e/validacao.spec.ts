@@ -59,3 +59,22 @@ test.describe("responsividade", () => {
     });
   }
 });
+
+test.describe("retorno da Cakto depois da compra", () => {
+  test("/login?compra=1: sem oferta de teste, espera o webhook e então reconhece a assinatura", async ({ page, request }) => {
+    const email = `e2e-compra-${Date.now()}@example.com`;
+    await page.goto(`/login?compra=1&email=${encodeURIComponent(email)}`);
+    await expect(page.getByRole("heading", { name: /Pagamento recebido/ })).toBeVisible();
+    await expect(page.locator("#email")).toHaveValue(email);
+    await expect(page.getByText("Teste grátis por 24 h")).toHaveCount(0);
+
+    // o cliente chega antes do webhook: a mensagem explica a espera
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page.getByText(/Ainda não recebemos da Cakto/)).toBeVisible();
+
+    const criador = { secret: "e2e-webhook-secret", event: "purchase_approved", data: { customer: { email }, offer: { id: "e2e" }, product: { name: "Clipo Criador" } } };
+    expect((await request.post("/api/webhooks/cakto", { data: criador })).status()).toBe(200);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page.getByText("Enviamos um código de 6 dígitos")).toBeVisible();
+  });
+});
