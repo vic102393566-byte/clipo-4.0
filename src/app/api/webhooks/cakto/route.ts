@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { timingSafeEqual } from "crypto";
+import { createHash, timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { normalizeSecret, parseCakto, secretFingerprint, statusForEvent, type CaktoParsed } from "@/lib/cakto";
@@ -18,6 +18,9 @@ export type WebhookLog = {
   /** why a secret was refused, without the secret: where it came from, its length and a short fingerprint */
   detail?: string;
 };
+
+/** One record per (event, order): a resent or repeated event is answered without applying it again. */
+type ProcessedEvent = { at: string; event: string; orderId?: string; result: string };
 
 function safeEqual(a?: string | null, b?: string | null) {
   a = normalizeSecret(a);
@@ -48,28 +51,33 @@ export async function POST(req: Request) {
   const url = new URL(req.url);
   // without a configured secret, anyone could grant themselves access: only allowed in local
   // development — never on a Vercel deployment (Preview included), whatever NODE_ENV says
-  const secretOk = !env.caktoSecret
+  const configured = normalizeSecret(env.caktoSecret);
+  const secretOk = !configured
     ? process.env.NODE_ENV !== "production" && !process.env.VERCEL
     : safeEqual(parsed.secret, env.caktoSecret) ||
       safeEqual(req.headers.get("x-cakto-secret"), env.caktoSecret) ||
       safeEqual(url.searchParams.get("secret"), env.caktoSecret);
 
   let detail: string | undefined;
-  if (!secretOk && env.caktoSecret) {
+  if (!secretOk) {
     const sources: [string, unknown][] = [["corpo", parsed.secret], ["cabeçalho", req.headers.get("x-cakto-secret")], ["url", url.searchParams.get("secret")]];
     const found = sources.find(([, v]) => normalizeSecret(v));
     const got = normalizeSecret(found?.[1]);
-    const want = normalizeSecret(env.caktoSecret);
-    detail = found
-      ? `chave recebida no ${found[0]}: ${got.length} caracteres, impressão ${secretFingerprint(got)}; configurada na Vercel: ${want.length} caracteres, impressão ${secretFingerprint(want)}`
-      : "nenhuma chave veio no evento (corpo, cabeçalho x-cakto-secret ou ?secret=)";
+    detail = !configured
+      ? "CAKTO_WEBHOOK_SECRET não está configurada neste deployment"
+      : found
+        ? `chave recebida no ${found[0]}: ${got.length} caracteres, impressão ${secretFingerprint(got)}; configurada na Vercel: ${configured.length} caracteres, impressão ${secretFingerprint(configured)}`
+        : "nenhuma chave veio no evento (corpo, cabeçalho x-cakto-secret ou ?secret=)";
     console.warn(`[cakto] webhook recusado: ${detail}`);
   }
 
+  // idempotency: the same event for the same order (a resend, a retry) is applied only once
+  const eventKey = `${parsed.event.toLowerCase()}:${parsed.orderId ? String(parsed.orderId) : createHash("sha256").update(raw).digest("hex").slice(0, 32)}`;
   const status = statusForEvent(parsed.event);
   let result = "ignored";
   if (!secretOk) result = "invalid_secret";
   else if (!parsed.email) result = "missing_email";
+  else if (status && (await db.get<ProcessedEvent>("webhook-events", eventKey))) result = "duplicate";
   else if (status && status !== "active" && (await otherPlanEvent(parsed))) {
     // e.g. the old Criador subscription is cancelled right after an upgrade to Pro: keep the new plan
     result = "ignored_other_plan";
@@ -82,6 +90,7 @@ export async function POST(req: Request) {
     });
     invalidateAccess(parsed.email);
     result = `member_${status}`;
+    await db.put("webhook-events", eventKey, { at: new Date().toISOString(), event: parsed.event, orderId: parsed.orderId, result } satisfies ProcessedEvent);
   }
 
   const log: WebhookLog = {
@@ -97,7 +106,7 @@ export async function POST(req: Request) {
   await db.put("webhooks", log.id, log);
 
   if (!secretOk) {
-    const error = env.caktoSecret ? "secret inválido" : "CAKTO_WEBHOOK_SECRET não configurado";
+    const error = configured ? "secret inválido" : "CAKTO_WEBHOOK_SECRET não configurado";
     return NextResponse.json({ ok: false, error }, { status: 401 });
   }
   return NextResponse.json({ ok: true, result });

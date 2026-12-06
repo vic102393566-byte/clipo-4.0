@@ -51,7 +51,8 @@ export async function GET() {
       const row = { ...(safe ? anonymise(m) : m), usage: { seconds, limitSeconds, costUsd: Math.round((seconds / 3600) * 0.04 * 1000) / 1000, plan: m.status === "trial" ? "Teste grátis" : plan.name } };
       return row;
     }),
-    logs: logs.map((l) => (safe ? { ...l, email: l.email ? mask(l.email) : null, orderId: undefined } : l)),
+    // the key diagnostic (detail) only reaches real administrators
+    logs: logs.map((l) => (safe ? { ...l, email: l.email ? mask(l.email) : null, orderId: undefined, detail: undefined } : l)),
   });
 }
 

@@ -76,3 +76,38 @@ describe("chave secreta da Cakto", () => {
     expect(normalizeSecret(undefined)).toBe("");
   });
 });
+
+describe("eventos repetidos", () => {
+  beforeEach(() => {
+    env.caktoSecret = KEY;
+  });
+
+  it("o mesmo evento reenviado é aplicado uma vez só", async () => {
+    expect((await (await send(event(KEY))).json()).result).toBe("member_active");
+    expect((await (await send(event(KEY))).json()).result).toBe("duplicate");
+    expect((await getMember("cliente@gmail.com"))!.history).toHaveLength(1);
+  });
+
+  it("reenvio antigo da compra não reativa quem foi reembolsado", async () => {
+    await send(event(KEY));
+    await send({ ...event(KEY), event: "refund" });
+    expect((await (await send(event(KEY))).json()).result).toBe("duplicate");
+    expect((await getMember("cliente@gmail.com"))?.status).toBe("refunded");
+  });
+
+  it("evento recusado (401) não conta como processado", async () => {
+    expect((await send(event("errada"))).status).toBe(401);
+    expect((await (await send(event(KEY))).json()).result).toBe("member_active");
+  });
+});
+
+describe("sem chave configurada", () => {
+  it.each(["", "   ", '""'])("valor %j num deploy da Vercel recusa tudo e registra o motivo", async (v) => {
+    env.caktoSecret = v;
+    vi.stubEnv("VERCEL", "1");
+    expect((await send(event(KEY))).status).toBe(401);
+    expect(await getMember("cliente@gmail.com")).toBeNull();
+    expect((await lastLog()).detail).toContain("não está configurada");
+    vi.unstubAllEnvs();
+  });
+});
