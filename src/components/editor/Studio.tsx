@@ -8,6 +8,7 @@ import {
   ArrowClockwise,
   ArrowCounterClockwise,
   ArrowLeft,
+  ArrowsOut,
   CaretLeft,
   CaretRight,
   Check,
@@ -34,13 +35,14 @@ import { captionFontClass } from "@/engine/captionFonts";
 import { markExported, publicationFromSend, reviewOf, setPublication, toggleApprove } from "@/engine/clipState";
 import type { CaptionFont } from "@/engine/captions";
 import { outputSize, overlayTimes, resolveFonts } from "@/engine/compose";
-import { musicPreviewUrl } from "@/engine/music";
 import { scoreLevel } from "@/engine/scoring";
 import type { Clip, ClipEdits, Format } from "@/engine/types";
 import { cn, fmt } from "@/lib/utils";
 import { ExportDialog } from "./ExportDialog";
 import { AudioPanel, CaptionsPanel, EditPanel, FramePanel, HookPanel, StylePanel, TrimPanel } from "./Panels";
 import { segmentsOf, Timeline } from "./Timeline";
+import { ClipWatch } from "@/components/player/ClipWatch";
+import { useClipAudio } from "./useClipAudio";
 import { useClipPlayer } from "./useClipPlayer";
 
 const TABS = [
@@ -125,6 +127,8 @@ function StudioInner({
   const [safe, setSafe] = useState(false);
   const [uiOverlay, setUiOverlay] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [volume, setVol] = useState(1);
+  const [watching, setWatching] = useState(false);
   const [exportOpen, setExportOpen] = useState(search.get("exportar") === "1");
   const [selected, setSelected] = useState<number | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -264,66 +268,8 @@ function StudioInner({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle, doUndo, doRedo, seekOut, tOut, duration, split, selected, segments, removeSegment, restoreSegment]);
 
-  // ---------- music preview, synced to the player ----------
-  const musicRef = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => {
-    const id = clip.edits.music.track;
-    const remote = clip.edits.music.url;
-    musicRef.current?.pause();
-    musicRef.current = null;
-    if (!id && !remote) return;
-    let alive = true;
-    let url = "";
-    musicPreviewUrl(id ?? "", duration + 1, remote).then((u) => {
-      if (!alive) return URL.revokeObjectURL(u);
-      url = u;
-      const a = new Audio(u);
-      a.loop = true;
-      musicRef.current = a;
-    });
-    return () => {
-      alive = false;
-      musicRef.current?.pause();
-      if (url && url.startsWith("blob:")) URL.revokeObjectURL(url);
-    };
-  }, [clip.edits.music.track, clip.edits.music.url, duration]);
-
-  // ---------- AI narration preview (first seconds), original audio dips under it ----------
-  const voiceRef = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => {
-    voiceRef.current?.pause();
-    voiceRef.current = clip.edits.voice?.url ? new Audio(clip.edits.voice.url) : null;
-    return () => voiceRef.current?.pause();
-  }, [clip.edits.voice?.url]);
-  useEffect(() => {
-    const a = voiceRef.current;
-    const vo = clip.edits.voice;
-    const speaking = !!a && !!vo && playing && !muted && tOut < vo.duration;
-    setVolume(speaking ? 0.3 : 1);
-    if (!a || !vo) return;
-    if (speaking) {
-      a.volume = Math.min(1, vo.volume);
-      if (Math.abs(a.currentTime - tOut) > 0.3) a.currentTime = tOut;
-      if (a.paused) void a.play().catch(() => {});
-    } else if (!a.paused) a.pause();
-  }, [playing, tOut, muted, clip.edits.voice, setVolume]);
-
-  useEffect(() => {
-    const a = musicRef.current;
-    if (!a) return;
-    if (playing && !muted) {
-      if (Math.abs(a.currentTime - tOut) > 0.35) a.currentTime = tOut % Math.max(1, a.duration || duration);
-      if (a.paused) void a.play().catch(() => {});
-      const speaking = scene?.pages.some((p) =>
-        p.words.some((w) => {
-          const o = scene.timeline.toOutput(w.s);
-          const o2 = scene.timeline.toOutput(w.e);
-          return o !== null && o2 !== null && tOut >= o && tOut <= o2;
-        }),
-      );
-      a.volume = Math.min(1, clip.edits.music.volume * (clip.edits.music.duck && speaking ? 0.35 : 1) * 1.6);
-    } else if (!a.paused) a.pause();
-  }, [playing, tOut, muted, scene, clip.edits.music, duration]);
+  // ---------- music and narration, synced to the player ----------
+  useClipAudio({ clip, scene, playing, tOut, duration, muted, volume, setVideoVolume: setVolume });
 
   // ---------- drag captions, CTA and hook on the preview ----------
   type DragTarget = "caption" | "cta" | "hook";
@@ -576,8 +522,22 @@ function StudioInner({
               {fmt.time(tOut)} / {fmt.time(duration)}
             </span>
             <input type="range" className="range flex-1" min={0} max={duration} step={0.01} value={Math.min(tOut, duration)} onChange={(e) => seekOut(Number(e.target.value))} aria-label="Posição" />
-            <button type="button" onClick={() => setMuted((m) => !m)} className="btn btn-soft btn-icon btn-sm" aria-label="Som">
+            <button type="button" onClick={() => setMuted((m) => !m)} className="btn btn-soft btn-icon btn-sm" aria-label={muted ? "Ativar som" : "Silenciar"}>
               {muted ? <SpeakerSlash className="size-4" /> : <SpeakerHigh className="size-4" />}
+            </button>
+            <input type="range" className="range hidden w-20 sm:block" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => (setVol(Number(e.target.value)), setMuted(Number(e.target.value) === 0))} aria-label="Volume" />
+            <button
+              type="button"
+              onClick={() => {
+                if (playing) toggle();
+                setWatching(true);
+              }}
+              disabled={!fileUrl}
+              className="btn btn-soft btn-icon btn-sm"
+              aria-label="Assistir em tela cheia"
+              title="Assistir o resultado em tela cheia"
+            >
+              <ArrowsOut className="size-4" />
             </button>
             <button type="button" onClick={() => setSafe((s) => !s)} className={cn("btn btn-icon btn-sm hidden sm:inline-flex", safe ? "bg-butter-soft text-butter" : "btn-soft")} aria-label="Áreas seguras" title="Áreas seguras">
               <FrameCorners className="size-4" />
@@ -636,6 +596,8 @@ function StudioInner({
           onRestore={restoreSegment}
         />
       </footer>
+
+      <ClipWatch open={watching} onClose={() => setWatching(false)} project={project} clip={clip} fileUrl={fileUrl} fonts={fonts} startFullscreen />
 
       <ExportDialog
         open={exportOpen}

@@ -27,6 +27,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useClipPlayer } from "@/components/editor/useClipPlayer";
+import { ClipWatch } from "@/components/player/ClipWatch";
 import { useToast } from "@/components/ui/Toast";
 import { sentences } from "@/engine/analysis";
 import { captionFontClass } from "@/engine/captionFonts";
@@ -601,6 +602,7 @@ function ClipCard({
   onFeedback: (f: "up" | "down") => void;
 }) {
   const [why, setWhy] = useState(false);
+  const [watching, setWatching] = useState(false);
   const review = reviewOf(clip);
   const pub = publicationOf(clip);
   const exported = isExported(clip);
@@ -654,13 +656,18 @@ function ClipCard({
           <span className="ml-auto rounded-full bg-black/55 px-2 py-0.5 font-mono text-[11px] text-white backdrop-blur">{fmt.time(duration)}</span>
         </div>
 
-        {!hovered && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity group-hover/card:opacity-100">
-            <span className="grid size-11 place-items-center rounded-full bg-black/50 text-white backdrop-blur">
-              <Play weight="fill" className="size-5" />
-            </span>
-          </div>
-        )}
+        {/* "Assistir": the finished clip, without opening the editor or downloading */}
+        <button
+          type="button"
+          onClick={() => {
+            onHover(false);
+            setWatching(true);
+          }}
+          className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full bg-black/55 py-2 pl-3 pr-4 text-sm font-semibold text-white backdrop-blur transition-opacity hover:bg-black/70 md:opacity-0 md:group-hover/card:opacity-100 md:focus-visible:opacity-100"
+          aria-label={`Assistir ${clip.title}`}
+        >
+          <Play weight="fill" className="size-4" /> Assistir
+        </button>
 
         {/* quick actions */}
         <div className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded-full bg-black/55 p-1 text-white opacity-100 backdrop-blur-md transition-opacity md:opacity-0 md:group-hover/card:opacity-100">
@@ -696,6 +703,7 @@ function ClipCard({
           )}
         </div>
       </div>
+      <ClipWatch open={watching} onClose={() => setWatching(false)} project={project} clip={clip} fileUrl={fileUrl} fonts={fonts} renderedUrl={clip.exportUrl} />
 
       <div className="mt-3 flex items-start gap-3">
         <span className="flex shrink-0 flex-col items-center" title="Nota de 0 a 100 — veja “Por que esta nota?”">
