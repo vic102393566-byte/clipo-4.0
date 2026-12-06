@@ -6,6 +6,7 @@ import { CheckCircle, CloudCheck, CloudArrowUp, DownloadSimple, Export, ShareNet
 import type { CaptionFont } from "@/engine/captions";
 import { cloudEnabled, resolveCloudUrl, uploadToCloud } from "@/engine/cloud";
 import { exportClip, fileNameFor, type ExportQuality } from "@/engine/export";
+import { renderIsCurrent, renderSignature } from "@/engine/renderCache";
 import { getFile } from "@/engine/store";
 import type { Clip, Project } from "@/engine/types";
 import { askPermission, notify } from "@/lib/notify";
@@ -26,7 +27,8 @@ export function ExportDialog({
   project: Project;
   clip: Clip;
   fonts: Record<CaptionFont, string> | null;
-  onDone: (exportUrl?: string) => void;
+  /** rendered (and, with a cloud, saved there with the settings it was made from) */
+  onDone: (exportUrl?: string, render?: { sig: string; quality: ExportQuality }) => void;
   onPublished?: (when: string | null, platforms: string[], post?: PublishedInfo) => void;
 }) {
   const [quality, setQuality] = useState<ExportQuality>("1080");
@@ -39,6 +41,28 @@ export function ExportDialog({
   const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string; error?: string }>({ status: "off", progress: 0 });
   const abortRef = useRef<AbortController | null>(null);
   const started = useRef(0);
+  const sigRef = useRef<string | null>(null);
+  // a file already in the cloud with exactly these edits and quality: download it, no new render
+  const [cloudCurrent, setCloudCurrent] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void renderSignature(project, clip, quality).then((sig) => alive && setCloudCurrent(renderIsCurrent(clip, sig)));
+    return () => {
+      alive = false;
+    };
+  }, [open, project, clip, quality]);
+
+  async function downloadFromCloud(url: string) {
+    // a temporary link answered as "attachment": the browser saves the file in Downloads itself
+    const link = await resolveCloudUrl(url, true);
+    const a = document.createElement("a");
+    a.href = link;
+    a.rel = "noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
 
   useEffect(() => {
     if (!open) {
@@ -62,7 +86,7 @@ export function ExportDialog({
     try {
       const url = await uploadToCloud("exports", `${project.id}-${clip.id}-${fileNameFor(clip)}`, blob, (p) => setCloud({ status: "uploading", progress: p }));
       setCloud({ status: "done", progress: 1, url });
-      onDone(url);
+      onDone(url, sigRef.current ? { sig: sigRef.current, quality } : undefined);
     } catch (err) {
       setCloud({ status: "error", progress: 0, error: err instanceof Error ? err.message : undefined });
     }
@@ -75,6 +99,8 @@ export function ExportDialog({
     void askPermission();
     started.current = performance.now();
     setEta(null);
+    // what this render is made from, taken before it starts (edits may change meanwhile)
+    sigRef.current = await renderSignature(project, clip, quality);
     const ac = new AbortController();
     abortRef.current = ac;
     try {
@@ -163,10 +189,19 @@ export function ExportDialog({
                     </button>
                   ))}
                 </div>
-                <button type="button" onClick={run} disabled={!fonts} className="btn btn-primary btn-lg mt-5 w-full">
-                  <Export weight="bold" className="size-5" /> Exportar MP4
-                </button>
-                {clip.exportUrl && (
+                {cloudCurrent && clip.exportUrl ? (
+                  <>
+                    <button type="button" onClick={() => void downloadFromCloud(clip.exportUrl!)} className="btn btn-primary btn-lg mt-5 w-full">
+                      <DownloadSimple weight="bold" className="size-5" /> Baixar MP4 já pronto ({quality}p)
+                    </button>
+                    <p className="mt-2 text-center text-xs text-ink-4">Este corte já está salvo na sua nuvem com estas edições — não precisa renderizar de novo.</p>
+                  </>
+                ) : (
+                  <button type="button" onClick={run} disabled={!fonts} className="btn btn-primary btn-lg mt-5 w-full">
+                    <Export weight="bold" className="size-5" /> Exportar MP4
+                  </button>
+                )}
+                {clip.exportUrl && !cloudCurrent && (
                   <button
                     type="button"
                     onClick={() => {
@@ -182,7 +217,7 @@ export function ExportDialog({
                     }}
                     className="btn btn-ghost btn-sm mt-2 w-full"
                   >
-                    <CloudCheck className="size-4" /> Abrir a última exportação salva
+                    <CloudCheck className="size-4" /> Abrir a versão salva antes das últimas mudanças
                   </button>
                 )}
               </>

@@ -54,3 +54,42 @@ Sem essa regra, o envio direto falha com erro de CORS. O processamento local do 
 - **R2:** as 5 variáveis do R2 no ambiente usado (Preview e, quando for a hora, Production).
 - **`CRON_SECRET`:** opcional, para o job diário. Sem ela, o job recusa a execução e a limpeza continua acontecendo a cada consulta de uso.
 - **`R2_CAP_GB`:** opcional. O padrão é 9.
+
+## Publicar sem baixar (dezembro de 2026)
+
+Fluxo: gerar cortes → **Assistir** → **Publicar ou agendar** → escolher redes → publicar/agendar. Nada é salvo em Downloads.
+
+1. O MP4 é montado no navegador do membro (mesmo motor da exportação) e enviado direto ao bucket privado por um link assinado (`/api/storage/upload` → `PUT` no R2 → `/api/storage/complete`). A cota de 9 GB e as reservas continuam valendo.
+2. O arquivo guarda uma **assinatura** (`exportSig`: SHA-256 do que muda a imagem e o som — trecho, edições, palavras, enquadramento, qualidade). Abrir "Publicar" de novo sem mudanças reaproveita o arquivo, sem renderizar nem enviar de novo. Aprovar, agendar, dar nota ou renomear não muda a assinatura.
+3. A publicação envia ao Zernio só a referência `r2://…`; o servidor gera um link GET temporário (7 dias) para a rede buscar o vídeo. O bucket continua privado.
+4. Ao renderizar uma versão nova, a anterior é apagada do bucket — **exceto** se um post agendado ou em processamento ainda depende dela. Excluir o corte também apaga o MP4 dele.
+5. "Baixar para o aparelho" é opcional e usa um link temporário com `Content-Disposition: attachment`, que salva o arquivo em Downloads de verdade (o antigo `<a download>` com blob falhava no iPhone e em navegadores dentro de apps).
+
+## Processamento 100% na nuvem (estudo — nada contratado)
+
+Hoje a renderização roda no navegador; o R2 só **guarda** arquivos, não processa. Por isso a aba precisa ficar aberta até o vídeo ir para a nuvem (em média ~18 s para um corte de 30 s em 1080p num desktop; mais lento em celulares). Depois disso, publicação e agendamento independem do aparelho.
+
+**Por que não usar as funções da Vercel:** renderizar vídeo com legendas animadas exige minutos de CPU, FFmpeg/navegador sem interface e vários GB de disco temporário. As funções têm limite de tempo por execução, de memória e de tamanho do pacote, e são cobradas por GB-hora — um corte poderia estourar o limite ou gerar custo fora da franquia. Não foi feito.
+
+**Arquitetura proposta (para aprovação):**
+
+```
+navegador ──(original já está no R2)──► fila (registro no banco: "render pedido")
+                                            │
+                          worker dedicado (container Linux: Node + Chromium sem interface + FFmpeg)
+                          1. baixa o original do R2 (link assinado)
+                          2. renderiza com o MESMO motor do navegador (mesmo resultado visual)
+                          3. envia o MP4 ao R2, grava a assinatura, marca "pronto"
+                                            │
+                          a publicação/agendamento segue igual (Zernio busca do R2)
+```
+
+Opções e estimativas (preços públicos aproximados — **conferir antes de contratar**):
+
+| Opção | Custo estimado | Observações |
+|---|---|---|
+| VPS fixo pequeno (2–4 vCPU, 4–8 GB) | ~US$ 5–25/mês | Custo previsível; ~1–2 min por corte; fila serial |
+| Container sob demanda (ex.: Cloud Run / Fly Machines) | centavos por corte; ~US$ 0 parado | Escala sozinho; exige limite de gasto configurado |
+| Serviço de render gerenciado | por minuto de vídeo | Mais caro; dependência externa |
+
+R2 não cobra saída de dados; o tráfego worker ↔ R2 só gera operações (frações de centavo por mil). Recomendação: começar por um VPS fixo com limite de concorrência = 1, mantendo a renderização no navegador como padrão e a nuvem como opção — custo teto conhecido. **Pendente de aprovação do responsável; nenhum serviço foi contratado.**

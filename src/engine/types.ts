@@ -125,8 +125,13 @@ export type Clip = {
   feedback?: "up" | "down";
   scheduledAt?: string;
   platforms?: string[];
+  /** the rendered file in the member's private cloud (r2://...) or Blob URL */
   exportUrl?: string;
+  /** when it was rendered (not when it was downloaded) */
   exportedAt?: string;
+  /** what that render was made from (engine/renderCache.ts): the same signature reuses it */
+  exportSig?: string;
+  exportQuality?: "720" | "1080";
   edits: ClipEdits;
 };
 

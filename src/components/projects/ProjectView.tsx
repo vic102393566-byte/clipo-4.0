@@ -8,7 +8,6 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowCounterClockwise,
   ArrowLeft,
-  CalendarPlus,
   CaretDown,
   Check,
   CloudArrowUp,
@@ -16,6 +15,7 @@ import {
   DeviceMobile,
   DownloadSimple,
   MagnifyingGlass,
+  PaperPlaneTilt,
   PencilSimple,
   Play,
   Plus,
@@ -28,13 +28,16 @@ import {
 } from "@phosphor-icons/react";
 import { useClipPlayer } from "@/components/editor/useClipPlayer";
 import { ClipWatch } from "@/components/player/ClipWatch";
+import { PublishDialog } from "@/components/publish/PublishDialog";
 import { useToast } from "@/components/ui/Toast";
 import { sentences } from "@/engine/analysis";
 import { captionFontClass } from "@/engine/captionFonts";
 import type { CaptionFont } from "@/engine/captions";
 import { outputSize, resolveFonts } from "@/engine/compose";
-import { cloudEnabled } from "@/engine/cloud";
-import { deleteClip, inTab, isExported, publicationOf, reconcile, reviewOf, setReview, toggleApprove, type ClipTab } from "@/engine/clipState";
+import { cloudEnabled, deleteCloudFile } from "@/engine/cloud";
+import { deleteClip, inTab, isExported, markRendered, publicationFromSend, publicationOf, reconcile, reviewOf, setPublication, setReview, toggleApprove, type ClipTab } from "@/engine/clipState";
+import type { CloudRender } from "@/engine/cloudRender";
+import { canDropRender } from "@/engine/renderCache";
 import { clipAt } from "@/engine/hooks";
 import { LANGUAGES, languageLabel } from "@/engine/language";
 import { translationSegments, type TranslatedSegment } from "@/engine/translate";
@@ -53,7 +56,7 @@ import { useProject } from "./useProjects";
 const TABS: { id: ClipTab; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "approved", label: "Aprovados" },
-  { id: "exported", label: "Exportados" },
+  { id: "exported", label: "Renderizados" },
   { id: "scheduled", label: "Agendados" },
   { id: "published", label: "Publicados" },
   { id: "failed", label: "Falhas" },
@@ -361,12 +364,23 @@ export function ProjectView({ id }: { id: string }) {
                     if (!r.ok) error = r.error;
                   });
                   if (error) toast({ title: "Não foi possível excluir", body: error, tone: "error" });
-                  else toast({ title: "Corte excluído", tone: "info" });
+                  else {
+                    // its rendered file leaves the cloud too (frees the member's space)
+                    void deleteCloudFile(clip.exportUrl);
+                    toast({ title: "Corte excluído", tone: "info" });
+                  }
                 }}
                 onFeedback={(f) => {
                   updateClip(clip.id, (c) => void (c.feedback = c.feedback === f ? undefined : f));
                   toast({ title: "Obrigado pelo feedback", body: "O Clipo usa isso para afinar os próximos cortes.", tone: "info" });
                 }}
+                onRendered={(r) => {
+                  // the file it replaces is deleted unless a scheduled post still points at it
+                  const dropOld = r.previous && canDropRender(clip);
+                  updateClip(clip.id, (c) => void markRendered(c, r));
+                  if (dropOld) void deleteCloudFile(r.previous);
+                }}
+                onPublished={(when, platforms, post) => updateClip(clip.id, (c) => void setPublication(c, publicationFromSend(when, platforms, post)))}
               />
             ))}
           </AnimatePresence>
@@ -587,6 +601,8 @@ function ClipCard({
   onRecover,
   onDelete,
   onFeedback,
+  onRendered,
+  onPublished,
 }: {
   project: Project;
   clip: Clip;
@@ -600,9 +616,12 @@ function ClipCard({
   onRecover: () => void;
   onDelete: () => void;
   onFeedback: (f: "up" | "down") => void;
+  onRendered: (r: CloudRender) => void;
+  onPublished: (when: string | null, platforms: string[], post?: { postId: string; status: string }) => void;
 }) {
   const [why, setWhy] = useState(false);
   const [watching, setWatching] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const review = reviewOf(clip);
   const pub = publicationOf(clip);
   const exported = isExported(clip);
@@ -636,7 +655,12 @@ function ClipCard({
                 {review === "approved" ? "aprovado" : "rejeitado"}
               </span>
             )}
-            {exported && review !== "rejected" && <span className="rounded-full bg-butter px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#120d07]">exportado</span>}
+            {exported && review !== "rejected" && (
+              // "rendered" is not "downloaded": the file is in the cloud (or was made on this device), not necessarily in Downloads
+              <span className="rounded-full bg-butter px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#120d07]" title={clip.exportUrl ? "Vídeo pronto guardado na sua nuvem do Clipo" : "Vídeo renderizado neste aparelho"}>
+                {clip.exportUrl ? "na nuvem" : "renderizado"}
+              </span>
+            )}
             {pub && review !== "rejected" && (
               <span
                 title={pub.error ?? undefined}
@@ -675,11 +699,11 @@ function ClipCard({
             <PencilSimple className="size-4" />
           </Link>
           {review !== "rejected" && (
-            <Link href={`/agenda?projeto=${project.id}&corte=${clip.id}`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Agendar" title="Agendar ou publicar">
-              <CalendarPlus className="size-4" />
-            </Link>
+            <button type="button" onClick={() => setPublishing(true)} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Publicar ou agendar" title="Publicar ou agendar (sem baixar)">
+              <PaperPlaneTilt className="size-4" />
+            </button>
           )}
-          <Link href={`/studio/${project.id}/${clip.id}?exportar=1`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Exportar">
+          <Link href={`/studio/${project.id}/${clip.id}?exportar=1`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Baixar MP4" title="Baixar o MP4 para o aparelho (opcional)">
             <DownloadSimple className="size-4" />
           </Link>
           {review === "rejected" ? (
@@ -704,6 +728,7 @@ function ClipCard({
         </div>
       </div>
       <ClipWatch open={watching} onClose={() => setWatching(false)} project={project} clip={clip} fileUrl={fileUrl} fonts={fonts} renderedUrl={clip.exportUrl} />
+      <PublishDialog open={publishing} onClose={() => setPublishing(false)} project={project} clip={clip} onRendered={onRendered} onPublished={onPublished} />
 
       <div className="mt-3 flex items-start gap-3">
         <span className="flex shrink-0 flex-col items-center" title="Nota de 0 a 100 — veja “Por que esta nota?”">

@@ -21,6 +21,7 @@ import {
   Lightning,
   MagicWand,
   MusicNotes,
+  PaperPlaneTilt,
   Pause,
   Play,
   Scissors,
@@ -32,7 +33,10 @@ import { useSize } from "@/components/charts/useSize";
 import { useProject, type SourceState } from "@/components/projects/useProjects";
 import { useToast } from "@/components/ui/Toast";
 import { captionFontClass } from "@/engine/captionFonts";
-import { markExported, publicationFromSend, reviewOf, setPublication, toggleApprove } from "@/engine/clipState";
+import { markExported, markRendered, publicationFromSend, reviewOf, setPublication, toggleApprove } from "@/engine/clipState";
+import { deleteCloudFile } from "@/engine/cloud";
+import { canDropRender } from "@/engine/renderCache";
+import { PublishDialog } from "@/components/publish/PublishDialog";
 import type { CaptionFont } from "@/engine/captions";
 import { outputSize, overlayTimes, resolveFonts } from "@/engine/compose";
 import { scoreLevel } from "@/engine/scoring";
@@ -129,6 +133,7 @@ function StudioInner({
   const [muted, setMuted] = useState(false);
   const [volume, setVol] = useState(1);
   const [watching, setWatching] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [exportOpen, setExportOpen] = useState(search.get("exportar") === "1");
   const [selected, setSelected] = useState<number | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -391,8 +396,11 @@ function StudioInner({
         <button type="button" onClick={approve} className={cn("btn btn-sm hidden sm:inline-flex", approved ? "bg-mint-soft text-mint" : "btn-ghost")} title={approved ? "Clique para desfazer a aprovação" : undefined}>
           <Check weight="bold" className="size-4" /> {approved ? "Aprovado" : "Aprovar"}
         </button>
-        <button type="button" onClick={() => setExportOpen(true)} disabled={!fileUrl} className="btn btn-primary btn-sm">
-          <Export weight="bold" className="size-4" /> Exportar
+        <button type="button" onClick={() => setExportOpen(true)} disabled={!fileUrl} className="btn btn-soft btn-sm" title="Baixar o MP4 para o aparelho (opcional)">
+          <Export weight="bold" className="size-4" /> <span className="hidden sm:inline">Baixar</span>
+        </button>
+        <button type="button" onClick={() => setPublishing(true)} className="btn btn-primary btn-sm" title="Publicar ou agendar sem baixar">
+          <PaperPlaneTilt weight="fill" className="size-4" /> Publicar
         </button>
       </header>
 
@@ -599,13 +607,33 @@ function StudioInner({
 
       <ClipWatch open={watching} onClose={() => setWatching(false)} project={project} clip={clip} fileUrl={fileUrl} fonts={fonts} startFullscreen />
 
+      <PublishDialog
+        open={publishing}
+        onClose={() => setPublishing(false)}
+        project={project}
+        clip={clip}
+        onRendered={(r) => {
+          const dropOld = r.previous && canDropRender(clip);
+          updateClip(clip.id, (c) => void markRendered(c, r));
+          if (dropOld) void deleteCloudFile(r.previous);
+        }}
+        onPublished={(when, platforms, post) => updateClip(clip.id, (c) => void setPublication(c, publicationFromSend(when, platforms, post)))}
+      />
+
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         project={project}
         clip={clip}
         fonts={fonts}
-        onDone={(exportUrl) => updateClip(clip.id, (c) => void markExported(c, exportUrl))}
+        onDone={(exportUrl, render) => {
+          if (exportUrl && render) {
+            const previous = clip.exportUrl && clip.exportUrl !== exportUrl ? clip.exportUrl : undefined;
+            const dropOld = previous && canDropRender(clip);
+            updateClip(clip.id, (c) => void markRendered(c, { url: exportUrl, ...render }));
+            if (dropOld) void deleteCloudFile(previous);
+          } else updateClip(clip.id, (c) => void markExported(c, exportUrl));
+        }}
         onPublished={(when, platforms, post) => updateClip(clip.id, (c) => void setPublication(c, publicationFromSend(when, platforms, post)))}
       />
     </div>
