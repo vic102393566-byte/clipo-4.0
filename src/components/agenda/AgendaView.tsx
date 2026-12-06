@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowSquareOut, CaretLeft, CaretRight, Export, Info, Trash, X } from "@phosphor-icons/react";
-import { PublishPanel } from "@/components/editor/PublishPanel";
+import { ArrowSquareOut, CaretLeft, CaretRight, Info, Trash, X } from "@phosphor-icons/react";
+import { PublishDialog } from "@/components/publish/PublishDialog";
+import { deleteCloudFile } from "@/engine/cloud";
+import { canDropRender } from "@/engine/renderCache";
+import { monthFromParam } from "@/lib/schedule";
 import { useProjects } from "@/components/projects/useProjects";
 import { BrandLogo, brandOf } from "@/components/ui/BrandLogo";
 import { useToast } from "@/components/ui/Toast";
-import { publicationFromSend, readyToSchedule, reconcile, setPublication } from "@/engine/clipState";
+import { markRendered, publicationFromSend, readyToSchedule, reconcile, setPublication } from "@/engine/clipState";
 import { getProject, saveProject } from "@/engine/store";
 import type { Clip, Project } from "@/engine/types";
 import { HOOKS } from "@/lib/social";
@@ -92,15 +95,26 @@ export function AgendaView({ demo }: { demo: boolean }) {
     void Promise.resolve().then(load);
   }, [load]);
 
-  // deep link from a clip card
+  // deep link from a clip card: opened once per link (saving the project must not reopen it)
+  const handledLink = useRef<string | null>(null);
   useEffect(() => {
     const pid = search.get("projeto");
     const cid = search.get("corte");
-    if (!pid || !cid || !projects) return;
+    const key = search.toString();
+    if (!pid || !cid || !projects || handledLink.current === key) return;
     const project = projects.find((p) => p.id === pid);
     const clip = project?.clips.find((c) => c.id === cid);
-    if (project && clip) void Promise.resolve().then(() => setScheduling({ project, clip }));
+    if (!project || !clip) return;
+    handledLink.current = key;
+    void Promise.resolve().then(() => setScheduling({ project, clip }));
   }, [search, projects]);
+
+  // "Ver na agenda": the month of the post, and the post itself once the list has it
+  const shownPost = useRef<string | null>(null);
+  useEffect(() => {
+    const month = monthFromParam(search.get("mes"));
+    if (month) void Promise.resolve().then(() => setCursor(month));
+  }, [search]);
 
   const queue = useMemo(
     () => (projects ?? []).flatMap((p) => p.clips.filter(readyToSchedule).map((c) => ({ project: p, clip: c }))),
@@ -133,8 +147,18 @@ export function AgendaView({ demo }: { demo: boolean }) {
     });
   }, [cursor]);
 
+  useEffect(() => {
+    const id = search.get("post");
+    if (!id || shownPost.current === id) return;
+    const it = items.find((x) => x.id === id);
+    if (!it) return;
+    shownPost.current = id;
+    void Promise.resolve().then(() => setOpen(it));
+  }, [search, items]);
+
   const today = new Date().toDateString();
-  const upcoming = items.filter((i) => i.at > new Date()).length;
+  // only posts still waiting count as scheduled (a canceled or failed one is not)
+  const upcoming = items.filter((i) => i.at > new Date() && i.status === "scheduled").length;
 
   async function cancel(item: Item) {
     if (!item.post || !confirm("Cancelar este agendamento? O post não será publicado.")) return;
@@ -233,15 +257,9 @@ export function AgendaView({ demo }: { demo: boolean }) {
                       {HOOKS[clip.hook].label} · {clip.edits.format}
                     </p>
                   </div>
-                  {clip.exportUrl ? (
-                    <button type="button" onClick={() => setScheduling({ project, clip })} className="btn btn-primary btn-sm shrink-0">
-                      Agendar
-                    </button>
-                  ) : (
-                    <Link href={`/studio/${project.id}/${clip.id}?exportar=1`} className="btn btn-soft btn-sm shrink-0" title="Exporte o corte para poder publicar">
-                      <Export className="size-4" /> Exportar
-                    </Link>
-                  )}
+                  <button type="button" onClick={() => setScheduling({ project, clip })} className="btn btn-primary btn-sm shrink-0">
+                    Agendar
+                  </button>
                 </li>
               ))}
             </ul>
@@ -249,31 +267,13 @@ export function AgendaView({ demo }: { demo: boolean }) {
           <div className="mt-auto pt-5">
             <div className="flex gap-2 rounded-2xl bg-surface-2 p-3 text-xs text-ink-3">
               <Info className="mt-0.5 size-4 shrink-0" />
-              Para agendar, o corte precisa estar exportado (ele fica salvo na sua nuvem). A publicação usa o login oficial de cada rede, feito em Conexões.
+              Não precisa baixar nada: ao agendar, o Clipo prepara o vídeo e guarda na sua nuvem privada. Depois disso a publicação sai na hora marcada, mesmo com o aparelho desligado. A publicação usa o login oficial de cada rede, feito em Conexões.
             </div>
           </div>
         </aside>
       </div>
 
       <AnimatePresence>
-        {scheduling && (
-          <Sheet title="Agendar publicação" subtitle={scheduling.clip.title} onClose={() => setScheduling(null)}>
-            <PublishPanel
-              project={scheduling.project}
-              clip={scheduling.clip}
-              videoUrl={scheduling.clip.exportUrl ?? null}
-              defaultSchedule
-              onPublished={async (when, platforms, post) => {
-                const p = (await getProject(scheduling.project.id)) ?? structuredClone(scheduling.project);
-                const c = p.clips.find((x) => x.id === scheduling.clip.id);
-                if (c) setPublication(c, publicationFromSend(when, platforms, post));
-                await saveProject(p);
-                if (when) setCursor(new Date(new Date(when).getFullYear(), new Date(when).getMonth(), 1));
-                void load();
-              }}
-            />
-          </Sheet>
-        )}
         {open && (
           <Sheet title={open.demo ? "Exemplo" : STATUS[open.status]?.label ?? open.status} subtitle={open.title} onClose={() => setOpen(null)}>
             <p className="mt-3 text-sm text-ink-3">
@@ -310,6 +310,33 @@ export function AgendaView({ demo }: { demo: boolean }) {
           </Sheet>
         )}
       </AnimatePresence>
+
+      {scheduling && (
+        <PublishDialog
+          open
+          onClose={() => setScheduling(null)}
+          project={scheduling.project}
+          clip={scheduling.clip}
+          defaultSchedule
+          onRendered={async (r) => {
+            const p = (await getProject(scheduling.project.id)) ?? structuredClone(scheduling.project);
+            const c = p.clips.find((x) => x.id === scheduling.clip.id);
+            if (!c) return;
+            const dropOld = r.previous && canDropRender(c);
+            markRendered(c, r);
+            await saveProject(p);
+            if (dropOld) void deleteCloudFile(r.previous);
+          }}
+          onPublished={async (when, platforms, post) => {
+            const p = (await getProject(scheduling.project.id)) ?? structuredClone(scheduling.project);
+            const c = p.clips.find((x) => x.id === scheduling.clip.id);
+            if (c) setPublication(c, publicationFromSend(when, platforms, post));
+            await saveProject(p);
+            if (when) setCursor(new Date(new Date(when).getFullYear(), new Date(when).getMonth(), 1));
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

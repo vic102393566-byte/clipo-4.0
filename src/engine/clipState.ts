@@ -147,7 +147,9 @@ export function publicationFromPost(post: RemotePostLike, now = Date.now()): Pub
     const status = normalizeStatus(x.status || post.status, post.scheduledFor, now);
     return { platform: x.platform, status, url: x.url, error: status === "failed" ? friendlyError(x.error ?? "", x.platform) : null };
   });
-  const status = aggregateStatus(results, normalizeStatus(post.status, post.scheduledFor, now));
+  const postStatus = normalizeStatus(post.status, post.scheduledFor, now);
+  // a canceled post stays canceled even if its per-network entries still read "scheduled"
+  const status = postStatus === "canceled" ? "canceled" : aggregateStatus(results, postStatus);
   return {
     postId: post.id,
     status,

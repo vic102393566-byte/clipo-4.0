@@ -104,6 +104,11 @@ describe("estados de publicação", () => {
     expect(friendlyError("algo estranho", "youtube")).toBe("YouTube: algo estranho");
   });
 
+  it("post cancelado não volta a aparecer como agendado, mesmo se a rede ainda listar \"scheduled\"", () => {
+    const pub = publicationFromPost({ ...post("cancelled"), scheduledFor: "2030-01-01T00:00:00Z", platforms: [{ platform: "youtube", status: "scheduled", url: null }] }, now);
+    expect(pub.status).toBe("canceled");
+  });
+
   it("publicationFromPost traduz a falha por rede", () => {
     const pub = publicationFromPost({ ...post("failed"), platforms: [{ platform: "tiktok", status: "failed", url: null, error: "token expired" }] }, now);
     expect(pub.status).toBe("failed");
