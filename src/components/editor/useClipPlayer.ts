@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CaptionFont } from "@/engine/captions";
 import { buildScene, drawFrame, ensureFonts, type Scene } from "@/engine/compose";
 import { cropPath } from "@/engine/face";
+import { outputAt, resumeAt, step } from "@/engine/playback";
 import { createSfxPlayer } from "@/engine/sfx";
 import type { Clip, Project } from "@/engine/types";
 
@@ -60,10 +61,19 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
     v.muted = muted;
     videoRef.current = v;
     const onReady = () => setReady(true);
+    // paused from outside (OS media keys, a phone call, another tab taking audio): keep the button honest
+    const onPause = () => {
+      if (!v.seeking && !v.ended) {
+        cancelAnimationFrame(rafRef.current);
+        setPlaying(false);
+      }
+    };
     v.addEventListener("loadeddata", onReady);
+    v.addEventListener("pause", onPause);
     return () => {
       v.pause();
       v.removeEventListener("loadeddata", onReady);
+      v.removeEventListener("pause", onPause);
       v.removeAttribute("src");
       v.load();
       videoRef.current = null;
@@ -127,22 +137,25 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
     const v = videoRef.current;
     const s = sceneRef.current;
     if (!v || !s) return;
-    const t = v.currentTime;
-    const out = s.timeline.toOutput(t);
-    if (out === null) {
-      const next = s.timeline.nextKept(t);
-      if (next === null || t >= s.timeline.ranges[s.timeline.ranges.length - 1].e) {
-        if (loop) v.currentTime = s.timeline.ranges[0].s;
-        else {
+    // a jump over a cut is still landing: wait for it instead of asking again
+    if (!v.seeking) {
+      const st = step(s.timeline, v.currentTime);
+      if (st.kind === "end" || (v.ended && st.kind !== "show")) {
+        if (loop) {
+          v.currentTime = s.timeline.ranges[0].s;
+          sfx.current?.reset(0);
+        } else {
           v.pause();
           setPlaying(false);
+          setTOut(s.timeline.duration);
           onEnded?.();
           return;
         }
-      } else v.currentTime = next;
-    } else {
-      setTOut(out);
-      if (!v.muted) void sfx.current?.tick(out, s.cues);
+      } else if (st.kind === "seek") v.currentTime = st.to;
+      else {
+        setTOut(st.out);
+        if (!v.muted) void sfx.current?.tick(st.out, s.cues);
+      }
     }
     draw();
     rafRef.current = requestAnimationFrame(() => tickRef.current());
@@ -155,8 +168,10 @@ export function useClipPlayer({ project, clip, fileUrl, canvas, width, height, f
     const v = videoRef.current;
     const s = sceneRef.current;
     if (!v || !s) return;
-    if (s.timeline.toOutput(v.currentTime) === null) v.currentTime = s.timeline.ranges[0].s;
-    sfx.current?.reset(s.timeline.toOutput(v.currentTime) ?? 0);
+    // resume where it stopped; only a clip that reached its end starts over
+    const from = resumeAt(s.timeline, v.currentTime);
+    if (Math.abs(from - v.currentTime) > 1e-3) v.currentTime = from;
+    sfx.current?.reset(outputAt(s.timeline, from) ?? 0);
     try {
       await v.play();
       setPlaying(true);
