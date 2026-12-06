@@ -8,14 +8,10 @@ import { BrandLogo, brandOf, PLATFORM_NAMES } from "@/components/ui/BrandLogo";
 import { buildTimeline } from "@/engine/timing";
 import type { Clip, Project } from "@/engine/types";
 import type { CopyPlatform, PostCopy } from "@/lib/post-copy";
+import { agendaHref, describeWhen, fromFields, isFutureEnough, localDate, localTime, quickSlots } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; healthy?: boolean };
-
-function localInput(d: Date) {
-  const off = d.getTimezoneOffset();
-  return new Date(d.getTime() - off * 60_000).toISOString().slice(0, 16);
-}
 
 const TIKTOK_PRIVACY: { id: string; label: string }[] = [
   { id: "PUBLIC_TO_EVERYONE", label: "Todo mundo" },
@@ -45,6 +41,7 @@ export function PublishPanel({
   defaultSchedule = false,
   cloudFailed = false,
   onRetryCloud,
+  onViewAgenda,
 }: {
   project: Project;
   clip: Clip;
@@ -54,6 +51,8 @@ export function PublishPanel({
   /** the export exists but could not be saved to the cloud (publishing needs its public URL) */
   cloudFailed?: boolean;
   onRetryCloud?: () => void;
+  /** "Ver na agenda" was clicked (close the dialog the panel lives in) */
+  onViewAgenda?: () => void;
 }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [state, setState] = useState<{ configured: boolean; demo: boolean } | null>(null);
@@ -63,10 +62,14 @@ export function PublishPanel({
   const [copyFor, setCopyFor] = useState<CopyPlatform>("tiktok");
   const [edited, setEdited] = useState(false);
   const [schedule, setSchedule] = useState(defaultSchedule);
-  const [when, setWhen] = useState(() => localInput(new Date(Date.now() + 2 * 3600_000)));
+  const [date, setDate] = useState(() => localDate(new Date(Date.now() + 2 * 3600_000)));
+  const [time, setTime] = useState(() => localTime(new Date(Math.ceil((Date.now() + 2 * 3600_000) / 900_000) * 900_000)));
+  const [slots] = useState(() => quickSlots());
+  const whenDate = fromFields(date, time);
   const [privacy, setPrivacy] = useState<string>("");
   const [busy, setBusy] = useState<"ai" | "send" | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [postId, setPostId] = useState<string | undefined>(undefined);
   const [published, setPublished] = useState(false);
   const [limit, setLimit] = useState<number | null>(null);
   const [partial, setPartial] = useState(false);
@@ -140,8 +143,8 @@ export function PublishPanel({
       if (cloudFailed) onRetryCloud?.();
       return;
     }
-    const at = schedule ? new Date(when) : null;
-    if (at && (Number.isNaN(at.getTime()) || at.getTime() < nowMs() + 60_000)) {
+    const at = schedule ? whenDate : null;
+    if (schedule && !isFutureEnough(at, nowMs())) {
       setError("Escolha uma data e um horário pelo menos 1 minuto no futuro.");
       return;
     }
@@ -190,6 +193,7 @@ export function PublishPanel({
       return setError(j?.error ?? "Não foi possível publicar. Verifique sua conexão e tente de novo.");
     }
     setPartial(j?.post?.status === "partial");
+    setPostId(j?.post?._id);
     setDone(scheduledFor);
     setPublished(true);
     onPublished?.(scheduledFor, [...new Set(chosenAccounts.map((a) => a.platform))], j?.post?._id ? { postId: j.post._id, status: j.post.status ?? (scheduledFor ? "scheduled" : "publishing") } : undefined);
@@ -216,7 +220,7 @@ export function PublishPanel({
       </div>
     );
 
-  if (published) return <PublishedNote when={done} partial={partial} />;
+  if (published) return <PublishedNote when={done} partial={partial} postId={postId} onViewAgenda={onViewAgenda} />;
 
   const variants: CopyPlatform[] = ["tiktok", "instagram", "youtube"];
 
@@ -294,12 +298,44 @@ export function PublishPanel({
         <span className="toggle" data-on={schedule} />
       </button>
       {schedule && (
-        <>
-          <input type="datetime-local" value={when} min={localInput(new Date())} onChange={(e) => setWhen(e.target.value)} className="input mt-1 text-sm" />
-          <p className="mt-1 text-[11px] text-ink-4">
+        <div className="mt-1 space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {slots.map((sl) => {
+              const on = whenDate?.getTime() === sl.at.getTime();
+              return (
+                <button
+                  key={sl.id}
+                  type="button"
+                  onClick={() => {
+                    setDate(localDate(sl.at));
+                    setTime(localTime(sl.at));
+                    setError(null);
+                  }}
+                  aria-pressed={on}
+                  className={cn("rounded-full border px-2.5 py-1 text-xs font-semibold", on ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-3 hover:border-line-3")}
+                >
+                  {sl.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <label className="block">
+              <span className="sr-only">Data</span>
+              <input type="date" value={date} min={localDate(new Date())} onChange={(e) => setDate(e.target.value)} className="input text-sm" aria-label="Data" />
+            </label>
+            <label className="block">
+              <span className="sr-only">Horário</span>
+              <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} className="input w-[7.5rem] text-sm" aria-label="Horário" />
+            </label>
+          </div>
+          <p className={cn("text-xs", whenDate && !isFutureEnough(whenDate) ? "text-danger" : "text-ink-3")} data-testid="schedule-summary">
+            {!whenDate ? "Escolha a data e o horário." : isFutureEnough(whenDate) ? `Vai ao ar ${describeWhen(whenDate)}.` : "Esse horário já passou — escolha um horário no futuro."}
+          </p>
+          <p className="text-[11px] text-ink-4">
             Horário do seu aparelho{tz ? ` (${tz.replace(/_/g, " ")})` : ""}. As redes recebem o mesmo instante, convertido automaticamente.
           </p>
-        </>
+        </div>
       )}
 
       {hasTikTok && (
@@ -334,16 +370,16 @@ export function PublishPanel({
   );
 }
 
-export function PublishedNote({ when, partial = false }: { when: string | null; partial?: boolean }) {
+export function PublishedNote({ when, partial = false, postId, onViewAgenda }: { when: string | null; partial?: boolean; postId?: string; onViewAgenda?: () => void }) {
   return (
-    <div className="mt-4 flex items-start gap-2 rounded-2xl border border-mint/30 bg-mint-soft p-4 text-sm">
+    <div className="mt-4 flex items-start gap-2 rounded-2xl border border-mint/30 bg-mint-soft p-4 text-sm" data-testid="published-note">
       <CheckCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-mint" />
       <span>
         {when
-          ? `Agendado para ${new Date(when).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. A publicação é feita pelo serviço de publicação no horário marcado — acompanhe o status na Agenda.`
-          : "Enviado! As redes levam alguns minutos para processar o vídeo — o status aparece na Agenda."}{" "}
+          ? `Agendado para ${new Date(when).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. O serviço de publicação envia na hora marcada, mesmo com o aparelho desligado; o status muda para publicado quando a rede confirmar.`
+          : "Enviado para as redes. Ainda não está publicado: as redes levam alguns minutos para processar o vídeo, e o status muda para publicado só quando elas confirmarem."}{" "}
         {partial && "Uma das redes recusou — veja o motivo na agenda. "}
-        <Link href="/agenda" className="font-semibold underline">
+        <Link href={agendaHref(when, postId)} onClick={onViewAgenda} className="font-semibold underline">
           Ver na agenda
         </Link>
       </span>
