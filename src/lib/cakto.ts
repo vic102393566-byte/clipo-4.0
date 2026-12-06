@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "crypto";
 import type { MemberStatus } from "./members";
 
 // Cakto sends JSON like { secret, event, data: { customer: { email, name, phone }, product, offer, ... } }.
@@ -46,6 +47,21 @@ export function parseCakto(body: unknown): CaktoParsed {
     orderId: (data.id ?? data.refId) as string | undefined,
   };
 }
+
+/**
+ * A secret as pasted in the Vercel panel or the Cakto panel: surrounding spaces, line
+ * breaks and quotes are copy mistakes, never part of the key. Nothing else is changed,
+ * so the comparison stays exact.
+ */
+export function normalizeSecret(v: unknown) {
+  if (typeof v !== "string") return "";
+  let s = v.trim();
+  while (s.length >= 2 && /^(["'`])[\s\S]*\1$/.test(s)) s = s.slice(1, -1).trim();
+  return s;
+}
+
+/** 8 hex chars of SHA-256: lets the owner compare two keys in the log without revealing either. */
+export const secretFingerprint = (s: string) => (s ? createHash("sha256").update(s).digest("hex").slice(0, 8) : "-");
 
 /** Map a Cakto event to what it means for platform access. `null` = informational only. */
 export function statusForEvent(event: string): MemberStatus | null {

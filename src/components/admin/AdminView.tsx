@@ -15,7 +15,7 @@ type Member = {
   history: { at: string; event: string; status: string; note?: string }[];
   usage?: { seconds: number; limitSeconds: number; costUsd: number; plan: string };
 };
-type Log = { id: string; at: string; event: string; email: string | null; result: string };
+type Log = { id: string; at: string; event: string; email: string | null; result: string; detail?: string };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   active: { label: "Ativa", cls: "bg-mint-soft text-mint" },
@@ -182,6 +182,7 @@ export function AdminView() {
                     <p className="truncate text-xs text-ink-4">
                       {l.email ?? "sem e-mail"} · {l.result}
                     </p>
+                    {l.detail && <p className="mt-1 break-words text-[11px] text-ink-4">{l.detail}</p>}
                   </div>
                   <span className="shrink-0 font-mono text-[11px] text-ink-4">{new Date(l.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
                 </li>

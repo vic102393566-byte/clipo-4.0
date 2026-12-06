@@ -29,7 +29,8 @@ export async function GET() {
       const row = { ...m, usage: { seconds, limitSeconds: plan.hours * 3600, costUsd: Math.round((seconds / 3600) * 0.04 * 1000) / 1000, plan: plan.name } };
       return safe ? { ...row, email: mask(m.email), phone: undefined } : row;
     }),
-    logs: logs.map((l) => (safe && l.email ? { ...l, email: mask(l.email) } : l)),
+    // the key diagnostic (detail) only reaches real administrators
+    logs: logs.map((l) => (safe ? { ...l, email: l.email ? mask(l.email) : null, detail: undefined } : l)),
   });
 }
 
@@ -38,6 +39,8 @@ export async function POST(req: Request) {
   if (!session || (session.role !== "admin" && session.role !== "demo")) {
     return NextResponse.json({ error: "Sem permissão" }, { status: 403 });
   }
+  // the demo account looks at the panel but can never grant, revoke or simulate a real subscription
+  if (session.role !== "admin") return NextResponse.json({ error: "A conta de demonstração não altera assinaturas." }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { email?: string; action?: string; event?: string; name?: string };
   const email = (body.email ?? "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return NextResponse.json({ error: "E-mail inválido" }, { status: 400 });
