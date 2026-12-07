@@ -188,7 +188,7 @@ export function publicationFromSend(when: string | null, platforms: string[], po
 }
 
 /** The finished file is in the cloud, made from these settings (engine/renderCache.ts). */
-export function markRendered(c: Clip, r: { url: string; sig: string; quality: "720" | "1080" }, at = new Date().toISOString()) {
+export function markRendered(c: Clip, r: { url: string; sig: string; quality: "720" | "1080" | "1440" | "2160" }, at = new Date().toISOString()) {
   markExported(c, r.url, at);
   c.exportSig = r.sig;
   c.exportQuality = r.quality;

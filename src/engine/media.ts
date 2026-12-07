@@ -7,6 +7,8 @@ export type Probe = {
   duration: number;
   width: number;
   height: number;
+  /** frames per second of the video track (0 when unknown) */
+  fps: number;
   hasAudio: boolean;
   hasVideo: boolean;
   canDecodeVideo: boolean;
@@ -33,7 +35,9 @@ export async function probe(file: Blob): Promise<Probe> {
   try {
     const [video, audio, audios] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack(), input.getAudioTracks()]);
     const duration = await input.computeDuration();
+    const stats = video ? await video.computePacketStats(120).catch(() => null) : null;
     return {
+      fps: stats?.averagePacketRate ?? 0,
       duration,
       width: video?.displayWidth ?? 0,
       height: video?.displayHeight ?? 0,

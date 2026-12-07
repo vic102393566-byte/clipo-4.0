@@ -61,6 +61,13 @@ export type ClipEdits = {
   background?: string; // split layout: bottom half
   reframe: "auto" | "center" | "manual";
   manualX: number; // 0..1 crop center when manual
+  /** manual framing: vertical centre (0..1, default 0.46) and extra zoom (1..2) */
+  manualY?: number;
+  manualZoom?: number;
+  /** bars, blurred fill or empty borders found in the source: cut away (auto) or kept (off) */
+  borders?: "auto" | "off";
+  /** sound treatment: "original" (untouched), "equilibrado" (level only, default), "voz" (rumble cut + leveler) */
+  audioMode?: "original" | "equilibrado" | "voz";
   /** framing chosen per scene (face, main element, whole frame, split screen) — see engine/framing.ts */
   smartFrame?: boolean;
   zoomMode: ZoomMode; // used when the virtual camera is off
@@ -131,7 +138,7 @@ export type Clip = {
   exportedAt?: string;
   /** what that render was made from (engine/renderCache.ts): the same signature reuses it */
   exportSig?: string;
-  exportQuality?: "720" | "1080";
+  exportQuality?: "720" | "1080" | "1440" | "2160";
   edits: ClipEdits;
 };
 
@@ -172,7 +179,7 @@ export type Project = {
   name: string;
   createdAt: string;
   updatedAt: string;
-  file: { name: string; size: number; type: string; duration: number; width: number; height: number };
+  file: { name: string; size: number; type: string; duration: number; width: number; height: number; fps?: number };
   status: "processing" | "ready" | "error";
   error?: string;
   settings: ProjectSettings;
@@ -184,6 +191,8 @@ export type Project = {
   retakes: Range[]; // ranges of repeated takes (to remove)
   sceneCuts?: number[]; // cuts already present in the source (an edited video)
   saliency?: SaliencySample[]; // where the content is, for framing without faces
+  /** the picture's real content inside the frame (black bars, blurred fill and empty borders excluded), normalised */
+  contentBox?: { x: number; y: number; w: number; h: number; kind: "bars" | "blur" } | null;
   clips: Clip[];
   transcriptSource: "whisper" | "local" | "none";
   /** language actually heard in the clip (chosen or detected) — captions and post texts follow it */

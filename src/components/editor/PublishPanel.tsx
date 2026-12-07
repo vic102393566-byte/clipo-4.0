@@ -1,5 +1,6 @@
 "use client";
 
+import { estimateMb, NETWORK_MAX_MB, networkIssues, outputFps, type ExportQuality } from "@/engine/quality";
 import { nowMs } from "@/lib/utils";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -42,6 +43,7 @@ export function PublishPanel({
   cloudFailed = false,
   onRetryCloud,
   onViewAgenda,
+  quality,
 }: {
   project: Project;
   clip: Clip;
@@ -53,6 +55,8 @@ export function PublishPanel({
   onRetryCloud?: () => void;
   /** "Ver na agenda" was clicked (close the dialog the panel lives in) */
   onViewAgenda?: () => void;
+  /** resolution of the file being published (warns when a network does not take it) */
+  quality?: ExportQuality;
 }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [state, setState] = useState<{ configured: boolean; demo: boolean } | null>(null);
@@ -129,6 +133,11 @@ export function PublishPanel({
 
   const chosenAccounts = (accounts ?? []).filter((a) => chosen.includes(a.id));
   const hasTikTok = chosenAccounts.some((a) => a.platform === "tiktok");
+  const mb = quality ? estimateMb(quality, outputFps(project.file.fps), buildTimeline(project, clip).duration) : 0;
+  const issues = quality ? networkIssues(quality, clip.edits.format, chosenAccounts.map((a) => a.platform), mb) : [];
+  const nameOf = (p: string) => p[0].toUpperCase() + p.slice(1);
+  const wide = issues.filter((x) => x.why === "width").map((x) => nameOf(x.platform));
+  const heavy = issues.filter((x) => x.why === "size").map((x) => `${nameOf(x.platform)} aceita até ${NETWORK_MAX_MB[x.platform]} MB`);
 
   function pickVariant(p: CopyPlatform) {
     setCopyFor(p);
@@ -288,6 +297,17 @@ export function PublishPanel({
         <p className="mt-1 flex gap-1 text-[11px] leading-snug text-ink-4">
           <Info className="mt-px size-3.5 shrink-0" />
           {copy.source === "ia" ? `Sugestão da IA (${copy.provider ?? "IA"}) a partir da fala do corte — revise antes de publicar.` : (copy.note ?? "Sugestão gerada pelas regras do Clipo a partir das palavras do corte.")} O mesmo texto vai para todas as redes marcadas.
+        </p>
+      )}
+
+      {issues.length > 0 && (
+        <p className="mt-2 flex gap-1.5 rounded-xl bg-butter/10 p-2.5 text-xs leading-snug text-ink-2" role="note" data-testid="network-size-warning">
+          <Info className="mt-px size-3.5 shrink-0" />
+          <span>
+            {wide.length > 0 && <>{wide.join(" e ")} aceita no máximo 1920 px de largura: este arquivo em {quality}p pode ser recusado ou reduzido pela rede. </>}
+            {heavy.length > 0 && <>{heavy.join("; ")}, e este arquivo deve ter ~{mb} MB. </>}
+            Para essa rede, escolha uma resolução menor acima.
+          </span>
         </p>
       )}
 

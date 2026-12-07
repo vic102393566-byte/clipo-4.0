@@ -13,6 +13,8 @@ import { resolveFonts } from "@/engine/compose";
 import type { ExportQuality } from "@/engine/export";
 import type { Clip, Project } from "@/engine/types";
 import { cn } from "@/lib/utils";
+import { QUALITY_LABEL } from "@/engine/quality";
+import { useQualityOptions } from "@/components/editor/QualityPicker";
 
 type State =
   | { kind: "preparing"; stage: RenderStage }
@@ -78,7 +80,11 @@ function Dialog({
   const abortRef = useRef<AbortController | null>(null);
   // the clip as it was when the dialog opened: saving the render must not restart the work
   const [snapshot] = useState(() => ({ project, clip }));
-  const quality: ExportQuality = snapshot.clip.exportQuality ?? "1080";
+  const qo = useQualityOptions(snapshot.project, snapshot.clip);
+  const [chosen, setChosen] = useState<ExportQuality | null>(null);
+  // the member's pick here, else the clip's last render, else the best the plan and the source allow
+  const quality: ExportQuality = qo.pick(chosen ?? snapshot.clip.exportQuality);
+  const settled = qo.settled;
   // the parent passes a new function on every render: read the latest one, never restart the work for it
   const onRenderedRef = useRef(onRendered);
   useEffect(() => {
@@ -104,13 +110,14 @@ function Dialog({
   }, [snapshot, quality]);
 
   useEffect(() => {
+    if (!settled) return;
     // next/font variables are applied after the first paint
     const t = setTimeout(() => void prepare(), 0);
     return () => {
       clearTimeout(t);
       abortRef.current?.abort();
     };
-  }, [prepare]);
+  }, [prepare, settled]);
 
   async function download(url: string) {
     setDownloading(true);
@@ -206,11 +213,27 @@ function Dialog({
               <span className="flex items-center gap-1.5 rounded-full bg-mint-soft px-3 py-1.5 font-semibold text-mint">
                 <CloudCheck weight="fill" className="size-4" /> {state.render.reused ? "Vídeo já salvo na nuvem (sem renderizar de novo)" : "Vídeo pronto e salvo na nuvem"} · {state.render.quality}p
               </span>
+              <label className="flex items-center gap-1.5 text-ink-3">
+                <span className="sr-only">Resolução</span>
+                <select
+                  aria-label="Resolução"
+                  value={quality}
+                  onChange={(ev) => setChosen(ev.target.value as ExportQuality)}
+                  className="h-8 rounded-full border border-line bg-surface px-2 text-xs font-semibold text-ink"
+                >
+                  {qo.options.map((o) => (
+                    <option key={o.q} value={o.q} disabled={!o.allowed}>
+                      {QUALITY_LABEL[o.q]}
+                      {o.reason ? ` — ${o.reason}` : o.upscaled ? " — ampliado" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button type="button" onClick={() => void download(state.render.url)} disabled={downloading} className="btn btn-ghost btn-sm h-8">
                 <DownloadSimple className="size-4" /> {downloading ? "Gerando link…" : "Baixar para o aparelho (opcional)"}
               </button>
             </div>
-            <PublishPanel project={project} clip={clip} videoUrl={state.render.url} defaultSchedule={defaultSchedule} onPublished={onPublished} onViewAgenda={onClose} />
+            <PublishPanel project={project} clip={clip} videoUrl={state.render.url} defaultSchedule={defaultSchedule} onPublished={onPublished} onViewAgenda={onClose} quality={state.render.quality} />
           </>
         )}
       </motion.div>

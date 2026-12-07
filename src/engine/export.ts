@@ -10,29 +10,40 @@ import {
   canEncodeVideo,
   Mp4OutputFormat,
   Output,
-  QUALITY_HIGH,
+  Quality,
 } from "mediabunny";
 import type { CaptionFont } from "./captions";
 import { buildScene, drawFrame, ensureFonts, outputSize } from "./compose";
 import { cropPath } from "./face";
 import { openInput } from "./media";
 import { renderMusic } from "./music";
-import { cleanVoice, master } from "./audioChain";
+import { DEFAULT_AUDIO_MODE, finishMix, placePacket, prepareSpeech } from "./audioChain";
+import { AUDIO_BITRATE, LONG_SIDE, outputFps, videoBitrate, type ExportQuality } from "./quality";
 import { isProfanity } from "./captions";
 import { mixCues } from "./sfx";
 import type { Clip, Project } from "./types";
 
-export type ExportQuality = "720" | "1080";
+export type { ExportQuality } from "./quality";
 
-async function pickVideoCodec(width: number, height: number) {
+/** H.264 first: every network and phone plays it. VP9/AV1 only when this browser has no H.264 encoder at this size. */
+async function pickVideoCodec(width: number, height: number, bitrate: number) {
   for (const codec of ["avc", "vp9", "av1"] as const) {
-    if (await canEncodeVideo(codec, { width, height })) return codec;
+    if (await canEncodeVideo(codec, { width, height, bitrate })) return codec;
   }
-  throw new Error("Seu navegador não consegue codificar vídeo. Use o Chrome ou Edge atualizados.");
+  return null;
+}
+
+/** Whether this browser/device can encode the given output size (checked before offering a resolution). */
+export async function canExportAt(width: number, height: number, bitrate: number) {
+  try {
+    return (await pickVideoCodec(width, height, bitrate)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 async function pickAudioCodec() {
-  for (const codec of ["aac", "opus"] as const) if (await canEncodeAudio(codec)) return codec;
+  for (const codec of ["aac", "opus"] as const) if (await canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: 48000, bitrate: AUDIO_BITRATE[codec] })) return codec;
   return null;
 }
 
@@ -49,8 +60,7 @@ export async function exportClip(opts: {
   await ensureFonts(fonts, clip.edits.captionStyle, clip.edits.captionCustom);
   const scene = buildScene(project, clip, cropPath(project.faces, project.sceneCuts), fonts);
   const { timeline } = scene;
-  const { width, height } = outputSize(clip.edits.format, quality === "1080" ? 1920 : 1280);
-  const fps = 30;
+  const { width, height } = outputSize(clip.edits.format, LONG_SIDE[quality] ?? 1920);
 
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext("2d");
@@ -61,12 +71,19 @@ export async function exportClip(opts: {
     const vTrack = await input.getPrimaryVideoTrack();
     const aTrack = await input.getPrimaryAudioTrack();
     if (!vTrack) throw new Error("Vídeo sem trilha de imagem.");
+    // the source's own frame rate (24/25/30/50/60): no dropped or repeated frames, smooth motion
+    const stats = await vTrack.computePacketStats(120).catch(() => null);
+    const fps = outputFps(stats?.averagePacketRate);
+    const bitrate = videoBitrate(quality, fps);
+    const vCodec = await pickVideoCodec(width, height, bitrate);
+    if (!vCodec) throw new Error(`Este navegador não consegue gerar vídeo em ${width}×${height}. Escolha uma resolução menor (1080p funciona em qualquer Chrome ou Edge atualizado).`);
 
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
-    const videoSource = new CanvasSource(canvas, { codec: await pickVideoCodec(width, height), quality: QUALITY_HIGH });
+    // explicit bitrate (not a quality guess): sharp text and motion, predictable file size
+    const videoSource = new CanvasSource(canvas, { codec: vCodec, quality: new Quality({ bitrate, bitrateMode: "variable" }), keyFrameInterval: 2, latencyMode: "quality" });
     output.addVideoTrack(videoSource, { frameRate: fps });
     const audioCodec = aTrack ? await pickAudioCodec() : null;
-    const audioSource = audioCodec ? new AudioBufferSource({ codec: audioCodec, quality: QUALITY_HIGH }) : null;
+    const audioSource = audioCodec ? new AudioBufferSource({ codec: audioCodec, quality: new Quality({ bitrate: AUDIO_BITRATE[audioCodec] }) }) : null;
     if (audioSource) output.addAudioTrack(audioSource);
     await output.start();
 
@@ -99,6 +116,7 @@ export async function exportClip(opts: {
       let total = Math.ceil(timeline.duration * rate);
       let L = new Float32Array(total);
       let R = new Float32Array(total);
+      const mode = clip.edits.audioMode ?? DEFAULT_AUDIO_MODE;
       for (let i = 0; i < timeline.ranges.length; i++) {
         const range = timeline.ranges[i];
         const outStart = timeline.starts[i];
@@ -110,15 +128,8 @@ export async function exportClip(opts: {
           s.copyTo(a, { planeIndex: 0, format: "f32-planar" });
           if (ch > 1) s.copyTo(b, { planeIndex: 1, format: "f32-planar" });
           else b.set(a);
-          for (let f = 0; f < n; f++) {
-            const tSrc = s.timestamp + f / rate;
-            if (tSrc < range.s || tSrc >= range.e) continue;
-            const idx = Math.floor((outStart + tSrc - range.s) * rate);
-            if (idx >= 0 && idx < total) {
-              L[idx] = a[f];
-              R[idx] = b[f];
-            }
-          }
+          // contiguous copy: consecutive packets meet sample-exact (audio stays in sync with picture and captions)
+          placePacket({ L, R }, a, b, s.timestamp, rate, range, outStart);
           s.close();
         }
         // 15 ms fades at every cut: no clicks, no audible dip
@@ -148,8 +159,8 @@ export async function exportClip(opts: {
         total = L.length;
       }
 
-      // voice clean-up before anything is mixed on top (high-pass 85 Hz + 3:1 compression)
-      cleanVoice(L, R, rate);
+      // speech treatment before anything is mixed on top: none for "original" and "equilibrado"
+      prepareSpeech(L, R, rate, mode);
 
       // optional profanity censoring on the audio: a 1 kHz bleep or silence, with 15 ms ramps
       const censor = clip.edits.censor;
@@ -222,9 +233,9 @@ export async function exportClip(opts: {
       }
 
       await mixCues(L, R, rate, scene.cues);
-      // delivery loudness for the feeds: -14 LUFS, peaks limited below -1 dBTP after AAC
-      onProgress(0.94, "Ajustando o volume");
-      master(L, R, rate, -14, -2);
+      // level for the feeds (bounded, no squashing) and a transparent limiter for overs only
+      onProgress(0.94, mode === "original" ? "Preservando o áudio original" : "Ajustando o volume");
+      finishMix(L, R, rate, mode);
 
       const ab = new AudioBuffer({ length: total, numberOfChannels: 2, sampleRate: rate });
       ab.copyToChannel(L, 0);

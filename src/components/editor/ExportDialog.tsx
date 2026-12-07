@@ -12,6 +12,8 @@ import type { Clip, Project } from "@/engine/types";
 import { askPermission, notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { PublishPanel, type PublishedInfo } from "./PublishPanel";
+import { QualityPicker, useQualityOptions } from "./QualityPicker";
+import { estimateMb, outputFps } from "@/engine/quality";
 
 export function ExportDialog({
   open,
@@ -31,7 +33,10 @@ export function ExportDialog({
   onDone: (exportUrl?: string, render?: { sig: string; quality: ExportQuality }) => void;
   onPublished?: (when: string | null, platforms: string[], post?: PublishedInfo) => void;
 }) {
-  const [quality, setQuality] = useState<ExportQuality>("1080");
+  const qo = useQualityOptions(project, clip);
+  const [chosen, setQuality] = useState<ExportQuality | null>(null);
+  // the member's pick, else the last one used for this clip, else the best the plan and the source allow
+  const quality = qo.pick(chosen ?? clip.exportQuality);
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
   const [progress, setProgress] = useState(0);
   const [label, setLabel] = useState("");
@@ -176,18 +181,9 @@ export function ExportDialog({
                 <p className="mt-4 text-sm text-ink-3">
                   O vídeo é renderizado aqui no seu navegador, sem fila.{cloudEnabled() ? " Depois ele fica guardado na sua nuvem do Clipo para publicar e baixar de qualquer aparelho." : ""}
                 </p>
-                <div className="mt-5 grid grid-cols-2 gap-2">
-                  {(["720", "1080"] as const).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => setQuality(q)}
-                      className={cn("rounded-2xl border p-3 text-left transition-colors", quality === q ? "border-accent bg-accent-soft" : "border-line hover:border-line-3")}
-                    >
-                      <span className="block font-semibold">{q}p</span>
-                      <span className="block text-xs text-ink-3">{q === "1080" ? "máxima qualidade" : "mais rápido e leve"}</span>
-                    </button>
-                  ))}
+                <div className="mt-5">
+                  <QualityPicker options={qo.options} value={quality} onChange={setQuality} native={qo.native} />
+                  <p className="mt-1 text-xs text-ink-4">Arquivo estimado: ~{estimateMb(quality, outputFps(project.file.fps), Math.max(1, clip.end + clip.edits.trimEnd - clip.start - clip.edits.trimStart))} MB · mantém a taxa de quadros do original</p>
                 </div>
                 {cloudCurrent && clip.exportUrl ? (
                   <>
