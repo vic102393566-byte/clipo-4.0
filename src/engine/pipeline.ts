@@ -1,9 +1,10 @@
 "use client";
 
-import { detectFillers, detectRetakes, detectSilences, energyProfile, sentences } from "./analysis";
+import { detectFillers, detectRetakes, detectSilences, energyProfile, backgroundOf, sentences } from "./analysis";
 import { categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
+import { ContentBoxCollector } from "./contentBox";
 import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
 import { expectedLanguage, languageLabel, languageNotice, transcriptionLanguage } from "./language";
 import { extractAudio, keepAudioTrack, listAudioTracks, poster, probe } from "./media";
@@ -201,8 +202,13 @@ export async function processVideo(
     }
     if (!settings.wholeVideo) candidates = [...candidates].sort((a, b) => b.score - a.score).slice(0, settings.maxClips);
 
+    // automatic music only over a clean voice: never a second track over the original's music/game/crowd,
+    // and not when the speech is too dense to tell (the creator can still pick a track)
+    const background = backgroundOf(project.energy, project.words);
+    const bed = background !== "clean";
     project.clips = candidates.map((c, i) => {
       const edits = defaultEdits({ ...settings }, c.hookLine || c.title);
+      if (bed && !settings.styleOverrides?.music?.track && !settings.styleOverrides?.music?.url) edits.music = { ...edits.music, track: null };
       if (settings.format === "16:9" && info.height > info.width) edits.layout = "blur";
       return {
         id: `c${i + 1}`,

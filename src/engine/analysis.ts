@@ -141,3 +141,45 @@ export function detectRetakes(sents: Sentence[]): Range[] {
   }
   return out;
 }
+
+/**
+ * What sits under the speech in the original:
+ *  - "bed": the gaps between words stay loud (music, game audio, crowd)
+ *  - "clean": enough real pauses, and they are quiet
+ *  - "unknown": speech too dense to tell (finished edits, fast narration)
+ * The automatic music is only added over "clean": a second track over an
+ * existing bed would muddy the voice. `energy`: dB per `hop` s.
+ */
+export function backgroundOf(energy: number[], words: { s: number; e: number }[], hop = 0.1): "bed" | "clean" | "unknown" {
+  if (energy.length < 50) return "unknown";
+  const speech = new Uint8Array(energy.length);
+  for (const w of words) {
+    for (let i = Math.max(0, Math.floor((w.s - 0.25) / hop)); i <= Math.min(energy.length - 1, Math.ceil((w.e + 0.25) / hop)); i++) speech[i] = 1;
+  }
+  const gaps: number[] = [];
+  const talk: number[] = [];
+  energy.forEach((v, i) => (speech[i] ? talk : gaps).push(v));
+  if (gaps.length < 20 || talk.length < 20) return hasBackgroundBed(energy, words, hop) ? "bed" : "unknown";
+  if (hasBackgroundBed(energy, words, hop)) return "bed";
+  const gap = percentile(gaps, 0.5);
+  const voice = percentile(talk, 0.5);
+  return gap < -45 || voice - gap >= 25 ? "clean" : "unknown";
+}
+
+/** The source already carries a sound bed under the speech (see backgroundOf). */
+export function hasBackgroundBed(energy: number[], words: { s: number; e: number }[], hop = 0.1) {
+  if (energy.length < 50) return false;
+  const speech = new Uint8Array(energy.length);
+  for (const w of words) {
+    // a little margin around each word: its tail and breath are not "background"
+    for (let i = Math.max(0, Math.floor((w.s - 0.25) / hop)); i <= Math.min(energy.length - 1, Math.ceil((w.e + 0.25) / hop)); i++) speech[i] = 1;
+  }
+  const gaps: number[] = [];
+  const talk: number[] = [];
+  energy.forEach((v, i) => (speech[i] ? talk : gaps).push(v));
+  // too little speech or too few gaps to tell
+  if (gaps.length < 20 || talk.length < 20) return gaps.length >= energy.length * 0.8 && percentile(energy, 0.5) > -40;
+  const gap = percentile(gaps, 0.5);
+  const voice = percentile(talk, 0.5);
+  return gap > -45 && voice - gap < 14;
+}

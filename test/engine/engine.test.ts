@@ -180,26 +180,30 @@ describe("áudio", () => {
     expect(measureLufs(sine(1000, a, 5), sine(1000, a, 5), rate)).toBeCloseTo(-23, 0);
   });
 
-  it("normaliza para -14 LUFS sem passar do teto de pico", () => {
+  it("aproxima de -14 LUFS sem passar do teto de pico", () => {
+    const L = sine(440, 0.2, 6);
+    const R = sine(440, 0.2, 6);
+    const { after } = master(L, R, rate, -14, -1);
+    expect(after).toBeGreaterThan(-14.6);
+    expect(after).toBeLessThan(-13.4);
+    expect(peak(L)).toBeLessThanOrEqual(Math.pow(10, -1 / 20) + 1e-6);
+  });
+
+  it("não esmaga um áudio baixo com picos: o ganho para antes de exigir mais de 3 dB do limitador", () => {
     const L = sine(440, 0.05, 6);
     const R = sine(440, 0.05, 6);
     for (let i = rate * 2; i < rate * 2.05; i++) L[i] = R[i] = 0.98; // a shout/click peak
-    const { after } = master(L, R, rate, -14, -2);
-    expect(after).toBeGreaterThan(-14.6);
-    expect(after).toBeLessThan(-13.4);
-    expect(peak(L)).toBeLessThanOrEqual(Math.pow(10, -2 / 20) + 1e-6);
+    const r = master(L, R, rate, -14, -1);
+    expect(r.limited).toBeLessThanOrEqual(3.05);
+    expect(peak(L)).toBeLessThanOrEqual(Math.pow(10, -1 / 20) + 1e-6);
   });
 
-  it("limpa a voz: tira o grave de sala e comprime picos", () => {
+  it("modo Reforçar voz tira o ronco grave", () => {
     const L = sine(40, 0.5, 2);
     const R = sine(40, 0.5, 2);
     cleanVoice(L, R, rate);
     const rms = Math.sqrt(L.slice(rate).reduce((s, x) => s + x * x, 0) / rate);
-    expect(rms).toBeLessThan(0.5 / Math.SQRT2 / 3); // 40 Hz hum cut by > 9 dB
-    const loud = sine(1000, 0.9, 1);
-    const loudR = sine(1000, 0.9, 1);
-    cleanVoice(loud, loudR, rate);
-    expect(peak(loud.slice(rate / 2))).toBeLessThan(0.9 * 0.7);
+    expect(rms).toBeLessThan(0.5 / Math.SQRT2 / 2.5); // 40 Hz hum cut by ~8 dB or more
   });
 
   it("limitador nunca deixa passar do teto", () => {

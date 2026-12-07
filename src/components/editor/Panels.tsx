@@ -7,6 +7,7 @@ import { styleById, type CaptionFont } from "@/engine/captions";
 import { applyTemplate, MAX_TEMPLATES, newTemplateId, templateFromEdits, type EditTemplate } from "@/lib/templates";
 import { FILTERS, type Scene } from "@/engine/compose";
 import { musicPreviewUrl, TRACKS } from "@/engine/music";
+import { AUDIO_MODES, DEFAULT_AUDIO_MODE } from "@/engine/audioChain";
 import { applyPreset, EDIT_PRESETS } from "@/engine/presets";
 import { previewPack } from "@/engine/sfx";
 import { changesPerMinute, type EditPlan } from "@/engine/director";
@@ -704,6 +705,10 @@ export function HookPanel({ project, clip, set, aiEnabled = false, duration }: {
 export function AudioPanel({ clip, set, duration }: { clip: Clip; set: SetEdits; duration: number }) {
   return (
     <>
+      <Section title="Som do vídeo" hint="Como o áudio original é tratado na exportação">
+        <Segmented value={clip.edits.audioMode ?? DEFAULT_AUDIO_MODE} options={AUDIO_MODES.map((m) => ({ id: m.id, label: m.label }))} onChange={(v) => set({ audioMode: v })} />
+        <p className="mt-2 text-xs text-ink-3" data-testid="audio-mode-hint">{AUDIO_MODES.find((m) => m.id === (clip.edits.audioMode ?? DEFAULT_AUDIO_MODE))?.hint}</p>
+      </Section>
       <AudioPanelInner clip={clip} set={set} duration={duration} />
       <AiMusicSection clip={clip} set={set} duration={duration} />
     </>
