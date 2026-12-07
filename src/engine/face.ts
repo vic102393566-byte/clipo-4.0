@@ -2,6 +2,7 @@
 
 import { CanvasSink } from "mediabunny";
 import { openInput } from "./media";
+import type { ContentBoxCollector } from "./contentBox";
 import type { FaceSample, Range, SaliencySample } from "./types";
 
 /** Detail (edges) + motion per column of a tiny grayscale frame: where the content is without a face. */
@@ -30,6 +31,7 @@ export async function trackFaces(
   onProgress?: (p: number) => void,
   sceneCuts?: number[],
   saliency?: SaliencySample[],
+  borders?: ContentBoxCollector,
 ): Promise<FaceSample[]> {
   const { FaceDetector, FilesetResolver } = await import("@mediapipe/tasks-vision");
   const vision = await FilesetResolver.forVisionTasks(WASM);
@@ -70,6 +72,11 @@ export async function trackFaces(
     const sctx = small?.getContext("2d", { willReadFrequently: true }) ?? null;
     let prevGray: Float32Array | null = null;
     let prevGrayT = -9;
+    // bars / blurred fill around the picture (one small square frame every ~1 s is plenty)
+    const BN = borders?.size ?? 0;
+    const bcan = borders && typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(BN, BN) : null;
+    const bctx = bcan?.getContext("2d", { willReadFrequently: true }) ?? null;
+    let lastBorderT = -9;
     for await (const wc of sink.canvasesAtTimestamps(times)) {
       i++;
       if (wc) {
@@ -101,6 +108,14 @@ export async function trackFaces(
           saliency.push({ t: Math.round(wc.timestamp * 100) / 100, cols: columnEnergy(gray, motion, SW, SH) });
           prevGray = gray;
           prevGrayT = wc.timestamp;
+        }
+        if (bctx && borders && wc.timestamp - lastBorderT >= 0.9) {
+          bctx.drawImage(wc.canvas as CanvasImageSource, 0, 0, BN, BN);
+          const px = bctx.getImageData(0, 0, BN, BN).data;
+          const g = new Float32Array(BN * BN);
+          for (let k = 0; k < g.length; k++) g[k] = (px[k * 4] * 3 + px[k * 4 + 1] * 6 + px[k * 4 + 2]) / 10;
+          borders.add(g);
+          lastBorderT = wc.timestamp;
         }
         const res = detector.detect(wc.canvas as HTMLCanvasElement);
         const found = (res.detections ?? [])

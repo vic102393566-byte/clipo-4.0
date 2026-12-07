@@ -57,6 +57,23 @@ export function cropWidth(srcAspect: number, outAspect: number) {
   return clamp(outAspect / Math.max(0.01, srcAspect), 0.05, 1);
 }
 
+/** Face height (share of the frame) below which a face does not carry the picture by itself. */
+const SMALL_FACE = 0.2;
+/** A face window holding less than this × its width share of the detail = the action is elsewhere. */
+const BUSY_SHARE = 1.25;
+
+/** Share of the column energy inside a window of `width` centred on `cx`. */
+export function windowCoverage(cols: number[], cx: number, width: number) {
+  const n = cols.length;
+  const total = cols.reduce((a, b) => a + b, 0);
+  if (!n || total <= 0) return 1;
+  const a = clamp(cx - width / 2, 0, 1 - width) * n;
+  const b = a + width * n;
+  let s = 0;
+  for (let i = 0; i < n; i++) s += cols[i] * clamp(Math.min(b, i + 1) - Math.max(a, i), 0, 1);
+  return s / total;
+}
+
 /** Best window of `width` (0–1) over a column-energy profile: centre and share of the energy it covers. */
 export function bestWindow(cols: number[], width: number): { cx: number; coverage: number } {
   const n = cols.length;
@@ -132,7 +149,13 @@ function decide(faces: FaceSample[], sal: SaliencySample[], cropW: number, prefe
       const mid = median(faces.filter((f) => f.x0 !== undefined).map((f) => (f.x0! + f.x1!) / 2));
       return { mode: "face", cx: mid, reason: "pessoas centralizadas juntas", fixed: true };
     }
-    return { mode: "face", cx: median(faces.map((f) => f.x)), reason: "segue o rosto" };
+    const fx = median(faces.map((f) => f.x));
+    // a small face in a busy picture (gameplay, screen, event): a crop on the face keeps barely
+    // more than its share of the detail and motion, so the whole picture stays
+    if (cols && median(faces.map((f) => f.h)) < SMALL_FACE && windowCoverage(cols, fx, cropW) < cropW * BUSY_SHARE) {
+      return { mode: "fit", cx: 0.5, reason: "rosto pequeno e ação espalhada: o recorte perderia a cena, mostra o quadro inteiro", fixed: true };
+    }
+    return { mode: "face", cx: fx, reason: "segue o rosto" };
   }
 
   if (cols) {

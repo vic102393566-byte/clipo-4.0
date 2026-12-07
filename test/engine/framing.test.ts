@@ -104,4 +104,31 @@ describe("enquadramento inteligente 9:16", () => {
     expect(detectCam(reactCam, null, true)).not.toBeNull();
     expect(detectCam(times(0, 3).map((t) => face(t, 0.5, { h: 0.4 })), null, true)).toBeNull();
   });
+  it("rosto pequeno e ação espalhada pela tela (gameplay): quadro inteiro em vez de recortar no rosto", () => {
+    // the face moves around (no steady webcam), small, and the detail is everywhere
+    const ts = times(0, 10);
+    const faces = ts.map((t, i) => face(t, 0.2 + (i % 5) * 0.12, { h: 0.12, w: 0.07, y: 0.3 + (i % 3) * 0.1 }));
+    const spans = plan(faces, ts.map((t) => sal(t, "spread")));
+    expect(spans.every((s) => s.mode === "fit")).toBe(true);
+  });
+
+  it("plano aberto de podcast: rosto pequeno, mas a ação está nele → segue o rosto", () => {
+    const ts = times(0, 10);
+    const faces = ts.map((t) => face(t, 0.5, { h: 0.15, w: 0.08 }));
+    const spans = plan(faces, ts.map((t) => sal(t, 8)));
+    expect(spans.every((s) => s.mode === "face")).toBe(true);
+  });
+});
+
+describe("zoom automático sem estourar os pixels do original", () => {
+  it("1080p 16:9 → 9:16: até ~1,4×; 4K: até ~2,8×; 720p: só o punch-in de 1,25×", async () => {
+    const { zoomCeiling } = await import("@/engine/compose");
+    expect(zoomCeiling(1920, 1080, 1080, 1920)).toBeCloseTo(1.41, 2);
+    expect(zoomCeiling(3840, 2160, 1080, 1920)).toBeCloseTo(2.81, 2);
+    expect(zoomCeiling(1280, 720, 1080, 1920)).toBe(1.25);
+    // the same at every export size (preview = export)
+    expect(zoomCeiling(1920, 1080, 2160, 3840)).toBeCloseTo(zoomCeiling(1920, 1080, 720, 1280), 6);
+    // vertical source at vertical output: 1080×1920 → full 1920 px
+    expect(zoomCeiling(1080, 1920, 1080, 1920)).toBe(2.5);
+  });
 });

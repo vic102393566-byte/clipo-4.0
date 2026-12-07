@@ -349,7 +349,7 @@ function StudioInner({
       {tab === "style" && <StylePanel edits={clip.edits} set={set} />}
       {tab === "edit" && <EditPanel edits={clip.edits} set={set} plan={scene?.plan} duration={duration} />}
       {tab === "captions" && <CaptionsPanel project={project} clip={clip} scene={scene} set={set} onSeekSource={seekSource} />}
-      {tab === "frame" && <FramePanel edits={clip.edits} set={set} hasFaces={project.faces.some((f) => f.t >= clip.start && f.t <= clip.end)} onFormatAll={project.clips.length > 1 ? formatAll : undefined} />}
+      {tab === "frame" && <FramePanel edits={clip.edits} set={set} hasFaces={project.faces.some((f) => f.t >= clip.start && f.t <= clip.end)} onFormatAll={project.clips.length > 1 ? formatAll : undefined} contentBox={project.contentBox} />}
       {tab === "hook" && <HookPanel project={project} clip={clip} set={set} aiEnabled={aiEnabled} duration={duration} />}
       {tab === "audio" && <AudioPanel clip={clip} set={set} duration={duration} />}
       {tab === "trim" && <TrimPanel clip={clip} set={set} onSplit={split} onSeekSource={seekSource} />}

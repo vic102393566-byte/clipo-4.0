@@ -492,7 +492,7 @@ const FORMATS: { id: Format; label: string }[] = [
   { id: "16:9", label: "16:9" },
 ];
 
-export function FramePanel({ edits, set, hasFaces, onFormatAll }: { edits: ClipEdits; set: SetEdits; hasFaces: boolean; onFormatAll?: (f: Format) => void }) {
+export function FramePanel({ edits, set, hasFaces, onFormatAll, contentBox }: { edits: ClipEdits; set: SetEdits; hasFaces: boolean; onFormatAll?: (f: Format) => void; contentBox?: Project["contentBox"] }) {
   const vertical = edits.format !== "16:9";
   return (
     <>
@@ -554,9 +554,24 @@ export function FramePanel({ edits, set, hasFaces, onFormatAll }: { edits: ClipE
           </label>
         )}
         {edits.reframe === "manual" && (
-          <Slider label="Posição horizontal" value={edits.manualX} min={0} max={1} step={0.01} onChange={(v) => set({ manualX: v })} format={(v) => `${Math.round(v * 100)}%`} />
+          <>
+            <Slider label="Posição horizontal" value={edits.manualX} min={0} max={1} step={0.01} onChange={(v) => set({ manualX: v })} format={(v) => `${Math.round(v * 100)}%`} />
+            <Slider label="Posição vertical" value={edits.manualY ?? 0.46} min={0} max={1} step={0.01} onChange={(v) => set({ manualY: v })} format={(v) => `${Math.round(v * 100)}%`} />
+            <Slider label="Aproximar" value={edits.manualZoom ?? 1} min={1} max={2} step={0.05} onChange={(v) => set({ manualZoom: v })} format={(v) => `${v.toFixed(2)}×`} />
+          </>
         )}
       </Section>
+      {contentBox && (
+        <Section title="Bordas do original" hint={contentBox.kind === "bars" ? "O original tem faixas pretas em volta da imagem" : "O original tem a imagem sobre um fundo desfocado"}>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
+            <input type="checkbox" className="mt-0.5" checked={edits.borders !== "off"} onChange={(ev) => set({ borders: ev.target.checked ? "auto" : "off" })} />
+            <span className="text-[13px] leading-snug">
+              <span className="font-semibold">Remover bordas e fundo vazio</span>
+              <span className="block text-xs text-ink-3">Enquadra só a imagem de verdade ({Math.round(contentBox.w * 100)}% × {Math.round(contentBox.h * 100)}% do quadro), sem faixas nem fundo artificial.</span>
+            </span>
+          </label>
+        </Section>
+      )}
     </>
   );
 }

@@ -79,7 +79,7 @@ export async function processVideo(
     name: file.name.replace(/\.[^.]+$/, ""),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    file: { name: file.name, size: file.size, type: file.type, duration: info.duration, width: info.width, height: info.height },
+    file: { name: file.name, size: file.size, type: file.type, duration: info.duration, width: info.width, height: info.height, fps: info.fps || undefined },
     status: "processing",
     settings,
     words: [],
@@ -231,6 +231,7 @@ export async function processVideo(
       try {
         const cuts: number[] = [];
         const saliency: NonNullable<Project["saliency"]> = [];
+        const borders = new ContentBoxCollector();
         project.faces = await trackFaces(
           file,
           project.clips.map((c) => ({ s: c.start, e: c.end })),
@@ -238,9 +239,11 @@ export async function processVideo(
           (p) => onProgress({ stage: "faces", progress: p }),
           cuts,
           saliency,
+          borders,
         );
         project.sceneCuts = cuts;
         project.saliency = saliency;
+        project.contentBox = borders.result();
       } catch (err) {
         console.warn("face tracking failed", err);
       }

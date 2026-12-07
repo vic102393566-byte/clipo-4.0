@@ -10,7 +10,7 @@ import { framingAt, planFraming, SPLIT_TOP, type CamBox, type FrameState } from 
 import { trackBpm } from "./music";
 import { eventsFor } from "./sfx";
 import { buildTimeline, type Timeline } from "./timing";
-import type { Clip, FilterId, Format, Project } from "./types";
+import type { Clip, FilterId, Project } from "./types";
 
 // One deterministic renderer shared by the live preview and the exporter.
 // Given a source frame and a time, it paints the finished clip.
@@ -36,6 +36,9 @@ export type Scene = {
   /** smart framing per scene (face / main element / whole frame / split); null = classic crop */
   framing: ((t: number) => FrameState | null) | null;
   cal: Calibration; // category calibration (zoom ceiling, transitions, silences)
+  /** the source's real picture (bars / blurred fill cut away), normalised; null = the whole frame */
+  box: { x: number; y: number; w: number; h: number } | null;
+  boxCanvas?: AnyCanvas; // the source frame cropped to the box
   scratch?: AnyCanvas; // tiny canvas used for the cheap blur
   noise?: AnyCanvas; // film grain tile
 };
@@ -63,26 +66,28 @@ export function overlayTimes(duration: number, e?: Pick<Clip["edits"], "hookDura
   return { hookEnd, ctaStart, ctaEnd };
 }
 
-export function outputSize(format: Format, long = 1920) {
-  const short = Math.round((long * 9) / 16);
-  switch (format) {
-    case "16:9":
-      return { width: long, height: short };
-    case "1:1":
-      return { width: short, height: short };
-    case "4:5":
-      return { width: short, height: Math.round((short * 5) / 4) };
-    default:
-      return { width: short, height: long };
-  }
-}
+import { outputSize } from "./quality";
+import { intoBox } from "./contentBox";
+export { outputSize };
 
 export function buildScene(
-  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency"> & Partial<Pick<Project, "captionTranslation">>,
+  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency"> & Partial<Pick<Project, "captionTranslation" | "contentBox">>,
   clip: Clip,
-  cropX: (t: number) => number,
+  fullCropX: (t: number) => number,
   fonts: Record<CaptionFont, string>,
 ): Scene {
+  // bars or a blurred fill around the real picture: framing works inside it, in its coordinates
+  const box = clip.edits.borders !== "off" && project.contentBox ? project.contentBox : null;
+  const inBox = box ? intoBox(box) : null;
+  const faces = inBox
+    ? project.faces
+        .filter((f) => f.x >= box!.x && f.x <= box!.x + box!.w && f.y >= box!.y && f.y <= box!.y + box!.h)
+        .map((f) => ({ ...f, x: inBox.x(f.x), y: inBox.y(f.y), w: inBox.w(f.w), h: inBox.h(f.h), x0: f.x0 === undefined ? undefined : inBox.x(f.x0), x1: f.x1 === undefined ? undefined : inBox.x(f.x1) }))
+    : project.faces;
+  const saliency = inBox
+    ? (project.saliency ?? []).map((s) => ({ ...s, cols: s.cols.map((_, i) => s.cols[Math.min(s.cols.length - 1, Math.floor((box!.x + ((i + 0.5) / s.cols.length) * box!.w) * s.cols.length))] ?? 0) }))
+    : (project.saliency ?? []);
+  const cropX = inBox ? (t: number) => inBox.x(fullCropX(t)) : fullCropX;
   const timeline = buildTimeline(project, clip);
   const from = timeline.ranges[0].s;
   const to = timeline.ranges[timeline.ranges.length - 1].e;
@@ -147,12 +152,12 @@ export function buildScene(
 
   // smart framing: only on the automatic crop of a filled frame (manual choices always win)
   let framing: Scene["framing"] = null;
-  const srcAspect = project.file.width && project.file.height ? project.file.width / project.file.height : 0;
+  const srcAspect = project.file.width && project.file.height ? (project.file.width * (box?.w ?? 1)) / (project.file.height * (box?.h ?? 1)) : 0;
   if (e.smartFrame !== false && e.reframe === "auto" && e.layout === "fill" && srcAspect) {
     const out = outputSize(e.format, 1920);
     const spans = planFraming({
-      faces: project.faces,
-      saliency: project.saliency ?? [],
+      faces,
+      saliency,
       sceneCuts: project.sceneCuts ?? [],
       ranges: [{ s: from - 0.5, e: to + 0.5 }],
       srcAspect,
@@ -161,7 +166,7 @@ export function buildScene(
     });
     framing = (t: number) => framingAt(spans, t, cropX);
   }
-  return { clip, timeline, pages, cropX, fonts, emphasis, cuts, sfx, plan, cues, faceY: faceYPath(project.faces, project.sceneCuts), faceH: faceSizePath(project.faces), framing, cal };
+  return { clip, timeline, pages, cropX, fonts, emphasis, cuts, sfx, plan, cues, faceY: faceYPath(faces, project.sceneCuts), faceH: faceSizePath(faces), framing, cal, box };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -214,6 +219,20 @@ function newCanvas(w: number, h: number): AnyCanvas {
   c.width = w;
   c.height = h;
   return c;
+}
+
+/** Largest automatic stretch of source pixels on a 1920 px long side (beyond it the picture turns soft/blocky). */
+const MAX_UPSCALE = 2.5;
+
+/**
+ * Ceiling for the automatic zoom, from the source pixels the crop has at zoom 1. Measured on a
+ * fixed 1920 px reference, so the preview and every export resolution zoom the same way.
+ * 1080p 16:9 → 9:16 ≈ 1.4×; 4K source ≈ 2.8×; never below the usual 1.25× punch-in.
+ */
+export function zoomCeiling(srcW: number, srcH: number, W: number, H: number) {
+  if (!srcW || !srcH || !W || !H) return Infinity;
+  const native = Math.min(srcH, (srcW * H) / W) * (Math.max(W, H) / H);
+  return Math.max(1.25, (MAX_UPSCALE * native) / 1920);
 }
 
 function drawSource(ctx: Ctx2D, src: CanvasImageSource, srcW: number, srcH: number, dx: number, dy: number, dw: number, dh: number, cx: number, zoom: number, cy = 0.5) {
@@ -347,10 +366,31 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   ctx.fillStyle = "#0b0908";
   ctx.fillRect(0, 0, W, H);
 
+  // the picture without the original's bars / blurred fill (a 1:1 pixel copy, no quality loss)
+  if (src && srcW && srcH && scene.box) {
+    const b = scene.box;
+    const bw = Math.max(2, Math.round(b.w * srcW));
+    const bh = Math.max(2, Math.round(b.h * srcH));
+    let c = scene.boxCanvas;
+    if (!c || c.width !== bw || c.height !== bh) {
+      c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(bw, bh) : Object.assign(document.createElement("canvas"), { width: bw, height: bh });
+      scene.boxCanvas = c;
+    }
+    const bctx = c.getContext("2d") as Ctx2D | null;
+    if (bctx) {
+      bctx.drawImage(src, Math.round(b.x * srcW), Math.round(b.y * srcH), bw, bh, 0, 0, bw, bh);
+      src = c as CanvasImageSource;
+      srcW = bw;
+      srcH = bh;
+    }
+  }
+
   const tr = transitionState(scene, tOut);
   const cam = scene.plan ? planCamera(scene, tOut, tSrc, H > W) : null;
   // the category's ceiling (e.g. 1.12x edutainment, none for talk shows) applies to every camera mode
-  let zoom = Math.min(cam ? cam.zoom : cameraZoom(scene, tSrc, tOut, idx), Math.max(1, scene.cal.zoomMax));
+  let zoom = Math.min(cam ? cam.zoom : cameraZoom(scene, tSrc, tOut, idx), Math.max(1, scene.cal.zoomMax), zoomCeiling(srcW, srcH, W, H));
+  // manual framing: the creator's own zoom on top
+  if (e.reframe === "manual") zoom *= Math.min(2, Math.max(1, e.manualZoom ?? 1));
   let offsetX = cam ? cam.shakeX * W : 0;
   const offsetY = cam ? cam.shakeY * H : 0;
   let blur = 0;
@@ -364,7 +404,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   const fr = scene.framing ? scene.framing(tSrc) : null;
   const faceX = e.reframe === "manual" ? e.manualX : e.reframe === "auto" ? (fr && (fr.mode === "face" || fr.mode === "subject") ? fr.cx : scene.cropX(tSrc)) : 0.5;
   let cx = faceX;
-  let cy = 0.46;
+  let cy = e.reframe === "manual" ? Math.min(1, Math.max(0, e.manualY ?? 0.46)) : 0.46;
   let cwFrac = 1;
   let chFrac = 1;
   if (src && srcW && srcH) {
