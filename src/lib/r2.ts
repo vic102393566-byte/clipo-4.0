@@ -81,3 +81,61 @@ export async function putStream(cfg: R2Config, key: string, body: ReadableStream
   } as RequestInit);
   if (!r.ok) throw new Error(`R2 PUT ${r.status}`);
 }
+
+/** R2 needs every part but the last to be the same size (≥ 5 MiB). */
+export const PART_SIZE = 8 * 1024 * 1024;
+
+/**
+ * Server-side upload of a stream whose length is unknown (link without Content-Length):
+ * S3 multipart in fixed 8 MiB parts, buffered one part at a time. Aborted on any error
+ * (nothing half-written stays in the bucket). Returns the bytes written and the parts used.
+ */
+export async function putStreamMultipart(cfg: R2Config, key: string, body: ReadableStream<Uint8Array>, contentType: string): Promise<{ size: number; parts: number }> {
+  if (!SAFE_KEY.test(key)) throw new Error("chave inválida");
+  const c = client(cfg);
+  const base = objectUrl(cfg, key);
+  const created = await c.fetch(`${base}?uploads`, { method: "POST", headers: { "content-type": contentType } });
+  if (!created.ok) throw new Error(`R2 multipart ${created.status}`);
+  const uploadId = (await created.text()).match(/<UploadId>([^<]+)<\/UploadId>/)?.[1];
+  if (!uploadId) throw new Error("R2 multipart sem UploadId");
+  const q = `uploadId=${encodeURIComponent(uploadId)}`;
+  const etags: string[] = [];
+  let size = 0;
+  const sendPart = async (chunk: Uint8Array) => {
+    const n = etags.length + 1;
+    const r = await c.fetch(`${base}?partNumber=${n}&${q}`, { method: "PUT", body: chunk as unknown as BodyInit, headers: { "content-length": String(chunk.byteLength) } });
+    if (!r.ok) throw new Error(`R2 part ${n}: ${r.status}`);
+    etags.push(r.headers.get("etag") ?? "");
+  };
+  try {
+    const reader = body.getReader();
+    let buf = new Uint8Array(PART_SIZE);
+    let fill = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      let off = 0;
+      while (off < value.byteLength) {
+        const take = Math.min(PART_SIZE - fill, value.byteLength - off);
+        buf.set(value.subarray(off, off + take), fill);
+        fill += take;
+        off += take;
+        size += take;
+        if (fill === PART_SIZE) {
+          await sendPart(buf);
+          buf = new Uint8Array(PART_SIZE);
+          fill = 0;
+        }
+      }
+    }
+    if (fill > 0 || !etags.length) await sendPart(buf.subarray(0, fill));
+    const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
+    const done = await c.fetch(`${base}?${q}`, { method: "POST", body: xml, headers: { "content-type": "application/xml" } });
+    const text = await done.text();
+    if (!done.ok || /<Error>/.test(text)) throw new Error(`R2 complete ${done.status}`);
+    return { size, parts: etags.length };
+  } catch (e) {
+    await c.fetch(`${base}?${q}`, { method: "DELETE" }).catch(() => {});
+    throw e;
+  }
+}

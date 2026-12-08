@@ -40,6 +40,7 @@ import { LENGTH_PRESETS, type ClipEdits, type ClipLength, type Format, type Proj
 import { askPermission, notify } from "@/lib/notify";
 import type { EditTemplate } from "@/lib/templates";
 import { cn, fmt } from "@/lib/utils";
+import { DriveImport } from "./DriveImport";
 
 const ROTATING = ["10 cortes virais", "uma semana de posts", "legendas karaokê", "Reels, TikTok e Shorts"];
 
@@ -678,12 +679,12 @@ function LinkImport({ onFile, onError }: { onFile: (f: File, cloudUrl?: string) 
       .catch(() => setStorage(null));
   }, []);
 
-  async function go() {
-    if (!value.trim()) return;
+  async function go(drive?: { fileId: string; token: string }) {
+    if (!drive && !value.trim()) return;
     onError(null);
     setState({ phase: "copying", progress: 0 });
     try {
-      const r = await fetch("/api/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: value.trim() }) });
+      const r = await fetch("/api/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(drive ? { drive } : { url: value.trim() }) });
       const j = (await r.json().catch(() => null)) as { url?: string; name?: string; contentType?: string; error?: string } | null;
       if (!r.ok || !j?.url) throw new Error(j?.error ?? "Não consegui importar esse link.");
       setState({ phase: "downloading", progress: 0 });
@@ -727,10 +728,9 @@ function LinkImport({ onFile, onError }: { onFile: (f: File, cloudUrl?: string) 
           {state.phase === "copying" ? "Copiando o vídeo para a sua nuvem…" : `Trazendo para o editor… ${Math.round(state.progress * 100)}%`}
         </p>
       )}
-      {storage === false && (
-        <p className="mt-2 text-[11px] text-butter">A importação por link precisa do armazenamento na nuvem, que ainda não está ativo neste Clipo. Enviar o arquivo funciona normalmente.</p>
-      )}
-      <p className="mt-2 text-[11px] text-ink-4">YouTube, Instagram e TikTok não liberam o arquivo por link — baixe o original (ex.: YouTube Studio → Baixar) e envie.</p>
+      {storage !== false && <DriveImport disabled={busy} onImport={(d) => go({ fileId: d.fileId, token: d.token })} />}
+      {storage === false && <p className="mt-2 text-[11px] text-butter">A importação pela nuvem não está disponível agora. Enviar o arquivo do aparelho funciona normalmente.</p>}
+      <p className="mt-2 text-[11px] text-ink-4">O vídeo vai direto para a sua nuvem no Clipo, sem precisar salvar no aparelho. YouTube, Instagram e TikTok não liberam o arquivo por link: use o original (ex.: YouTube Studio → Baixar) ou coloque-o no Google Drive.</p>
     </div>
   );
 }
