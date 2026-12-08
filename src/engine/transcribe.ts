@@ -38,6 +38,8 @@ async function sendChunk(wav: Blob, language: string, prompt: string, projectId:
     await new Promise((res) => setTimeout(res, 1500 * 2 ** attempt));
     return sendChunk(wav, language, prompt, projectId, attempt + 1);
   }
+  // the free server quota is used up (429 that outlasts the retries): transcribe on the device instead of failing
+  if (r.status === 429) throw new TranscriptionUnavailable("rate_limited");
   if (!r.ok) throw new Error(`Transcrição falhou (${r.status})`);
   const data = (await r.json()) as { words: Word[]; language?: string | null };
   return { words: data.words, language: languageFromWhisper(data.language) };
