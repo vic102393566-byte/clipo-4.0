@@ -66,7 +66,8 @@ export function PublishPanel({
   const [edited, setEdited] = useState(false);
   // language of titles and descriptions: the captions' language by default (translated or spoken)
   const spoken = project.detectedLanguage ?? (project.settings.language !== "auto" ? project.settings.language : null);
-  const captionLang = clip.edits.captionLanguage ?? spoken ?? "pt";
+  // the language chosen for captions/texts when the project was created, even if the caption translation failed
+  const captionLang = clip.edits.captionLanguage ?? project.settings.captionLanguage ?? spoken ?? "pt";
   const [lang, setLang] = useState(captionLang);
   const langOptions = [...new Set([captionLang, ...(spoken ? [spoken] : []), "pt", "en", "es"])];
   const setText = (p: CopyPlatform, patch: Partial<{ title: string; caption: string }>) => {
@@ -130,6 +131,8 @@ export function PublishPanel({
         title: clip.title,
         text: clipText(),
         language: lang,
+        // language of the text sent (the translation's, or the one heard)
+        source: project.captionTranslation && lang === project.captionTranslation.language && clip.edits.captionLanguage === lang ? lang : spoken,
         category: project.settings.category ?? undefined,
         avoid: more && copy ? [...new Set([...copy.titles, ...COPY_PLATFORMS.map((p) => texts[p].title)])] : undefined,
       }),

@@ -43,7 +43,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   motion: "motion / gravação de tela",
 };
 
-type Body = { title?: string; text?: string; language?: string; category?: string; avoid?: string[] };
+type Body = { title?: string; text?: string; language?: string; source?: string; category?: string; avoid?: string[] };
 
 /** Messages shown to the creator: no provider names, keys or configuration details. */
 const NOTE_RULES = "Sugestão automática do Clipo a partir das palavras do corte. Revise antes de publicar.";
@@ -62,12 +62,17 @@ export async function POST(req: Request) {
   const language = copyLang(body?.language);
   const category = typeof body?.category === "string" ? body.category.slice(0, 30) : undefined;
   const fallback = ruleCopy({ title, text, language, category });
+  // the rules only rearrange the clip's own words: when they are in another language, say so
+  const source = typeof body?.source === "string" ? body.source.slice(0, 5) : null;
+  const otherLang = !!source && source.slice(0, 2) !== language.slice(0, 2);
+  const noteRules = otherLang ? `A IA não está disponível agora para escrever em ${languageLabel(language)}; este texto foi montado com as palavras do corte, em ${languageLabel(source)}. Revise ou traduza antes de publicar.` : NOTE_RULES;
+  const noteFallback = otherLang ? noteRules : NOTE_FALLBACK;
 
   // the free Groq tier first; Claude only when the owner configured it on purpose
   const provider = freeTextProvider() ?? textProvider();
-  if (!provider) return NextResponse.json({ ...fallback, note: NOTE_RULES });
+  if (!provider) return NextResponse.json({ ...fallback, note: noteRules, translated: false });
   // too many AI calls: the free rules still answer (never an error for the creator)
-  if (await aiRateLimit(session, "copy")) return NextResponse.json({ ...fallback, note: NOTE_FALLBACK });
+  if (await aiRateLimit(session, "copy")) return NextResponse.json({ ...fallback, note: noteFallback, translated: false });
 
   const avoid = (Array.isArray(body?.avoid) ? body.avoid : []).map((t) => String(t).slice(0, 120)).slice(0, 10);
   const s = fallback.subject;
@@ -90,7 +95,7 @@ Assunto principal detectado: ${s.topic ?? "—"}
 Nomes citados no trecho: ${s.entities.join(", ") || "nenhum"}
 Palavras-chave do trecho: ${s.keywords.join(", ") || "—"}
 Título atual: ${title || "—"}
-Fala do trecho: ${text.slice(0, 4000) || "(sem fala; use só o título)"}
+Fala do trecho${otherLang ? ` (em ${languageLabel(source)}; escreva em ${languageLabel(language)}, traduzindo o sentido)` : ""}: ${text.slice(0, 4000) || "(sem fala; use só o título)"}
 ${avoid.length ? `\nO criador pediu novas opções. Não repita estes títulos: ${avoid.join(" | ")}` : ""}
 
 Gere:
@@ -108,6 +113,6 @@ Não escreva as hashtags dentro de caption: elas vão só no campo hashtags.`,
   } catch (err) {
     // the AI failing never leaves the creator without text: rule-based copy, flagged
     console.warn("ai copy failed", err instanceof Error ? err.message : err);
-    return NextResponse.json({ ...fallback, note: NOTE_FALLBACK });
+    return NextResponse.json({ ...fallback, note: noteFallback, translated: false });
   }
 }

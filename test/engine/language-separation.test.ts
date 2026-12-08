@@ -37,7 +37,7 @@ describe("quatro idiomas separados: áudio, transcrição, legendas e textos", (
   });
 
   it("faixa dublada ausente não vira falha de transcrição: só um aviso quando o idioma ouvido difere", () => {
-    expect(languageNotice("pt", "en")).toMatch(/nada foi traduzido/);
+    expect(languageNotice("pt", "en")).toMatch(/nada foi traduzido nessa etapa/);
     expect(languageNotice("en", "en")).toBeNull();
   });
 

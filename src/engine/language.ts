@@ -79,10 +79,20 @@ export function expectedLanguage(chosen: string | undefined, trackLanguage: stri
   return trackLanguage;
 }
 
-/** A notice when the detected language is not the expected one (nothing is translated or forced). */
+/** A notice when the detected language is not the expected one (the transcript follows the audio). */
 export function languageNotice(expected: string | null, heard: string | null): string | null {
   if (!expected || !heard || expected.slice(0, 2) === heard.slice(0, 2)) return null;
-  return `Você indicou ${languageLabel(expected)}, mas o áudio está em ${languageLabel(heard)}. As legendas foram escritas em ${languageLabel(heard)}, o idioma falado; nada foi traduzido.`;
+  return `Você indicou que o áudio estaria em ${languageLabel(expected)}, mas ele está em ${languageLabel(heard)}. A transcrição seguiu o áudio (${languageLabel(heard)}); nada foi traduzido nessa etapa.`;
+}
+
+/** Whether captions/texts must be translated: a target was chosen and it is not what is heard. */
+export const needsTranslation = (target: string | undefined | null, heard: string | null) => !!target && !!heard && target.slice(0, 2) !== heard.slice(0, 2);
+
+/** Outcome of the automatic translation, in plain words (never "done" when it failed). */
+export function translationNotice(target: string, heard: string | null, result: { ok: true } | { ok: false; error: string }) {
+  if (result.ok)
+    return `Legendas, títulos e ganchos traduzidos de ${languageLabel(heard)} para ${languageLabel(target)} (tradução automática por frase: revise antes de publicar). O áudio original em ${languageLabel(heard)} foi mantido.`;
+  return `A tradução para ${languageLabel(target)} não foi concluída (${result.error.replace(/\.$/, "")}). As legendas e os títulos ficaram em ${languageLabel(heard)}, o idioma falado. Tente de novo em "Idioma das legendas", na página do projeto.`;
 }
 
 /**

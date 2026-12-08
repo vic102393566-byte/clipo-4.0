@@ -63,6 +63,8 @@ const FORMATS: { id: Format; label: string; w: number; h: number }[] = [
 const DEFAULTS: ProjectSettings = {
   // detected by the transcriber: a forced language made Whisper translate (English audio → Portuguese captions)
   language: "auto",
+  // captions, titles and descriptions in Brazilian Portuguese; translated only when the audio is in another language
+  captionLanguage: "pt",
   clipLength: "auto",
   format: "9:16",
   captionStyle: "marca-texto",
@@ -191,6 +193,18 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
   }
 
   const set = <K extends keyof ProjectSettings>(k: K, v: ProjectSettings[K]) => setSettings((s) => ({ ...s, [k]: v }));
+  // free caption translation offered by the server (no paid service)
+  const [canTranslate, setCanTranslate] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/ai/translate")
+      .then((r) => (r.ok ? r.json() : { available: false }))
+      .then((j: { available?: boolean }) => live && setCanTranslate(!!j.available))
+      .catch(() => live && setCanTranslate(false));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const remaining = usage?.remainingSeconds ?? null;
   const trial = usage?.trial ?? null;
@@ -595,14 +609,39 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                         <p className="mb-2 mt-1.5 text-[11px] text-ink-4">Este vídeo tem {tracks.length} faixas de áudio (original e dublagens). O corte, as legendas e a exportação usam a faixa escolhida.</p>
                       </>
                     )}
-                    <select value={settings.language} onChange={(e) => set("language", e.target.value)} className="input text-sm" aria-label="Idioma falado">
-                      {LANGUAGES.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.id === "auto" ? "Detectar automaticamente (recomendado)" : `Falado em ${l.label}`}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1.5 text-[11px] text-ink-4">As legendas saem no idioma que é falado. Escolha manualmente só se a detecção errar.</p>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-ink-3">Idioma do áudio original</span>
+                      <select value={settings.language} onChange={(e) => set("language", e.target.value)} className="input text-sm" aria-label="Idioma do áudio original">
+                        {LANGUAGES.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.id === "auto" ? "Detectar automaticamente (recomendado)" : `Falado em ${l.label}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="mt-2 block">
+                      <span className="mb-1 block text-[11px] font-semibold text-ink-3">Idioma das legendas, títulos e descrições</span>
+                      <select
+                        value={settings.captionLanguage ?? ""}
+                        onChange={(e) => set("captionLanguage", e.target.value || undefined)}
+                        className="input text-sm"
+                        aria-label="Idioma das legendas, títulos e descrições"
+                        data-testid="caption-language"
+                      >
+                        <option value="">Igual ao áudio (sem tradução)</option>
+                        {LANGUAGES.filter((l) => l.id !== "auto").map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.id === "pt" ? "Português do Brasil" : l.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="mt-1.5 text-[11px] text-ink-4">
+                      O áudio original é mantido (sem dublagem). Se o vídeo for falado em outro idioma, as legendas, os títulos e os ganchos são traduzidos automaticamente, de graça; a descrição sai no idioma escolhido.
+                    </p>
+                    {canTranslate === false && settings.captionLanguage && (
+                      <p className="mt-1 text-[11px] text-ink-3">A tradução automática não está disponível agora: se o áudio estiver em outro idioma, as legendas sairão no idioma falado e o Clipo avisa.</p>
+                    )}
                   </Field>
 
                   <Field label="Inteligência e limpeza">

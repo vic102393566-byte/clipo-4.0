@@ -6,7 +6,8 @@ import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { ContentBoxCollector } from "./contentBox";
 import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
-import { expectedLanguage, languageLabel, languageNotice, transcriptionLanguage } from "./language";
+import { expectedLanguage, languageLabel, languageNotice, needsTranslation, transcriptionLanguage, translationNotice } from "./language";
+import { translateProject } from "./translate";
 import { extractAudio, keepAudioTrack, listAudioTracks, poster, probe } from "./media";
 import { defaultEdits } from "./presets";
 import { totalOf } from "./scoring";
@@ -224,6 +225,14 @@ export async function processVideo(
         edits,
       };
     });
+    // captions, titles and hooks in the language the creator chose (the audio stays original)
+    const target = settings.captionLanguage;
+    if (project.clips.length && project.words.length && needsTranslation(target, project.detectedLanguage ?? null)) {
+      onProgress({ stage: "hooks", progress: 0.9, detail: `traduzindo legendas para ${languageLabel(target!)}` });
+      const result = await translateProject(project, target!);
+      if (!result.ok) console.warn("caption translation failed", result.error);
+      project.notices = [...(project.notices ?? []), translationNotice(target!, project.detectedLanguage ?? null, result)];
+    }
     onProgress({ stage: "hooks", progress: 1, detail: `${project.clips.length} cortes encontrados` });
     await saveProject(project);
 

@@ -145,6 +145,9 @@ export type Clip = {
 export type ProjectSettings = {
   /** spoken language ("auto" = detected by the transcriber); see engine/language.ts */
   language: string;
+  /** language of captions, titles and descriptions; "" / undefined = same as the audio.
+   *  When it differs from what is heard, the text is translated (free AI); the audio never changes. */
+  captionLanguage?: string;
   /** audio track used when the file has several (original + dubbed); index among the file's audio tracks */
   audioTrack?: number;
   clipLength: ClipLength;
@@ -202,7 +205,7 @@ export type Project = {
   /** plain-language notes about the processing (language heard ≠ expected, missing audio track…) */
   notices?: string[];
   /** optional translated captions (the audio is never translated) */
-  captionTranslation?: import("./translate").CaptionTranslation;
+  captionTranslation?: import("./translate").ProjectTranslation;
   aiProvider?: string;
   thumb?: string; // small jpeg data url
   cloud?: CloudState;

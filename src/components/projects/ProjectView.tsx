@@ -40,7 +40,7 @@ import type { CloudRender } from "@/engine/cloudRender";
 import { canDropRender } from "@/engine/renderCache";
 import { clipAt } from "@/engine/hooks";
 import { LANGUAGES, languageLabel, languageSummary } from "@/engine/language";
-import { translationSegments, type TranslatedSegment } from "@/engine/translate";
+import { reapplyTranslation, revertTranslation, translateProject } from "@/engine/translate";
 import { backupSource } from "@/engine/pipeline";
 import { getFile } from "@/engine/store";
 import { defaultEdits } from "@/engine/presets";
@@ -418,41 +418,27 @@ function CaptionLanguageBox({ project, update }: { project: Project; update: (fn
   }, []);
   const options = LANGUAGES.filter((l) => l.id !== "auto" && l.id !== spoken);
 
-  const apply = (lang: string | undefined) =>
-    update((p) => {
-      for (const c of p.clips) c.edits.captionLanguage = lang;
-    });
-
   async function translate() {
-    if (!target) return apply(undefined);
-    if (project.captionTranslation?.language === target) return apply(target);
+    if (!target) return update((p) => revertTranslation(p));
+    if (project.captionTranslation?.language === target) return update((p) => void reapplyTranslation(p));
     setBusy(true);
     setError(null);
-    try {
-      const segs = translationSegments(project.words);
-      const out: TranslatedSegment[] = [];
-      let provider = "";
-      for (let k = 0; k < segs.length; k += 60) {
-        const batch = segs.slice(k, k + 60);
-        const r = await fetch("/api/ai/translate", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ lines: batch.map((s) => s.text), target, source: spoken }),
-        });
-        const j = (await r.json().catch(() => ({}))) as { lines?: string[]; provider?: string; error?: string };
-        if (!r.ok || !j.lines) throw new Error(j.error ?? "Não foi possível traduzir agora.");
-        provider = j.provider ?? provider;
-        batch.forEach((s, i) => out.push({ ...s, text: j.lines![i] }));
-      }
-      update((p) => {
-        p.captionTranslation = { language: target, from: spoken, segments: out, provider };
-        for (const c of p.clips) c.edits.captionLanguage = target;
+    // translated on a copy: nothing changes unless every part succeeded
+    const copy = structuredClone(project);
+    if (copy.clips.some((c) => c.edits.captionLanguage)) revertTranslation(copy);
+    const result = await translateProject(copy, target);
+    setBusy(false);
+    if (!result.ok) return setError(`A tradução não foi concluída: ${result.error} As legendas continuam em ${languageLabel(spoken)}.`);
+    update((p) => {
+      p.captionTranslation = copy.captionTranslation;
+      p.clips.forEach((c, i) => {
+        const t = copy.clips[i];
+        c.title = t.title;
+        c.hookLine = t.hookLine;
+        c.edits.hookTitle = t.edits.hookTitle;
+        c.edits.captionLanguage = t.edits.captionLanguage;
       });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível traduzir agora.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   const sum = languageSummary(project);
@@ -479,7 +465,7 @@ function CaptionLanguageBox({ project, update }: { project: Project; update: (fn
         </div>
         <div>
           <dt className="text-ink-4">Títulos e descrições</dt>
-          <dd className="font-semibold text-ink-2">escolha ao publicar</dd>
+          <dd className="font-semibold text-ink-2">{languageLabel(sum.captions.language)} · muda ao publicar</dd>
         </div>
       </dl>
       <div className="flex flex-wrap items-center gap-2">
@@ -497,7 +483,7 @@ function CaptionLanguageBox({ project, update }: { project: Project; update: (fn
         </button>
       </div>
       <p className="mt-1.5 text-[11px] text-ink-4">
-        O áudio original continua em {languageLabel(sum.audio.language ?? spoken)}: não é dublado nem recriado; só o texto na tela muda. Tradução automática sincronizada por frase: revise antes de publicar.
+        O áudio original continua em {languageLabel(sum.audio.language ?? spoken)}: o Clipo não faz dublagem nem tradução de voz. Só o texto muda (legendas, títulos e ganchos), com tradução automática gratuita sincronizada por frase: revise antes de publicar.
       </p>
       {available === false && <p className="mt-1 text-xs text-ink-3">A tradução de legendas não está disponível no momento. As legendas ficam no idioma falado.</p>}
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
