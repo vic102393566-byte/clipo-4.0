@@ -30,6 +30,8 @@ export type DirectAccount = Identity & {
   /** encrypted Tokens (lib/networks/secure.ts) */
   sealed: string;
   needsReconnection?: boolean;
+  /** when the network refused the authorization (data is deleted a few days later) */
+  reconnectSince?: string;
 };
 
 export type MediaSource = {

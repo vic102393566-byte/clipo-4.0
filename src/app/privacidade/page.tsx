@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Política de privacidade"
-      updated="16 de novembro de 2026"
+      updated="8 de dezembro de 2026"
       sections={[
         {
           h: "Dados que coletamos",
@@ -19,6 +19,15 @@ export default function PrivacyPage() {
         {
           h: "Como usamos",
           p: ["Para liberar seu acesso, gerar os cortes, mostrar o desempenho dos seus vídeos e melhorar as sugestões de gancho para você."],
+        },
+        {
+          h: "Contas de redes sociais",
+          p: [
+            "Quando você conecta uma rede, o Clipo recebe, pela página oficial de login da própria rede, permissão para publicar os vídeos que você escolher e ler o nome, a foto e o número de seguidores da conta. Sua senha nunca passa pelo Clipo. Os tokens de acesso ficam criptografados nos nossos servidores e nunca são enviados ao navegador.",
+            "YouTube: o Clipo usa os Serviços de API do YouTube. Ao conectar seu canal, você concorda com os Termos de Serviço do YouTube (https://www.youtube.com/t/terms). Os dados do Google são tratados também conforme a Política de Privacidade do Google (http://www.google.com/policies/privacy). Você pode revogar o acesso do Clipo a qualquer momento em Conexões ou na página de permissões da sua Conta Google (https://security.google.com/settings/security/permissions).",
+            "Instagram, Facebook e TikTok: o acesso segue as políticas de cada rede e pode ser revogado em Conexões ou nas configurações de apps da própria rede.",
+            "Ao desconectar uma conta, os tokens e os dados dela são apagados na hora. Se a autorização for revogada na própria rede, apagamos os tokens imediatamente e os demais dados da conta em até 7 dias.",
+          ],
         },
         {
           h: "Seus direitos (LGPD)",

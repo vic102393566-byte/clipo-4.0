@@ -310,3 +310,20 @@ describe("segurança das integrações", () => {
     delete process.env.CRON_SECRET;
   });
 });
+
+describe("revogação na própria rede (política de dados do YouTube)", () => {
+  it("tokens apagados na hora; conta esquecida após alguns dias", async () => {
+    await authorize();
+    refreshFails = true;
+    const [acc] = await db.list<{ id: string; sealed: string }>("net-accounts:ana@x.com");
+    await db.put("net-accounts:ana@x.com", acc.id, { ...acc, sealed: seal({ ...unseal<Record<string, unknown>>(acc.sealed), expiresAt: Date.now() - 1000 }) });
+    await publish({});
+    const [after] = await db.list<{ sealed: string; reconnectSince: string }>("net-accounts:ana@x.com");
+    expect(unseal<{ access: string; refresh?: string }>(after.sealed)).toEqual({ access: "" });
+    const later = Date.parse(after.reconnectSince) + 7 * 86_400_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    const { listDirect } = await import("@/lib/networks/store");
+    expect(await listDirect("ana@x.com", later)).toEqual([]);
+    expect(await db.get("net-owner", "youtube:UCana")).toBeNull();
+  });
+});

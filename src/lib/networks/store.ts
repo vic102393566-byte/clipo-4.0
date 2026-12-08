@@ -13,8 +13,14 @@ const ACC = (uid: string) => `net-accounts:${uid}`;
 const POSTS = (uid: string) => `net-posts:${uid}`;
 const ownerKey = (platform: string, externalId: string) => `${platform}:${externalId}`;
 
-export async function listDirect(uid: string): Promise<DirectAccount[]> {
-  return db.list<DirectAccount>(ACC(uid), 200);
+/** Revoked authorizations are forgotten after this (YouTube API policy: delete within 7 days of revocation). */
+export const REVOKED_TTL_MS = 6 * 86_400_000;
+
+export async function listDirect(uid: string, now = Date.now()): Promise<DirectAccount[]> {
+  const all = await db.list<DirectAccount>(ACC(uid), 200);
+  const stale = all.filter((a) => a.reconnectSince && now - Date.parse(a.reconnectSince) > REVOKED_TTL_MS);
+  for (const a of stale) await removeDirect(a);
+  return all.filter((a) => !stale.includes(a));
 }
 
 export async function getDirect(uid: string, id: string): Promise<DirectAccount | null> {
@@ -40,6 +46,7 @@ export async function saveDirect(uid: string, platform: DirectPlatform, who: Ide
     connectedAt: prev?.connectedAt ?? new Date().toISOString(),
     sealed: seal({ ...tokens, ...(who.tokens ?? {}) }),
     needsReconnection: false,
+    reconnectSince: undefined,
   };
   await db.put("net-owner", key, { uid });
   await db.put(ACC(uid), id, acc);
@@ -54,8 +61,9 @@ export async function updateTokens(a: DirectAccount, tokens: Tokens) {
   return next;
 }
 
+/** The network refused the stored authorization: drop the tokens now, the rest after REVOKED_TTL_MS. */
 export async function markReconnect(a: DirectAccount) {
-  await db.put(ACC(a.uid), a.id, { ...a, needsReconnection: true });
+  await db.put(ACC(a.uid), a.id, { ...a, sealed: seal({ access: "" }), needsReconnection: true, reconnectSince: a.reconnectSince ?? new Date().toISOString() });
 }
 
 /** Forgets the account and every token of it (YouTube policy: delete on revocation). */
