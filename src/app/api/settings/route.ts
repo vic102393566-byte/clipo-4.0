@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { validZone } from "@/lib/schedule";
 import { sanitizeTemplates, type EditTemplate } from "@/lib/templates";
 
 // The member's brand kit: default caption, edit recipe, CTA, dictionary and
@@ -18,10 +19,12 @@ type Brand = {
   /** "Salvar como modelo" — named looks, and the one applied to new videos */
   templates?: EditTemplate[];
   defaultTemplate?: string;
+  /** IANA zone for scheduling and dates (default America/Sao_Paulo) */
+  timeZone?: string;
 };
 type Doc = { brand: Brand; notifications?: Record<string, boolean>; updatedAt: string };
 
-const ALLOWED: (keyof Brand)[] = ["captionStyle", "editPreset", "format", "cta", "handle", "dictionary", "styleOverrides", "styleNote", "templates", "defaultTemplate"];
+const ALLOWED: (keyof Brand)[] = ["captionStyle", "editPreset", "format", "cta", "handle", "dictionary", "styleOverrides", "styleNote", "templates", "defaultTemplate", "timeZone"];
 
 export async function GET() {
   const session = await getSession();
@@ -48,6 +51,9 @@ export async function PUT(req: Request) {
         const list = sanitizeTemplates(v);
         if (!list) return NextResponse.json({ error: "Modelos inválidos" }, { status: 400 });
         brand.templates = list;
+      } else if (k === "timeZone") {
+        if (!validZone(v)) return NextResponse.json({ error: "Fuso horário inválido" }, { status: 400 });
+        brand.timeZone = v;
       }
       else brand[k] = String(v).slice(0, 600) as never;
     }

@@ -10,7 +10,8 @@ import { buildTimeline } from "@/engine/timing";
 import type { Clip, Project } from "@/engine/types";
 import { COPY_PLATFORMS, LIMITS, type CopyPlatform, type PostCopy } from "@/lib/post-copy";
 import { languageLabel } from "@/engine/language";
-import { agendaHref, describeWhen, fromFields, isFutureEnough, localDate, localTime, quickSlots } from "@/lib/schedule";
+import { agendaHref, brDate, brDateTime, brTime, DEFAULT_TZ, describeWhen, fromFields, isFutureEnough, maskBrDate, parseBrDate, parseTime, quickSlots, zoneLabel } from "@/lib/schedule";
+import { useTimeZone } from "@/lib/useTimeZone";
 import { cn } from "@/lib/utils";
 
 type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; healthy?: boolean };
@@ -24,13 +25,6 @@ const TIKTOK_PRIVACY: { id: string; label: string }[] = [
 
 const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
-const timeZone = () => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return "";
-  }
-};
 
 export type PublishedInfo = { postId: string; status: string };
 
@@ -80,10 +74,14 @@ export function PublishPanel({
     setEdited(true);
   };
   const [schedule, setSchedule] = useState(defaultSchedule);
-  const [date, setDate] = useState(() => localDate(new Date(Date.now() + 2 * 3600_000)));
-  const [time, setTime] = useState(() => localTime(new Date(Math.ceil((Date.now() + 2 * 3600_000) / 900_000) * 900_000)));
-  const [slots] = useState(() => quickSlots());
-  const whenDate = fromFields(date, time);
+  // the member's zone (Settings; America/Sao_Paulo by default) — never the browser's language
+  const [tz] = useTimeZone();
+  const [date, setDate] = useState(() => brDate(new Date(Date.now() + 2 * 3600_000), DEFAULT_TZ));
+  const [time, setTime] = useState(() => brTime(new Date(Math.ceil((Date.now() + 2 * 3600_000) / 900_000) * 900_000), DEFAULT_TZ));
+  const slots = quickSlots(new Date(), tz);
+  const whenDate = fromFields(date, time, tz);
+  const dateBad = date.length >= 10 && !parseBrDate(date);
+  const timeBad = time.length >= 4 && !parseTime(time);
   const [privacy, setPrivacy] = useState<string>("");
   const [busy, setBusy] = useState<"ai" | "send" | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -94,7 +92,6 @@ export function PublishPanel({
   const [error, setError] = useState<string | null>(null);
   // one id per attempt: a double click or a network retry never creates two posts
   const requestId = useRef(newRequestId());
-  const tz = timeZone();
 
   useEffect(() => {
     fetch("/api/social/accounts")
@@ -377,8 +374,8 @@ export function PublishPanel({
                   key={sl.id}
                   type="button"
                   onClick={() => {
-                    setDate(localDate(sl.at));
-                    setTime(localTime(sl.at));
+                    setDate(brDate(sl.at, tz));
+                    setTime(brTime(sl.at, tz));
                     setError(null);
                   }}
                   aria-pressed={on}
@@ -392,18 +389,52 @@ export function PublishPanel({
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <label className="block">
               <span className="sr-only">Data</span>
-              <input type="date" value={date} min={localDate(new Date())} onChange={(e) => setDate(e.target.value)} className="input text-sm" aria-label="Data" />
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="DD/MM/AAAA"
+                maxLength={10}
+                value={date}
+                onChange={(e) => setDate(maskBrDate(e.target.value))}
+                className={cn("input text-sm", dateBad && "border-danger")}
+                aria-label="Data (DD/MM/AAAA)"
+                aria-invalid={dateBad}
+                data-testid="schedule-date"
+              />
             </label>
             <label className="block">
               <span className="sr-only">Horário</span>
-              <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} className="input w-[7.5rem] text-sm" aria-label="Horário" />
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="HH:MM"
+                maxLength={5}
+                value={time}
+                onChange={(e) => setTime(e.target.value.replace(/[^dh:]/gi, "").slice(0, 5))}
+                onBlur={() => {
+                  const t = parseTime(time);
+                  if (t) setTime(`${String(t.h).padStart(2, "0")}:${String(t.mi).padStart(2, "0")}`);
+                }}
+                className={cn("input w-[6rem] text-sm", timeBad && "border-danger")}
+                aria-label="Horário (24 horas, HH:MM)"
+                aria-invalid={timeBad}
+                data-testid="schedule-time"
+              />
             </label>
           </div>
           <p className={cn("text-xs", whenDate && !isFutureEnough(whenDate) ? "text-danger" : "text-ink-3")} data-testid="schedule-summary">
-            {!whenDate ? "Escolha a data e o horário." : isFutureEnough(whenDate) ? `Vai ao ar ${describeWhen(whenDate)}.` : "Esse horário já passou — escolha um horário no futuro."}
+            {dateBad
+              ? "Data inválida. Use dia/mês/ano, por exemplo 08/12/2026."
+              : timeBad
+                ? "Horário inválido. Use 24 horas, por exemplo 18:30."
+                : !whenDate
+                  ? "Escolha a data (DD/MM/AAAA) e o horário (HH:MM)."
+                  : isFutureEnough(whenDate)
+                    ? `Vai ao ar ${describeWhen(whenDate, tz)}.`
+                    : `${brDateTime(whenDate, tz)} já passou — escolha um horário no futuro.`}
           </p>
           <p className="text-[11px] text-ink-4">
-            Horário do seu aparelho{tz ? ` (${tz.replace(/_/g, " ")})` : ""}. As redes recebem o mesmo instante, convertido automaticamente.
+            Fuso: {zoneLabel(tz)}. Troque em Configurações. As redes recebem o mesmo instante, convertido automaticamente.
           </p>
         </div>
       )}
@@ -441,15 +472,16 @@ export function PublishPanel({
 }
 
 export function PublishedNote({ when, partial = false, postId, onViewAgenda }: { when: string | null; partial?: boolean; postId?: string; onViewAgenda?: () => void }) {
+  const [tz] = useTimeZone();
   return (
     <div className="mt-4 flex items-start gap-2 rounded-2xl border border-mint/30 bg-mint-soft p-4 text-sm" data-testid="published-note">
       <CheckCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-mint" />
       <span>
         {when
-          ? `Agendado para ${new Date(when).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. O serviço de publicação envia na hora marcada, mesmo com o aparelho desligado; o status muda para publicado quando a rede confirmar.`
+          ? `Agendado para ${brDateTime(new Date(when), tz)} (${zoneLabel(tz)}). O serviço de publicação envia na hora marcada, mesmo com o aparelho desligado; o status muda para publicado quando a rede confirmar.`
           : "Enviado para as redes. Ainda não está publicado: as redes levam alguns minutos para processar o vídeo, e o status muda para publicado só quando elas confirmarem."}{" "}
         {partial && "Uma das redes recusou — veja o motivo na agenda. "}
-        <Link href={agendaHref(when, postId)} onClick={onViewAgenda} className="font-semibold underline">
+        <Link href={agendaHref(when, postId, tz)} onClick={onViewAgenda} className="font-semibold underline">
           Ver na agenda
         </Link>
       </span>

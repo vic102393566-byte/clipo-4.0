@@ -8,7 +8,8 @@ import { ArrowSquareOut, CaretLeft, CaretRight, Info, Trash, X } from "@phosphor
 import { PublishDialog } from "@/components/publish/PublishDialog";
 import { deleteCloudFile } from "@/engine/cloud";
 import { canDropRender } from "@/engine/renderCache";
-import { monthFromParam } from "@/lib/schedule";
+import { brDate, brTime, monthFromParam, zonedParts, zoneLabel } from "@/lib/schedule";
+import { useTimeZone } from "@/lib/useTimeZone";
 import { useProjects } from "@/components/projects/useProjects";
 import { BrandLogo, brandOf } from "@/components/ui/BrandLogo";
 import { useToast } from "@/components/ui/Toast";
@@ -58,6 +59,7 @@ function demoItems(): Item[] {
 }
 
 export function AgendaView({ demo }: { demo: boolean }) {
+  const [tz] = useTimeZone();
   const { projects } = useProjects();
   const search = useSearchParams();
   const toast = useToast();
@@ -156,7 +158,9 @@ export function AgendaView({ demo }: { demo: boolean }) {
     void Promise.resolve().then(() => setOpen(it));
   }, [search, items]);
 
-  const today = new Date().toDateString();
+  // a cell is a calendar day; a post falls on the day it has in the member's zone
+  const cellKey = (d: Date) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  const today = brDate(new Date(), tz);
   // only posts still waiting count as scheduled (a canceled or failed one is not)
   const upcoming = items.filter((i) => i.at > new Date() && i.status === "scheduled").length;
 
@@ -210,10 +214,10 @@ export function AgendaView({ demo }: { demo: boolean }) {
           <div className="grid grid-cols-7">
             {days.map((d, i) => {
               const inMonth = d.getMonth() === cursor.getMonth();
-              const dayItems = items.filter((it) => it.at.toDateString() === d.toDateString()).sort((a, b) => +a.at - +b.at);
+              const dayItems = items.filter((it) => brDate(it.at, tz) === cellKey(d)).sort((a, b) => +a.at - +b.at);
               return (
                 <div key={i} className={cn("min-h-[92px] border-b border-r border-line p-1.5 sm:min-h-[118px] sm:p-2", !inMonth && "bg-bg-2/60", i % 7 === 6 && "border-r-0")}>
-                  <span className={cn("inline-grid size-6 place-items-center rounded-full text-xs", d.toDateString() === today ? "bg-accent font-bold text-accent-ink" : inMonth ? "text-ink-2" : "text-ink-4")}>{d.getDate()}</span>
+                  <span className={cn("inline-grid size-6 place-items-center rounded-full text-xs", cellKey(d) === today ? "bg-accent font-bold text-accent-ink" : inMonth ? "text-ink-2" : "text-ink-4")}>{d.getDate()}</span>
                   <div className="mt-1 space-y-1">
                     {dayItems.slice(0, 3).map((it) => (
                       <button
@@ -224,7 +228,7 @@ export function AgendaView({ demo }: { demo: boolean }) {
                         title={it.title}
                       >
                         {it.platforms[0] && <BrandLogo brand={brandOf(it.platforms[0])} size={14} />}
-                        <span className="hidden font-mono text-ink-4 sm:inline">{it.at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+                        <span className="hidden font-mono text-ink-4 sm:inline">{brTime(it.at, tz)}</span>
                         <span className="truncate text-ink-2">{it.title}</span>
                       </button>
                     ))}
@@ -277,7 +281,7 @@ export function AgendaView({ demo }: { demo: boolean }) {
         {open && (
           <Sheet title={open.demo ? "Exemplo" : STATUS[open.status]?.label ?? open.status} subtitle={open.title} onClose={() => setOpen(null)}>
             <p className="mt-3 text-sm text-ink-3">
-              {open.at.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })} às {open.at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+              {open.at.toLocaleDateString("pt-BR", { weekday: "long", timeZone: tz })}, {brDate(open.at, tz)} às {brTime(open.at, tz)} · {zoneLabel(tz, open.at)}
             </p>
             <ul className="mt-3 space-y-2">
               {(open.post?.platforms ?? open.platforms.map((p) => ({ platform: p, status: open.status, url: null }))).map((x, i) => (
@@ -332,7 +336,10 @@ export function AgendaView({ demo }: { demo: boolean }) {
             const c = p.clips.find((x) => x.id === scheduling.clip.id);
             if (c) setPublication(c, publicationFromSend(when, platforms, post));
             await saveProject(p);
-            if (when) setCursor(new Date(new Date(when).getFullYear(), new Date(when).getMonth(), 1));
+            if (when) {
+              const p = zonedParts(new Date(when), tz);
+              setCursor(new Date(p.y, p.mo - 1, 1));
+            }
             void load();
           }}
         />

@@ -12,6 +12,8 @@ import { EDIT_PRESETS, presetById } from "@/engine/presets";
 import type { IntegrationStatus } from "@/lib/env";
 import { askPermission, notifyPrefs, setNotifyPref, type NotifyKind } from "@/lib/notify";
 import { cn } from "@/lib/utils";
+import { brDateTime, DEFAULT_TZ, zoneLabel } from "@/lib/schedule";
+import { deviceZone, useTimeZone } from "@/lib/useTimeZone";
 
 type Brand = { captionStyle?: string; editPreset?: string; cta?: string; handle?: string; dictionary?: string; styleNote?: string; styleOverrides?: Record<string, unknown> | null };
 
@@ -19,7 +21,7 @@ const TABS = [
   { id: "perfil", label: "Perfil", icon: UserCircle },
   { id: "marca", label: "Brand kit", icon: Palette },
   { id: "integracoes", label: "Integrações", icon: Key },
-  { id: "notificacoes", label: "Notificações", icon: Bell },
+  { id: "notificacoes", label: "Fuso e avisos", icon: Bell },
 ] as const;
 
 type Props = {
@@ -193,10 +195,60 @@ export function SettingsView({ user, status, webhookUrl, store }: Props) {
             </>
           )}
 
-          {tab === "notificacoes" && <Notifications />}
+          {tab === "notificacoes" && (
+            <>
+              <TimeZonePanel demo={demo} />
+              <Notifications />
+            </>
+          )}
         </motion.div>
       </div>
     </div>
+  );
+}
+
+const ZONES = [
+  "America/Sao_Paulo",
+  "America/Manaus",
+  "America/Cuiaba",
+  "America/Porto_Velho",
+  "America/Rio_Branco",
+  "America/Noronha",
+  "America/Fortaleza",
+  "America/Belem",
+  "America/Recife",
+  "America/Bahia",
+  "Europe/Lisbon",
+  "America/New_York",
+  "America/Los_Angeles",
+  "Europe/London",
+  "UTC",
+];
+
+/** Time zone used to schedule posts and show dates (America/Sao_Paulo by default). */
+function TimeZonePanel({ demo }: { demo: boolean }) {
+  const [tz, save] = useTimeZone();
+  const toast = useToast();
+  const device = deviceZone();
+  const options = [...new Set([tz, ...(device ? [device] : []), ...ZONES])];
+  const pick = async (v: string) => {
+    if (demo) return toast({ title: "Na conta de demonstração o fuso não é salvo", tone: "info" });
+    toast((await save(v)) ? { title: `Fuso salvo: ${zoneLabel(v)}`, tone: "success" } : { title: "Não foi possível salvar o fuso", tone: "error" });
+  };
+  return (
+    <Panel title="Fuso horário" sub="Usado para agendar publicações e mostrar datas (dia/mês/ano)">
+      <select className="input text-sm" value={tz} onChange={(e) => void pick(e.target.value)} aria-label="Fuso horário">
+        {options.map((z) => (
+          <option key={z} value={z}>
+            {zoneLabel(z)}
+            {z === DEFAULT_TZ ? " · padrão" : ""}
+            {z === device ? " · deste aparelho" : ""}
+          </option>
+        ))}
+      </select>
+      <p className="mt-2 text-xs text-ink-4">Agora: {brDateTime(new Date(), tz)}.</p>
+      {device && device !== tz && <p className="mt-1 text-xs text-ink-3">Este aparelho está em {zoneLabel(device)}. Os agendamentos seguem o fuso escolhido acima.</p>}
+    </Panel>
   );
 }
 

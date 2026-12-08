@@ -67,6 +67,23 @@ beforeEach(async () => {
 });
 
 describe("agendamento e publicação (Zernio simulado)", () => {
+  it("08/12 às 18:00 em São Paulo chega como 21:00 UTC; horário sem fuso e passado são recusados; publicar agora não agenda", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-08T13:00:00Z")); // 10:00 em São Paulo
+    const ok = await publishRoute(publishReq({ scheduledFor: "2026-12-08T21:00:00.000Z", timezone: "America/Sao_Paulo" }));
+    expect(ok.status).toBe(200);
+    const bare = await publishRoute(publishReq({ scheduledFor: "2026-12-08T18:00", clipId: "c_bare" }));
+    expect(bare.status).toBe(400);
+    expect((await bare.json()).code).toBe("bad_date");
+    const past = await publishRoute(publishReq({ scheduledFor: "2026-08-12T21:00:00.000Z", timezone: "America/Sao_Paulo", clipId: "c_past" }));
+    expect(past.status).toBe(400);
+    expect((await past.json()).error).toContain("12/08/2026 às 18:00");
+    calls = [];
+    const now = await publishRoute(publishReq({ scheduledFor: null, clipId: "c_now" }));
+    expect(now.status).toBe(200);
+    expect(calls.find((c) => c.method === "POST" && c.path === "/posts")!.body!.publishNow).toBe(true);
+    vi.mocked(Date.now).mockRestore();
+  });
+
   it("agenda com o instante exato e fuso UTC, sem deslocar o horário", async () => {
     const when = "2027-01-10T18:30:00.000Z"; // 15:30 em São Paulo
     const r = await publishRoute(publishReq({ scheduledFor: when }));

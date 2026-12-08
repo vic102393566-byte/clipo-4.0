@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import type { Project } from "@/engine/types";
 import { normalizeStatus } from "@/lib/publish-status";
+import { brDateTime, parseInstant, zoneLabel, zoneOr } from "@/lib/schedule";
 import { isProjectId, ledgerApplies, meterProject, planOf, projectLedger, UsageLimitExceeded } from "@/lib/usage";
 import { planById } from "@/lib/plans";
 import { trialGate } from "@/lib/plan-guard";
@@ -44,8 +45,12 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body?.videoUrl || !(/^https:\/\//.test(body.videoUrl) || isR2Ref(body.videoUrl))) return NextResponse.json({ error: "Exporte o corte antes de publicar" }, { status: 400 });
   const targets = (body.targets ?? []).filter((t) => t && typeof t.accountId === "string" && typeof t.platform === "string").slice(0, 10);
-  const when = body.scheduledFor ? new Date(body.scheduledFor) : null;
-  if (when && (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000)) return NextResponse.json({ error: "Escolha uma data no futuro" }, { status: 400 });
+  // an absolute instant ("…Z" / "…-03:00"): a bare "2026-12-08T18:00" would be read in the server's zone
+  const when = body.scheduledFor ? parseInstant(body.scheduledFor) : null;
+  if (body.scheduledFor && !when) return NextResponse.json({ error: "Data de agendamento inválida. Escolha a data e o horário de novo.", code: "bad_date" }, { status: 400 });
+  // small tolerance for the device clock and the time the request takes
+  if (when && when.getTime() < Date.now() - 60_000)
+    return NextResponse.json({ error: `Esse horário já passou (${brDateTime(when, zoneOr(body.timezone))}, ${zoneLabel(zoneOr(body.timezone))}). Escolha um horário no futuro.`, code: "past" }, { status: 400 });
   const tiktokPrivacy = typeof body.tiktokPrivacy === "string" && (TIKTOK_PRIVACY as readonly string[]).includes(body.tiktokPrivacy) ? (body.tiktokPrivacy as TikTokPrivacy) : undefined;
   // TikTok asks the creator to choose who sees the video on every post: no silent "public" default
   if (targets.some((t) => t.platform === "tiktok") && !tiktokPrivacy)
