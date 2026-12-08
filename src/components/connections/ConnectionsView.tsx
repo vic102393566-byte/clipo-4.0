@@ -8,6 +8,7 @@ import { ArrowSquareOut, CheckCircle, Info, LockKey, ShieldCheck, SignOut, Warni
 import { BrandLogo, brandOf, PLATFORM_NAMES } from "@/components/ui/BrandLogo";
 import { useToast } from "@/components/ui/Toast";
 import { cn, fmt } from "@/lib/utils";
+import { KIND_TITLE, type SocialErrorKind } from "@/lib/social-errors";
 
 type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; followers: number | null; healthy: boolean };
 
@@ -78,10 +79,10 @@ export function ConnectionsView() {
   async function connect(platform: string) {
     setBusy(platform);
     const r = await fetch(`/api/social/connect?platform=${platform}`).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as { url?: string; error?: string; code?: string } | null;
+    const j = (await r?.json().catch(() => null)) as { url?: string; error?: string; code?: string; kind?: string } | null;
     if (!r?.ok || !j?.url) {
       setBusy(null);
-      const title = j?.code === "limit" ? "Limite de contas do seu plano" : j?.code === "provider_capacity" ? "Conexão indisponível no momento" : "Não foi possível conectar";
+      const title = KIND_TITLE[(j?.kind as SocialErrorKind) ?? (j?.code === "limit" ? "plano" : "rede")] ?? "Não foi possível conectar";
       return toast({ title, body: j?.error ?? "Não consegui falar com as redes agora. Tente de novo em alguns minutos.", tone: "error" });
     }
     window.location.assign(j.url);
@@ -185,6 +186,12 @@ export function ConnectionsView() {
                         </span>
                       </span>
                       {!a.healthy && <WarningCircle weight="fill" className="size-4 text-butter" />}
+                      {!a.healthy && n.publish && (
+                        // renews the same account: allowed even with the plan full
+                        <button type="button" onClick={() => connect(n.id)} disabled={busy !== null || locked} className="btn btn-primary btn-sm" data-testid={`reconnect-${a.id}`}>
+                          {busy === n.id ? "Abrindo…" : "Reconectar"}
+                        </button>
+                      )}
                       <button type="button" onClick={() => disconnect(a)} disabled={busy !== null} className="btn btn-soft btn-icon btn-sm" aria-label="Desconectar" title="Desconectar">
                         <SignOut className="size-4" />
                       </button>

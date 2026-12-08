@@ -43,12 +43,46 @@ export async function pendingConnections(uid: string, have: number, now = Date.n
 export type LimitCheck = { ok: true } | { ok: false; used: number; pending: number; limit: number };
 
 /** Reserves one slot for a new connection, or says why not. `have` = accounts connected right now. */
-export function reserveConnection(uid: string, have: number, limit: number | null, platform: string, now = Date.now()): Promise<LimitCheck> {
+export function reserveConnection(uid: string, have: number, limit: number | null, platform: string, now = Date.now()): Promise<LimitCheck & { at?: number }> {
   return serial(uid, async () => {
     const list = await pendingConnections(uid, have, now);
     if (limit !== null && have + list.length >= limit) return { ok: false, used: have, pending: list.length, limit };
     await db.put("social-pending", uid, { list: [...list, { at: now, base: have, platform }].slice(-20) });
-    return { ok: true };
+    return { ok: true, at: now };
+  });
+}
+
+/** Gives back a slot reserved for a connection that could not even start (login page not reached). */
+export function releaseConnection(uid: string, platform: string, at: number) {
+  return serial(uid, async () => {
+    const doc = await db.get<{ list: Pending[] }>("social-pending", uid);
+    if (!doc) return;
+    await db.put("social-pending", uid, { list: doc.list.filter((p) => !(p.at === at && p.platform === platform)) });
+  });
+}
+
+/** Ids allowed to publish: the first `limit` distinct identities in connection order (a channel connected
+ *  on both providers uses one slot, and both of its entries stay allowed). */
+export function allowedIds<T extends { platform: string; username?: string; name?: string; id: string }>(list: T[], limit: number | null) {
+  if (limit === null) return new Set(list.map((a) => a.id));
+  const keep = new Set(distinctAccounts(list).slice(0, limit).map((a) => identityKey(a)));
+  return new Set(list.filter((a) => keep.has(identityKey(a))).map((a) => a.id));
+}
+
+const identityKey = (a: { platform: string; username?: string; id: string }) => {
+  const u = (a.username ?? "").replace(/^@/, "").trim().toLowerCase();
+  return u ? `${a.platform}:${u}` : `id:${a.id}`;
+};
+
+/** One identity per network account: the same channel connected through Zernio and the official
+ *  integration (during a migration) counts once toward the plan. */
+export function distinctAccounts<T extends { platform: string; username?: string; name?: string; id: string }>(list: T[]) {
+  const seen = new Set<string>();
+  return list.filter((a) => {
+    const k = identityKey(a);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
   });
 }
 

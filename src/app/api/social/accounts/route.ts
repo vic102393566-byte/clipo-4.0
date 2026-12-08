@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
-import { accountLimit, pendingConnections, usageOf } from "@/lib/social-limits";
+import { accountLimit, allowedIds, distinctAccounts, pendingConnections, usageOf } from "@/lib/social-limits";
 import { disconnect, listAccounts, socialAvailable } from "@/lib/networks/hub";
 import { socialError, socialSession } from "../_shared";
 
@@ -10,8 +10,11 @@ export async function GET() {
   if (session.role === "demo" || !socialAvailable()) return NextResponse.json({ configured: socialAvailable(), demo: session.role === "demo", accounts: [] });
   try {
     const [accounts, { limit, plan }] = await Promise.all([listAccounts(session.uid), accountLimit(session)]);
-    const pending = (await pendingConnections(session.uid, accounts.length).catch(() => [])).length;
-    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usageOf(accounts.map((a) => a.id), limit, pending) });
+    const distinct = distinctAccounts(accounts);
+    const pending = (await pendingConnections(session.uid, distinct.length).catch(() => [])).length;
+    const usage = usageOf(distinct.map((a) => a.id), limit, pending);
+    const allowed = allowedIds(accounts, limit);
+    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id) });
   } catch (err) {
     return socialError(err, session);
   }

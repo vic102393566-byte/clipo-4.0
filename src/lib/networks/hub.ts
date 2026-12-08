@@ -4,6 +4,7 @@ import { db } from "../db";
 import { env } from "../env";
 import * as zernio from "../zernio";
 import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy } from "../zernio";
+import { allowedIds } from "../social-limits";
 import { pullUrl, signedMediaUrl } from "./media";
 import { providerFor } from "./registry";
 import { makeState, pkce } from "./secure";
@@ -163,7 +164,8 @@ export type HubPost = { _id: string; status: string; provider: "zernio" | "offic
  */
 export async function publish(uid: string, input: PublishInput, opts: { maxAccounts?: number | null } = {}): Promise<HubPost[]> {
   const accounts = await listAccounts(uid);
-  const allowed = opts.maxAccounts ? accounts.slice(0, opts.maxAccounts) : accounts;
+  const ok = allowedIds(accounts, opts.maxAccounts ?? null);
+  const allowed = accounts.filter((a) => ok.has(a.id));
   const mine = new Set(allowed.map((a) => a.id));
   if (input.targets.some((t) => !mine.has(t.accountId) && accounts.some((a) => a.id === t.accountId)))
     throw new NetworkError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");

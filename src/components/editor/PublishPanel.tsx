@@ -97,11 +97,12 @@ export function PublishPanel({
   useEffect(() => {
     fetch("/api/social/accounts")
       .then((r) => r.json())
-      .then((j: { configured: boolean; demo: boolean; accounts: Account[]; limit?: number | null }) => {
+      .then((j: { configured: boolean; demo: boolean; accounts: Account[]; limit?: number | null; overLimit?: string[] }) => {
         setState({ configured: j.configured, demo: j.demo });
         // accounts past the plan's limit (in connection order) are shown but cannot publish
         const list = j.accounts ?? [];
-        const allowed = j.limit ? list.slice(0, j.limit) : list;
+        const over = new Set(j.overLimit ?? (j.limit ? list.slice(j.limit).map((a) => a.id) : []));
+        const allowed = list.filter((a) => !over.has(a.id));
         setAccounts(list);
         setLimit(j.limit ?? null);
         setChosen(allowed.filter((a) => a.healthy !== false).map((a) => a.id));

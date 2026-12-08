@@ -332,3 +332,72 @@ describe("auditoria do workspace (administrador, somente leitura)", () => {
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
 });
+
+describe("conexão do TikTok depois da atualização (correções)", () => {
+  it("plano cheio: reconectar uma conta que precisa de nova autorização é permitido", async () => {
+    const pid = await profileOf(ana);
+    addAccount(pid, "youtube", 1);
+    addAccount(pid, "tiktok", 2);
+    (accounts[1] as Acc & { needsReconnection?: boolean }).needsReconnection = true;
+    const r = await connect("tiktok");
+    expect(r.status).toBe(200);
+    expect((await r.json()).reconnect).toBe(true);
+    // a healthy network at the limit still cannot add another account
+    const yt = await connect("youtube");
+    expect(yt.status).toBe(402);
+    expect((await yt.json()).kind).toBe("plano");
+  });
+
+  it("falha ao abrir o login (capacidade da integração) devolve a vaga: a nova tentativa mostra o erro real, não 'em andamento'", async () => {
+    workspaceCardOnFile = false;
+    as(bia);
+    const other = await profileOf(bia);
+    addAccount(other, "youtube", 1);
+    addAccount(other, "instagram", 2);
+    as(ana);
+    const pid = await profileOf(ana);
+    addAccount(pid, "youtube", 3);
+    accounts[2].enabled = false; // ana: 1 account of her plan's 2 (the provider's workspace is the one full)
+    for (let i = 0; i < 3; i++) {
+      const r = await connect("tiktok");
+      const j = await r.json();
+      expect(r.status).toBe(503);
+      expect(j.code).toBe("provider_capacity");
+      expect(j.kind).toBe("cobranca"); // Clipo's provider billing, never the member's plan or payment
+      expect(j.error).toMatch(/não é o limite do seu plano/);
+    }
+    expect(await db.get<{ list: unknown[] }>("social-pending", "ana@x.com").then((d) => d?.list ?? [])).toEqual([]);
+  });
+
+  it("mesmo canal conectado pela Zernio e pela integração oficial conta uma vez no limite", async () => {
+    const { distinctAccounts } = await import("@/lib/social-limits");
+    const list = [
+      { id: "z1", platform: "youtube", username: "@AnaCanal" },
+      { id: "yt_UC1", platform: "youtube", username: "anacanal" },
+      { id: "z2", platform: "tiktok", username: "" },
+      { id: "z3", platform: "tiktok", username: "" },
+    ];
+    expect(distinctAccounts(list).map((a) => a.id)).toEqual(["z1", "z2", "z3"]);
+    const { allowedIds } = await import("@/lib/social-limits");
+    // Criador (2): the channel on both providers uses one slot; the first TikTok fits, the second does not
+    expect([...allowedIds(list, 2)]).toEqual(["z1", "yt_UC1", "z2"]);
+    expect(allowedIds(list, null).size).toBe(4);
+  });
+});
+
+describe("tipos de erro das conexões", () => {
+  it("plano, autorização, configuração, capacidade e cobrança são distintos", async () => {
+    const { socialErrorKind } = await import("@/lib/social-errors");
+    expect(socialErrorKind("limit")).toBe("plano");
+    expect(socialErrorKind("reconnect")).toBe("autorizacao");
+    expect(socialErrorKind("forbidden")).toBe("autorizacao");
+    expect(socialErrorKind("provider_auth")).toBe("configuracao");
+    expect(socialErrorKind("not_configured")).toBe("configuracao");
+    expect(socialErrorKind("url_ownership_unverified")).toBe("configuracao");
+    expect(socialErrorKind("quota")).toBe("capacidade");
+    expect(socialErrorKind("rate_limited")).toBe("capacidade");
+    expect(socialErrorKind("provider_capacity", "HTTP 402 · PAYMENT_REQUIRED · free_tier_exceeded · Add a payment method")).toBe("cobranca");
+    expect(socialErrorKind("provider_capacity", "HTTP 403 · enterprise_required")).toBe("capacidade");
+    expect(socialErrorKind("upstream")).toBe("rede");
+  });
+});
