@@ -152,8 +152,27 @@ export type ClipoPost = {
 export const TIKTOK_PRIVACY = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
 export type TikTokPrivacy = (typeof TIKTOK_PRIVACY)[number];
 
+/** Title and text written for one network (the network receives its own instead of the shared one). */
+export type PerPlatform = Partial<Record<string, { title: string; caption: string }>>;
+
+/** Title and text written for each network (only the networks being published, cleaned). */
+export function perPlatformTexts(raw: unknown, platforms: string[]): PerPlatform {
+  const out: PerPlatform = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const p of new Set(platforms)) {
+    const v = (raw as Record<string, { title?: unknown; caption?: unknown } | undefined>)[p];
+    if (!v || typeof v !== "object") continue;
+    const title = typeof v.title === "string" ? v.title.trim().slice(0, 100) : "";
+    const caption = typeof v.caption === "string" ? v.caption.trim().slice(0, 2200) : "";
+    if (title || caption) out[p] = { title, caption };
+  }
+  return out;
+}
+
 export type PublishInput = {
   caption: string;
+  /** per-network texts; networks without one get the shared caption */
+  perPlatform?: PerPlatform;
   title?: string;
   videoUrl: string;
   targets: { platform: string; accountId: string }[];
@@ -180,8 +199,11 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
     mediaItems: [{ type: "video", url: input.videoUrl }],
     platforms: targets.map((t) => {
       const p: Record<string, unknown> = { platform: t.platform, accountId: t.accountId };
-      // YouTube decides Short vs. video from duration and aspect ratio
-      if (t.platform === "youtube") p.platformSpecificData = { title, visibility: "public", madeForKids: false };
+      const own = input.perPlatform?.[t.platform];
+      // each network gets the text written for it ("customContent" overrides the shared content)
+      if (own?.caption) p.customContent = own.caption.slice(0, 2200);
+      // YouTube decides Short vs. video from duration and aspect ratio; the title goes here, per platform
+      if (t.platform === "youtube") p.platformSpecificData = { title: (own?.title || title).slice(0, 100), visibility: "public", madeForKids: false };
       return p;
     }),
   };

@@ -8,7 +8,8 @@ import { CalendarBlank, CheckCircle, Info, PaperPlaneTilt, Sparkle, WarningCircl
 import { BrandLogo, brandOf, PLATFORM_NAMES } from "@/components/ui/BrandLogo";
 import { buildTimeline } from "@/engine/timing";
 import type { Clip, Project } from "@/engine/types";
-import type { CopyPlatform, PostCopy } from "@/lib/post-copy";
+import { COPY_PLATFORMS, LIMITS, type CopyPlatform, type PostCopy } from "@/lib/post-copy";
+import { languageLabel } from "@/engine/language";
 import { agendaHref, describeWhen, fromFields, isFutureEnough, localDate, localTime, quickSlots } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
@@ -61,10 +62,23 @@ export function PublishPanel({
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [state, setState] = useState<{ configured: boolean; demo: boolean } | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [caption, setCaption] = useState(() => `${clip.title}\n\n${clip.edits.cta.enabled ? clip.edits.cta.text : ""}`.trim());
+  // one title and one text per network (each network receives its own)
+  const [texts, setTexts] = useState<Record<CopyPlatform, { title: string; caption: string }>>(() => {
+    const caption = `${clip.title}\n\n${clip.edits.cta.enabled ? clip.edits.cta.text : ""}`.trim();
+    return Object.fromEntries(COPY_PLATFORMS.map((p) => [p, { title: clip.title.slice(0, LIMITS[p].title), caption }])) as Record<CopyPlatform, { title: string; caption: string }>;
+  });
   const [copy, setCopy] = useState<(PostCopy & { note?: string }) | null>(null);
-  const [copyFor, setCopyFor] = useState<CopyPlatform>("tiktok");
+  const [copyFor, setCopyFor] = useState<CopyPlatform>("youtube");
   const [edited, setEdited] = useState(false);
+  // language of titles and descriptions: the captions' language by default (translated or spoken)
+  const spoken = project.detectedLanguage ?? (project.settings.language !== "auto" ? project.settings.language : null);
+  const captionLang = clip.edits.captionLanguage ?? spoken ?? "pt";
+  const [lang, setLang] = useState(captionLang);
+  const langOptions = [...new Set([captionLang, ...(spoken ? [spoken] : []), "pt", "en", "es"])];
+  const setText = (p: CopyPlatform, patch: Partial<{ title: string; caption: string }>) => {
+    setTexts((t) => ({ ...t, [p]: { ...t[p], ...patch } }));
+    setEdited(true);
+  };
   const [schedule, setSchedule] = useState(defaultSchedule);
   const [date, setDate] = useState(() => localDate(new Date(Date.now() + 2 * 3600_000)));
   const [time, setTime] = useState(() => localTime(new Date(Math.ceil((Date.now() + 2 * 3600_000) / 900_000) * 900_000)));
@@ -97,28 +111,40 @@ export function PublishPanel({
       .catch(() => setAccounts([]));
   }, []);
 
-  const clipText = () =>
-    project.words
-      .filter((w) => w.s >= clip.start + clip.edits.trimStart && w.e <= clip.end + clip.edits.trimEnd)
-      .map((w) => w.w)
-      .join(" ");
+  // what the finished clip says: only the ranges kept by the edit (silences, retakes and trims removed);
+  // with translated captions and copy in that language, the translated lines of the same ranges
+  const clipText = () => {
+    const ranges = buildTimeline(project, clip).ranges;
+    const inside = (s: number, e: number) => ranges.some((r) => s < r.e && e > r.s);
+    const tr = project.captionTranslation;
+    if (tr && lang === tr.language && clip.edits.captionLanguage === tr.language)
+      return tr.segments.filter((g) => inside(g.s, g.e)).map((g) => g.text).join(" ");
+    return project.words.filter((w) => inside(w.s, w.e)).map((w) => w.w).join(" ");
+  };
 
-  async function writeCaption(auto = false) {
+  async function writeCaption(auto = false, more = false) {
+    if (!auto && edited && !confirm("Gerar novos textos? O que você editou será substituído.")) return;
     setBusy("ai");
     if (!auto) setError(null);
     const r = await fetch("/api/ai/copy", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: clip.title, text: clipText(), language: project.detectedLanguage ?? project.settings.language }),
+      body: JSON.stringify({
+        title: clip.title,
+        text: clipText(),
+        language: lang,
+        category: project.settings.category ?? undefined,
+        avoid: more && copy ? [...new Set([...copy.titles, ...COPY_PLATFORMS.map((p) => texts[p].title)])] : undefined,
+      }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as (PostCopy & { note?: string; error?: string }) | null;
     setBusy(null);
     if (!r?.ok || !j?.variants) {
-      if (!auto) setError(j?.error ?? "Não consegui gerar o texto agora.");
+      if (!auto) setError(j?.error ?? "Não foi possível gerar os textos agora. Tente de novo em instantes ou escreva o seu.");
       return;
     }
     setCopy(j);
-    setCaption(j.variants[copyFor].caption);
+    setTexts(Object.fromEntries(COPY_PLATFORMS.map((p) => [p, { title: j.variants[p].title, caption: j.variants[p].caption }])) as Record<CopyPlatform, { title: string; caption: string }>);
     setEdited(false);
   }
 
@@ -139,13 +165,6 @@ export function PublishPanel({
   const wide = issues.filter((x) => x.why === "width").map((x) => nameOf(x.platform));
   const heavy = issues.filter((x) => x.why === "size").map((x) => `${nameOf(x.platform)} aceita até ${NETWORK_MAX_MB[x.platform]} MB`);
 
-  function pickVariant(p: CopyPlatform) {
-    setCopyFor(p);
-    if (copy && (!edited || confirm("Trocar pelo texto sugerido para esta rede? Suas alterações na legenda serão substituídas."))) {
-      setCaption(copy.variants[p].caption);
-      setEdited(false);
-    }
-  }
 
   async function send(allowDuplicate = false) {
     if (!videoUrl) {
@@ -168,8 +187,9 @@ export function PublishPanel({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        caption,
-        title: copy?.variants.youtube.title || clip.title,
+        caption: texts[primary].caption,
+        title: texts.youtube.title || texts[primary].title || clip.title,
+        variants: Object.fromEntries(targetPlatforms.map((p) => [p, texts[p]])),
         videoUrl,
         projectId: project.id,
         clipId: clip.id,
@@ -231,7 +251,11 @@ export function PublishPanel({
 
   if (published) return <PublishedNote when={done} partial={partial} postId={postId} onViewAgenda={onViewAgenda} />;
 
-  const variants: CopyPlatform[] = ["tiktok", "instagram", "youtube"];
+  const isCopy = (p: string): p is CopyPlatform => (COPY_PLATFORMS as string[]).includes(p);
+  const targetPlatforms = [...new Set(chosenAccounts.map((a) => a.platform).filter(isCopy))];
+  // the tabs follow the chosen accounts; with none chosen, all four networks
+  const tabs: CopyPlatform[] = targetPlatforms.length ? COPY_PLATFORMS.filter((p) => targetPlatforms.includes(p)) : COPY_PLATFORMS;
+  const primary: CopyPlatform = tabs.includes(copyFor) ? copyFor : tabs[0];
 
   return (
     <div className="mt-4 rounded-2xl border border-line bg-surface-2 p-4">
@@ -267,37 +291,63 @@ export function PublishPanel({
         </p>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-ink-3">Legenda do post</span>
-        <button type="button" onClick={() => void writeCaption()} disabled={busy !== null} className="btn btn-soft btn-sm h-7 px-2.5 text-xs">
-          <Sparkle weight="fill" className="size-3.5 text-butter" /> {busy === "ai" ? "Escrevendo…" : copy ? "Gerar de novo" : "Gerar descrição e hashtags"}
-        </button>
-      </div>
-      {copy && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          <span className="text-[11px] text-ink-4">Texto pensado para:</span>
-          {variants.map((p) => (
-            <button key={p} type="button" onClick={() => pickVariant(p)} className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", copyFor === p ? "bg-ink text-bg" : "bg-surface-3 text-ink-3")}>
-              {PLATFORM_NAMES[p] ?? p}
-            </button>
-          ))}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-ink-3">Título, descrição e hashtags</span>
+        <div className="flex items-center gap-1.5">
+          <select value={lang} onChange={(e) => setLang(e.target.value)} className="input h-7 w-auto py-0 text-[11px]" aria-label="Idioma dos títulos e descrições">
+            {langOptions.map((l) => (
+              <option key={l} value={l}>
+                {languageLabel(l)}
+              </option>
+            ))}
+          </select>
+          <button type="button" onClick={() => void writeCaption(false, !!copy)} disabled={busy !== null} className="btn btn-soft btn-sm h-7 px-2.5 text-xs" data-testid="generate-copy">
+            <Sparkle weight="fill" className="size-3.5 text-butter" /> {busy === "ai" ? "Escrevendo…" : copy ? "Gerar outras opções" : "Gerar textos"}
+          </button>
         </div>
-      )}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1" role="tablist" aria-label="Texto por rede">
+        {tabs.map((p) => (
+          <button key={p} type="button" role="tab" aria-selected={primary === p} onClick={() => setCopyFor(p)} className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", primary === p ? "bg-ink text-bg" : "bg-surface-3 text-ink-3")}>
+            {PLATFORM_NAMES[p] ?? p}
+          </button>
+        ))}
+      </div>
+      <input
+        value={texts[primary].title}
+        onChange={(e) => setText(primary, { title: e.target.value })}
+        maxLength={LIMITS[primary].title}
+        className="input mt-1.5 h-9 text-sm"
+        aria-label={`Título para ${PLATFORM_NAMES[primary] ?? primary}`}
+        placeholder="Título"
+        data-testid="post-title"
+      />
       <textarea
-        value={caption}
-        onChange={(e) => {
-          setCaption(e.target.value);
-          setEdited(true);
-        }}
+        value={texts[primary].caption}
+        onChange={(e) => setText(primary, { caption: e.target.value })}
         rows={5}
         maxLength={2200}
         className="input mt-1.5 h-auto resize-none py-2 text-sm"
+        aria-label={`Descrição para ${PLATFORM_NAMES[primary] ?? primary}`}
+        data-testid="post-caption"
       />
       {copy && (
-        <p className="mt-1 flex gap-1 text-[11px] leading-snug text-ink-4">
+        <p className="mt-1 flex gap-1 text-[11px] leading-snug text-ink-4" data-testid="copy-note">
           <Info className="mt-px size-3.5 shrink-0" />
-          {copy.source === "ia" ? `Sugestão da IA (${copy.provider ?? "IA"}) a partir da fala do corte — revise antes de publicar.` : (copy.note ?? "Sugestão gerada pelas regras do Clipo a partir das palavras do corte.")} O mesmo texto vai para todas as redes marcadas.
+          <span>
+            {copy.source === "ia" ? "Sugestão da IA a partir da fala do corte. Revise antes de publicar." : (copy.note ?? "Sugestão automática do Clipo a partir das palavras do corte. Revise antes de publicar.")}
+            {copy.subject?.topic ? ` Assunto: ${[copy.subject.topic, ...copy.subject.entities.filter((e) => e !== copy.subject.topic)].slice(0, 3).join(", ")}.` : ""} Cada rede recebe o próprio texto.
+          </span>
         </p>
+      )}
+      {copy && copy.titles.length > 1 && (
+        <div className="mt-1.5 flex flex-wrap gap-1" aria-label="Outras ideias de título">
+          {copy.titles.map((t) => (
+            <button key={t} type="button" onClick={() => setText(primary, { title: t.slice(0, LIMITS[primary].title) })} className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-3 hover:text-ink">
+              {t}
+            </button>
+          ))}
+        </div>
       )}
 
       {issues.length > 0 && (

@@ -135,3 +135,23 @@ describe("agendamento e publicação (Zernio simulado)", () => {
     expect((await getUsage("ana@x.com")).seconds).toBe(900);
   });
 });
+
+describe("texto de cada rede chega à Zernio", () => {
+  it("customContent por rede e título do YouTube por plataforma", async () => {
+    const r = await publishRoute(publishReq({ variants: { tiktok: { title: "TT", caption: "Texto do TikTok #minecraft" }, youtube: { title: "Título do Shorts", caption: "Descrição do YouTube" }, instagram: { title: "IG", caption: "não publicado" } } }));
+    expect(r.status).toBe(200);
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/posts")!.body!;
+    const p = sent.platforms as { platform: string; customContent?: string; platformSpecificData?: { title: string } }[];
+    expect(p.find((x) => x.platform === "tiktok")!.customContent).toBe("Texto do TikTok #minecraft");
+    expect(p.find((x) => x.platform === "youtube")!.customContent).toBe("Descrição do YouTube");
+    expect(p.find((x) => x.platform === "youtube")!.platformSpecificData!.title).toBe("Título do Shorts");
+    expect(p.some((x) => x.customContent === "não publicado")).toBe(false);
+  });
+
+  it("sem textos por rede, segue como antes (legenda única)", async () => {
+    await publishRoute(publishReq());
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/posts")!.body!;
+    expect(sent.content).toBe("Legenda");
+    expect((sent.platforms as { customContent?: string }[]).every((x) => x.customContent === undefined)).toBe(true);
+  });
+});

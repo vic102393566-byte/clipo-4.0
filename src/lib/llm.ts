@@ -88,7 +88,7 @@ export function freeTextProvider(): Provider | null {
   return env.groqKey ? { id: "groq", label: "Groq · gpt-oss-120b", free: true } : null;
 }
 
-export async function chatJSON<T>(opts: { system: string; user: string; schema: JsonSchema; name: string; maxTokens?: number; freeOnly?: boolean }): Promise<T> {
+export async function chatJSON<T>(opts: { system: string; user: string; schema: JsonSchema; name: string; maxTokens?: number; freeOnly?: boolean; temperature?: number }): Promise<T> {
   const p = opts.freeOnly ? freeTextProvider() : textProvider();
   if (!p) throw new LLMError(opts.freeOnly ? "Nenhuma IA gratuita configurada" : "Nenhuma IA configurada", 503);
   const maxTokens = opts.maxTokens ?? 3000;
@@ -103,7 +103,7 @@ export async function chatJSON<T>(opts: { system: string; user: string; schema: 
   }
   const text = await groqChat({
     model: GROQ_TEXT,
-    temperature: 0.3,
+    temperature: opts.temperature ?? 0.3,
     reasoning_effort: "low",
     max_completion_tokens: maxTokens,
     response_format: { type: "json_schema", json_schema: { name: opts.name, strict: true, schema: opts.schema } },

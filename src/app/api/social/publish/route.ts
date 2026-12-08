@@ -7,10 +7,10 @@ import { planById } from "@/lib/plans";
 import { trialGate } from "@/lib/plan-guard";
 import { presignGet } from "@/lib/r2";
 import { countOps, isR2Ref, keyOfRef, ownedObject, requireR2, StorageError } from "@/lib/storage";
-import { listPosts, publish, TIKTOK_PRIVACY, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
+import { listPosts, publish, TIKTOK_PRIVACY, perPlatformTexts, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
-type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; allowDuplicate?: boolean };
+type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; allowDuplicate?: boolean; variants?: Record<string, { title?: unknown; caption?: unknown }> };
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
 
@@ -108,6 +108,7 @@ export async function POST(req: Request) {
       targets,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy,
+      perPlatform: perPlatformTexts(body.variants, targets.map((t) => t.platform)),
     }, { maxAccounts: plan.unlimited ? null : planById(plan.id).accounts });
     const record: ClipoPost = {
       id: post._id,
