@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { SocialPanel } from "./SocialPanel";
 import { StoragePanel } from "./StoragePanel";
 import { ArrowsClockwise, CheckCircle, Lightning, ShieldCheck, UserPlus, Warning, XCircle } from "@phosphor-icons/react";
 import { useToast } from "@/components/ui/Toast";
@@ -89,6 +90,7 @@ export function AdminView() {
       </div>
 
       <StoragePanel />
+      <SocialPanel />
 
       <section className="card mt-4 p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold">
