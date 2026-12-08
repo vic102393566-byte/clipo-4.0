@@ -1,0 +1,288 @@
+import "server-only";
+import { randomBytes } from "crypto";
+import { db } from "../db";
+import { env } from "../env";
+import * as zernio from "../zernio";
+import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy } from "../zernio";
+import { pullUrl, signedMediaUrl } from "./media";
+import { providerFor } from "./registry";
+import { makeState, pkce } from "./secure";
+import {
+  getDirect,
+  getPost,
+  listDirect,
+  listDirectPosts,
+  markReconnect,
+  removeDirect,
+  removePost,
+  savePost,
+  tokensOf,
+  updateTokens,
+  type DirectPost,
+  type DirectTarget,
+} from "./store";
+import { DIRECT_PLATFORMS, NetworkError, platformOfId, type DirectAccount, type DirectPlatform, type MediaSource, type PublishContext, type TargetResult, type Tokens } from "./types";
+
+// One entry point for the social routes. Each network goes through its official
+// integration when the owner turned it on (SOCIAL_DIRECT=youtube,… and its
+// credentials exist); otherwise through Zernio. Accounts already connected on
+// either side keep working: ids tell who handles them ("yt_…" = official).
+
+const listEnv = (v: string | undefined) => new Set((v ?? "").split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean));
+
+/** The official integration of this network is on in this environment. */
+export function directEnabled(platform: string): platform is DirectPlatform {
+  if (!(DIRECT_PLATFORMS as string[]).includes(platform)) return false;
+  if (!listEnv(process.env.SOCIAL_DIRECT).has(platform)) return false;
+  return providerFor(platform as DirectPlatform)?.configured() ?? false;
+}
+
+/** Scheduled sends for networks without native scheduling need the frequent cron (SOCIAL_SCHEDULER=1). */
+export const schedulerOn = () => process.env.SOCIAL_SCHEDULER === "1";
+
+/** Some way of publishing exists here. */
+export const socialAvailable = () => Boolean(env.zernioKey) || DIRECT_PLATFORMS.some(directEnabled);
+
+const toAccount = (a: DirectAccount): SocialAccount & { provider: "official" } => ({
+  id: a.id,
+  platform: a.platform,
+  username: a.username,
+  name: a.name,
+  avatar: a.avatar,
+  followers: a.followers,
+  healthy: !a.needsReconnection,
+  connectedAt: a.connectedAt,
+  provider: "official",
+});
+
+/** Every account of the member (Zernio + official), in connection order (the plan keeps the first ones). */
+export async function listAccounts(uid: string): Promise<SocialAccount[]> {
+  const [viaZernio, direct] = await Promise.all([env.zernioKey ? zernio.listAccounts(uid) : Promise.resolve([] as SocialAccount[]), listDirect(uid)]);
+  return [...viaZernio, ...direct.map(toAccount)].sort((a, b) => (a.connectedAt ?? "").localeCompare(b.connectedAt ?? "") || a.id.localeCompare(b.id));
+}
+
+export async function ownAccount(uid: string, id: string) {
+  return (await listAccounts(uid)).find((a) => a.id === id) ?? null;
+}
+
+/** Fixed public origin registered in the networks' consoles (redirect URIs must match exactly). */
+export const oauthOrigin = (requestOrigin: string) => (process.env.SOCIAL_OAUTH_ORIGIN || requestOrigin).replace(/\/+$/, "");
+export const redirectUri = (origin: string, platform: string) => `${oauthOrigin(origin)}/api/social/oauth/${platform}`;
+
+/** The network's official login page for this member. */
+export async function connectUrl(uid: string, platform: zernio.SocialPlatform, origin: string) {
+  if (directEnabled(platform)) {
+    const p = providerFor(platform)!;
+    const challenge = p.usesPkce ? pkce() : null;
+    const { state, nonce } = makeState(uid, platform, challenge ? { verifier: challenge.verifier } : {});
+    // single use: the callback deletes it
+    await db.put("net-state", nonce, { uid, exp: Date.now() + 10 * 60_000 });
+    return p.authorizeUrl({ state, redirectUri: redirectUri(origin, platform), challenge: challenge?.challenge });
+  }
+  if (!env.zernioKey) throw new NetworkError("A conexão com essa rede não está disponível no momento.", 503, "not_configured");
+  return zernio.connectUrl(uid, platform, `${origin}/conexoes?conectado=${platform}`);
+}
+
+export async function disconnect(uid: string, id: string) {
+  if (!platformOfId(id)) return zernio.disconnect(uid, id);
+  const a = await getDirect(uid, id);
+  if (!a) throw new NetworkError("Conta não encontrada", 404, "not_found");
+  const p = providerFor(a.platform);
+  try {
+    await p?.revoke?.(tokensOf(a));
+  } catch {}
+  await removeDirect(a);
+}
+
+/** Valid tokens (refreshed when close to expiring). An expired authorization marks the account. */
+export async function freshTokens(a: DirectAccount): Promise<{ account: DirectAccount; tokens: Tokens }> {
+  const t = tokensOf(a);
+  const p = providerFor(a.platform);
+  if (!t.expiresAt || t.expiresAt > Date.now() + 120_000 || !p?.refresh) return { account: a, tokens: t };
+  try {
+    const n = await p.refresh(t);
+    return { account: await updateTokens(a, n), tokens: n };
+  } catch (e) {
+    if (e instanceof NetworkError && e.reconnect) await markReconnect(a);
+    throw e;
+  }
+}
+
+export type PublishInput = {
+  caption: string;
+  title?: string;
+  perPlatform?: PerPlatform;
+  /** the stored export: r2://… or https://… */
+  videoRef: string;
+  /** a URL networks can download (signed) */
+  mediaUrl: string;
+  /** a URL for TikTok (must be on a verified domain) */
+  pullUrl?: string;
+  targets: { platform: string; accountId: string }[];
+  scheduledFor?: string | null;
+  tiktokPrivacy?: TikTokPrivacy;
+};
+
+function media(input: PublishInput, platform: string): MediaSource {
+  return {
+    url: platform === "tiktok" && input.pullUrl ? input.pullUrl : input.mediaUrl,
+    async open() {
+      const r = await fetch(input.mediaUrl, { cache: "no-store" });
+      const size = Number(r.headers.get("content-length"));
+      if (!r.ok || !r.body || !(size > 0)) throw new NetworkError("O vídeo exportado não foi encontrado na nuvem. Exporte de novo.", 404, "media");
+      return { body: r.body, size, type: r.headers.get("content-type") || "video/mp4" };
+    },
+  };
+}
+
+const newId = () => `np_${randomBytes(9).toString("base64url")}`;
+
+/** What each network receives (its own text, else the shared one). */
+function textsFor(input: Pick<PublishInput, "title" | "caption" | "perPlatform">, platform: string) {
+  const own = input.perPlatform?.[platform];
+  return { title: (own?.title || input.title || input.caption.split(/\r?\n/)[0] || "Clipo").slice(0, 100), caption: (own?.caption || input.caption).slice(0, 2200) };
+}
+
+async function sendTarget(uid: string, post: DirectPost, t: DirectTarget, input: PublishInput | null): Promise<TargetResult> {
+  const p = providerFor(t.platform);
+  const a = await getDirect(uid, t.accountId);
+  if (!p || !a) return { state: "failed", error: "Conta desconectada. Conecte de novo em Conexões." };
+  const { account, tokens } = await freshTokens(a);
+  // later sends (scheduled, polling) sign the stored export again
+  const src: PublishInput = input ?? { caption: post.caption, title: post.title, perPlatform: post.perPlatform, videoRef: post.videoRef, mediaUrl: await signedMediaUrl(uid, post.videoRef), targets: [], scheduledFor: post.scheduledFor };
+  if (!input && t.platform === "tiktok") src.pullUrl = await pullUrl(uid, post.videoRef, process.env.SOCIAL_OAUTH_ORIGIN ?? "");
+  const ctx: PublishContext = { account, tokens, media: media(src, t.platform), ...textsFor(src, t.platform), scheduledFor: post.scheduledFor, tiktokPrivacy: post.tiktokPrivacy };
+  return t.pending && p.advance ? p.advance(ctx, t.pending) : p.publish(ctx);
+}
+
+export type HubPost = { _id: string; status: string; provider: "zernio" | "official"; targets: { platform: string; accountId: string }[] };
+
+/**
+ * Publishes or schedules on every chosen account, each through its own provider.
+ * The plan limit applies to the merged list (first connected accounts first).
+ */
+export async function publish(uid: string, input: PublishInput, opts: { maxAccounts?: number | null } = {}): Promise<HubPost[]> {
+  const accounts = await listAccounts(uid);
+  const allowed = opts.maxAccounts ? accounts.slice(0, opts.maxAccounts) : accounts;
+  const mine = new Set(allowed.map((a) => a.id));
+  if (input.targets.some((t) => !mine.has(t.accountId) && accounts.some((a) => a.id === t.accountId)))
+    throw new NetworkError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  // the platform comes from the account itself, never from the request
+  const targets = input.targets.filter((t) => mine.has(t.accountId)).map((t) => ({ platform: byId.get(t.accountId)!.platform, accountId: t.accountId }));
+  if (!targets.length) throw new NetworkError("Escolha pelo menos uma conta conectada", 400, "no_target");
+  const direct = targets.filter((t) => platformOfId(t.accountId));
+  const viaZernio = targets.filter((t) => !platformOfId(t.accountId));
+
+  const when = input.scheduledFor ? new Date(input.scheduledFor) : null;
+  for (const t of direct) {
+    const p = providerFor(t.platform as DirectPlatform)!;
+    if (when && p.scheduling === "queue" && !schedulerOn())
+      throw new NetworkError(`O agendamento direto no ${p.label} ainda não está ativo. Publique agora ou agende pelo ${p.label}.`, 400, "schedule_unavailable");
+    if (when && p.maxScheduleDays && when.getTime() > Date.now() + p.maxScheduleDays * 86_400_000)
+      throw new NetworkError(`O ${p.label} aceita agendar até ${p.maxScheduleDays} dias à frente.`, 400, "schedule_range");
+  }
+
+  const out: HubPost[] = [];
+  if (viaZernio.length) {
+    const post = await zernio.publish(uid, { ...input, videoUrl: input.mediaUrl, targets: viaZernio }, { maxAccounts: null });
+    out.push({ _id: post._id, status: post.status, provider: "zernio", targets: viaZernio });
+  }
+  if (direct.length) {
+    const post: DirectPost = {
+      id: newId(),
+      uid,
+      title: (input.title || "").slice(0, 120),
+      caption: input.caption.slice(0, 2200),
+      perPlatform: input.perPlatform,
+      videoRef: input.videoRef,
+      scheduledFor: when ? when.toISOString() : null,
+      tiktokPrivacy: input.tiktokPrivacy,
+      createdAt: new Date().toISOString(),
+      targets: direct.map((t) => ({ platform: t.platform as DirectPlatform, accountId: t.accountId, state: "queued" })),
+    };
+    for (const t of post.targets) {
+      const p = providerFor(t.platform)!;
+      // networks with native scheduling get the video now; the others wait for the cron at the time
+      if (when && p.scheduling === "queue") continue;
+      Object.assign(t, await sendTarget(uid, post, t, input).catch((e) => failed(e)));
+    }
+    // nothing accepted anywhere: report the error instead of creating an empty record
+    if (!viaZernio.length && post.targets.every((t) => t.state === "failed")) {
+      const e = post.targets[0].error ?? "As redes recusaram o vídeo.";
+      throw new NetworkError(e, 502, "rejected");
+    }
+    await savePost(post);
+    out.push({ _id: post.id, status: aggregate(post), provider: "official", targets: direct });
+  }
+  return out;
+}
+
+const failed = (e: unknown): TargetResult => {
+  if (e instanceof NetworkError) {
+    console.error("[networks] envio falhou", e.code, e.detail ?? e.message);
+    return { state: "failed", error: e.message };
+  }
+  console.error("[networks] envio falhou", e);
+  return { state: "failed", error: "Não foi possível enviar agora. Tente de novo." };
+};
+
+function aggregate(p: DirectPost) {
+  const s = p.targets.map((t) => t.state);
+  if (s.every((x) => x === "published")) return "published";
+  if (s.every((x) => x === "failed")) return "failed";
+  if (s.some((x) => x === "failed")) return "partial";
+  if (s.every((x) => x === "scheduled" || x === "queued")) return "scheduled";
+  return "processing";
+}
+
+/** Next steps of this member's pending official posts (due sends, processing checks). Bounded. */
+export async function advance(uid: string, ids?: string[], now = Date.now()) {
+  const posts = ids ? (await Promise.all(ids.map((id) => getPost(uid, id)))).filter((p): p is DirectPost => !!p) : await listDirectPosts(uid, 100);
+  let work = 0;
+  for (const post of posts) {
+    let changed = false;
+    for (const t of post.targets) {
+      if (work >= 5) break;
+      const due = t.state === "queued" && (!post.scheduledFor || Date.parse(post.scheduledFor) <= now);
+      const polling = t.state === "processing" && t.pending;
+      if (!due && !polling) continue;
+      work++;
+      Object.assign(t, { pending: undefined }, await sendTarget(uid, post, t, null).catch((e) => failed(e)));
+      changed = true;
+    }
+    if (changed) await savePost(post);
+  }
+}
+
+function toSocialPost(p: DirectPost): SocialPost {
+  const status = aggregate(p);
+  return {
+    id: p.id,
+    title: p.title,
+    content: p.caption,
+    status,
+    scheduledFor: p.scheduledFor,
+    publishedAt: status === "published" ? p.createdAt : null,
+    platforms: p.targets.map((t) => ({ platform: t.platform, status: t.state === "queued" ? "scheduled" : t.state, url: t.url ?? null, error: t.error ?? null })),
+    thumbnail: null,
+  };
+}
+
+export async function listPosts(uid: string, limit = 50): Promise<SocialPost[]> {
+  // opportunistic progress: viewing the agenda also moves due/processing official posts forward
+  await advance(uid).catch((e) => console.error("[networks] advance", e));
+  const [viaZernio, direct] = await Promise.all([env.zernioKey ? zernio.listPosts(uid, limit) : Promise.resolve([] as SocialPost[]), listDirectPosts(uid, limit)]);
+  return [...viaZernio, ...direct.map(toSocialPost)];
+}
+
+export async function deletePost(uid: string, id: string) {
+  if (!id.startsWith("np_")) return zernio.deletePost(uid, id);
+  const post = await getPost(uid, id);
+  if (!post) throw new NetworkError("Post não encontrado", 404, "not_found");
+  const sent = post.targets.filter((t) => t.remoteId && t.state !== "failed");
+  if (sent.some((t) => t.platform === "youtube" && t.state === "scheduled"))
+    throw new NetworkError("O vídeo já está no YouTube como agendado. Para cancelar, exclua-o ou deixe-o privado no YouTube Studio.", 409, "manual_cancel");
+  if (sent.length) throw new NetworkError("Este post já foi enviado à rede. Para removê-lo, exclua-o no app da rede.", 409, "manual_cancel");
+  await removePost(post);
+}

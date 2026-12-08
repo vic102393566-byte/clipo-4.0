@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { accountLimit, reserveConnection } from "@/lib/social-limits";
-import { connectUrl, isSocialPlatform, listAccounts } from "@/lib/zernio";
+import { connectUrl, listAccounts } from "@/lib/networks/hub";
+import { isSocialPlatform } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
 /** Returns the network's official login page for this member (within the plan's account limit). */
@@ -10,7 +11,6 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const platform = url.searchParams.get("platform") ?? "";
   if (!isSocialPlatform(platform)) return NextResponse.json({ error: "Rede não suportada" }, { status: 400 });
-  const back = `${url.origin}/conexoes?conectado=${platform}`;
   try {
     const [{ limit, plan }, accounts] = await Promise.all([accountLimit(g.session), listAccounts(g.session.uid)]);
     const slot = await reserveConnection(g.session.uid, accounts.length, limit, platform);
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
         },
         { status: 402 },
       );
-    return NextResponse.json({ url: await connectUrl(g.session.uid, platform, back) });
+    return NextResponse.json({ url: await connectUrl(g.session.uid, platform, url.origin) });
   } catch (err) {
     return socialError(err, g.session);
   }

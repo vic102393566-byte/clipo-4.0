@@ -5,9 +5,11 @@ import { normalizeStatus } from "@/lib/publish-status";
 import { isProjectId, ledgerApplies, meterProject, planOf, projectLedger, UsageLimitExceeded } from "@/lib/usage";
 import { planById } from "@/lib/plans";
 import { trialGate } from "@/lib/plan-guard";
+import { listPosts, publish } from "@/lib/networks/hub";
+import { pullUrl } from "@/lib/networks/media";
 import { presignGet } from "@/lib/r2";
 import { countOps, isR2Ref, keyOfRef, ownedObject, requireR2, StorageError } from "@/lib/storage";
-import { listPosts, publish, TIKTOK_PRIVACY, perPlatformTexts, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
+import { TIKTOK_PRIVACY, perPlatformTexts, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
 type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; allowDuplicate?: boolean; variants?: Record<string, { title?: unknown; caption?: unknown }> };
@@ -86,8 +88,9 @@ export async function POST(req: Request) {
       }
     }
   }
-  // a private R2 file: Zernio gets a signed link to this member's own file, valid up to 7 days
+  // a private R2 file: the networks get a signed link to this member's own file, valid up to 7 days
   let mediaUrl = body.videoUrl;
+  let pull: string | undefined;
   if (isR2Ref(body.videoUrl)) {
     if (when && when.getTime() > Date.now() + 6.5 * 86400_000)
       return NextResponse.json({ error: "Com o armazenamento privado, agende para no máximo 6 dias à frente (o link do vídeo vale 7 dias)." }, { status: 400 });
@@ -95,6 +98,7 @@ export async function POST(req: Request) {
       const obj = await ownedObject(g.session.uid, keyOfRef(body.videoUrl));
       mediaUrl = await presignGet(requireR2(), obj.key, 604800);
       await countOps(0, 1);
+      if (targets.some((t) => t.platform === "tiktok")) pull = await pullUrl(g.session.uid, body.videoUrl, new URL(req.url).origin);
     } catch (err) {
       if (err instanceof StorageError) return NextResponse.json({ error: "O vídeo exportado não foi encontrado na nuvem. Exporte de novo." }, { status: err.status });
       throw err;
@@ -102,16 +106,18 @@ export async function POST(req: Request) {
   }
   const plan = await planOf(g.session);
   try {
-    const post = await publish(g.session.uid, {
+    const posts = await publish(g.session.uid, {
       caption: String(body.caption ?? ""),
       title: String(body.title ?? ""),
-      videoUrl: mediaUrl,
+      videoRef: body.videoUrl,
+      mediaUrl,
+      pullUrl: pull,
       targets,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy,
       perPlatform: perPlatformTexts(body.variants, targets.map((t) => t.platform)),
     }, { maxAccounts: plan.unlimited ? null : planById(plan.id).accounts });
-    const record: ClipoPost = {
+    const records: ClipoPost[] = posts.map((post) => ({
       id: post._id,
       projectId: body.projectId,
       clipId: body.clipId,
@@ -122,17 +128,18 @@ export async function POST(req: Request) {
       captionStyle: typeof body.captionStyle === "string" ? body.captionStyle.slice(0, 40) : undefined,
       preset: typeof body.preset === "string" ? body.preset.slice(0, 40) : undefined,
       format: typeof body.format === "string" ? body.format.slice(0, 8) : undefined,
-      videoUrl: body.videoUrl,
+      videoUrl: String(body.videoUrl),
       thumb: typeof body.thumb === "string" && body.thumb.length < 60_000 ? body.thumb : undefined,
-      targets,
+      targets: post.targets,
       scheduledFor: when ? when.toISOString() : null,
       createdAt: new Date().toISOString(),
       requestId: requestId ?? undefined,
       timezone: typeof body.timezone === "string" ? body.timezone.slice(0, 60) : undefined,
-    };
-    await db.put(`posts:${g.session.uid}`, post._id, record);
-    if (requestId) await db.put(`publish-requests:${g.session.uid}`, requestId, { postId: post._id, record });
-    return NextResponse.json({ post, record });
+    }));
+    for (const r of records) await db.put(`posts:${g.session.uid}`, r.id, r);
+    const [post, record] = [posts[0], records[0]];
+    if (requestId) await db.put(`publish-requests:${g.session.uid}`, requestId, { postId: post._id, record, records });
+    return NextResponse.json({ post, record, records });
   } catch (err) {
     return socialError(err, g.session);
   }

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { aggregateStatus, friendlyError, normalizeStatus } from "@/lib/publish-status";
-import { deletePost, listPosts, ZernioError, type ClipoPost, type SocialPost } from "@/lib/zernio";
+import { deletePost, listPosts } from "@/lib/networks/hub";
+import { NetworkError } from "@/lib/networks/types";
+import { ZernioError, type ClipoPost, type SocialPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
 /** A post Clipo recorded but the network list does not show (yet): keep its date, time and networks. */
@@ -74,7 +76,7 @@ export async function DELETE(req: Request) {
   } catch (err) {
     // a post Clipo recorded but the network no longer has: just forget it
     const known = await db.get<ClipoPost>(`posts:${g.session.uid}`, id);
-    if (!(err instanceof ZernioError && err.status === 404 && known)) return socialError(err);
+    if (!((err instanceof ZernioError || err instanceof NetworkError) && err.status === 404 && known)) return socialError(err, g.session);
   }
   await db.del(`posts:${g.session.uid}`, id);
   return NextResponse.json({ ok: true });

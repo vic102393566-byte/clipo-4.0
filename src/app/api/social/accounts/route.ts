@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
-import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
 import { accountLimit, pendingConnections, usageOf } from "@/lib/social-limits";
-import { disconnect, listAccounts } from "@/lib/zernio";
+import { disconnect, listAccounts, socialAvailable } from "@/lib/networks/hub";
 import { socialError, socialSession } from "../_shared";
 
 export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (session.role === "demo" || !env.zernioKey) return NextResponse.json({ configured: Boolean(env.zernioKey), demo: session.role === "demo", accounts: [] });
+  if (session.role === "demo" || !socialAvailable()) return NextResponse.json({ configured: socialAvailable(), demo: session.role === "demo", accounts: [] });
   try {
     const [accounts, { limit, plan }] = await Promise.all([listAccounts(session.uid), accountLimit(session)]);
     const pending = (await pendingConnections(session.uid, accounts.length).catch(() => [])).length;

@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { env } from "@/lib/env";
+import { socialAvailable } from "@/lib/networks/hub";
+import { NetworkError } from "@/lib/networks/types";
 import { getSession, type Session } from "@/lib/session";
 import { ZernioError } from "@/lib/zernio";
 
@@ -11,7 +12,7 @@ export async function socialSession(): Promise<Guard> {
   const session = await getSession();
   if (!session) return { error: NextResponse.json({ error: "Não autenticado" }, { status: 401 }) };
   if (session.role === "demo") return { error: NextResponse.json({ error: "Conecte suas redes com a sua conta de assinante — a demonstração não publica.", code: "demo" }, { status: 403 }) };
-  if (!env.zernioKey) return { error: NextResponse.json({ error: "A publicação automática não está disponível no momento. Baixe o vídeo e publique pelo app da rede.", code: "not_configured" }, { status: 503 }) };
+  if (!socialAvailable()) return { error: NextResponse.json({ error: "A publicação automática não está disponível no momento. Baixe o vídeo e publique pelo app da rede.", code: "not_configured" }, { status: 503 }) };
   return { session };
 }
 
@@ -21,7 +22,7 @@ export async function socialSession(): Promise<Guard> {
  * is never told to add a card anywhere. Administrators also get the raw detail.
  */
 export function socialError(err: unknown, session?: Pick<Session, "role"> | null) {
-  if (err instanceof ZernioError) {
+  if (err instanceof ZernioError || err instanceof NetworkError) {
     const status = err.status >= 400 && err.status < 600 ? err.status : 502;
     return NextResponse.json({ error: err.message, code: err.code, ...(session?.role === "admin" && err.detail ? { detail: err.detail } : {}) }, { status });
   }

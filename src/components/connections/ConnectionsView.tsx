@@ -51,6 +51,23 @@ export function ConnectionsView() {
 
   // back from the network's login page
   useEffect(() => {
+    const err = search.get("erro");
+    if (err) {
+      const net = PLATFORM_NAMES[search.get("rede") ?? ""] ?? "a rede";
+      const why: Record<string, string> = {
+        limite: "Seu plano já está no limite de contas conectadas. Desconecte uma conta ou faça upgrade em Planos.",
+        outra_conta: `Essa conta do ${net} já está conectada em outra conta do Clipo.`,
+        cancelado: `A conexão com ${net} foi cancelada.`,
+        permissao: `Para publicar, autorize todas as permissões pedidas pelo ${net}.`,
+        sem_canal: "Essa conta Google não tem canal do YouTube. Crie o canal e conecte de novo.",
+        nenhuma_conta: `Nenhuma conta do ${net} foi encontrada nessa autorização.`,
+        sessao: "A conexão expirou ou foi aberta em outra sessão. Tente de novo.",
+        indisponivel: "Essa conexão não está disponível no momento.",
+      };
+      toast({ title: "Não foi possível conectar", body: why[err] ?? "Tente de novo em alguns minutos.", tone: "error" });
+      router.replace("/conexoes");
+      return;
+    }
     const p = search.get("conectado");
     if (!p) return;
     toast({ title: `${PLATFORM_NAMES[p] ?? p} conectado`, body: "Já dá para publicar e acompanhar as métricas por aqui." });

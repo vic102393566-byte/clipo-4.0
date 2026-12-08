@@ -1,0 +1,103 @@
+import "server-only";
+import { db } from "../db";
+import { seal, unseal } from "./secure";
+import { PREFIX, type DirectAccount, type DirectPlatform, type Identity, type TargetResult, type Tokens } from "./types";
+
+// Accounts and publications of the official integrations, per member.
+//  - net-accounts:<uid> → DirectAccount (tokens encrypted)
+//  - net-owner          → "<platform>:<externalId>" → uid  (one channel/Page/profile belongs to one member)
+//  - net-posts:<uid>    → DirectPost
+//  - net-due            → posts with work left (scheduled sends, processing checks), for the cron
+
+const ACC = (uid: string) => `net-accounts:${uid}`;
+const POSTS = (uid: string) => `net-posts:${uid}`;
+const ownerKey = (platform: string, externalId: string) => `${platform}:${externalId}`;
+
+export async function listDirect(uid: string): Promise<DirectAccount[]> {
+  return db.list<DirectAccount>(ACC(uid), 200);
+}
+
+export async function getDirect(uid: string, id: string): Promise<DirectAccount | null> {
+  const a = await db.get<DirectAccount>(ACC(uid), id);
+  return a && a.uid === uid ? a : null;
+}
+
+export class OwnedElsewhere extends Error {}
+
+/** Saves (or refreshes) an authorized identity for this member. Refuses one that belongs to another member. */
+export async function saveDirect(uid: string, platform: DirectPlatform, who: Identity, tokens: Tokens): Promise<DirectAccount> {
+  const key = ownerKey(platform, who.externalId);
+  const owner = await db.get<{ uid: string }>("net-owner", key);
+  if (owner && owner.uid !== uid) throw new OwnedElsewhere(key);
+  const id = `${PREFIX[platform]}${who.externalId}`;
+  const prev = await db.get<DirectAccount>(ACC(uid), id);
+  const acc: DirectAccount = {
+    ...who,
+    tokens: undefined,
+    id,
+    platform,
+    uid,
+    connectedAt: prev?.connectedAt ?? new Date().toISOString(),
+    sealed: seal({ ...tokens, ...(who.tokens ?? {}) }),
+    needsReconnection: false,
+  };
+  await db.put("net-owner", key, { uid });
+  await db.put(ACC(uid), id, acc);
+  return acc;
+}
+
+export const tokensOf = (a: DirectAccount) => unseal<Tokens>(a.sealed);
+
+export async function updateTokens(a: DirectAccount, tokens: Tokens) {
+  const next = { ...a, sealed: seal(tokens), needsReconnection: false };
+  await db.put(ACC(a.uid), a.id, next);
+  return next;
+}
+
+export async function markReconnect(a: DirectAccount) {
+  await db.put(ACC(a.uid), a.id, { ...a, needsReconnection: true });
+}
+
+/** Forgets the account and every token of it (YouTube policy: delete on revocation). */
+export async function removeDirect(a: DirectAccount) {
+  await db.del(ACC(a.uid), a.id);
+  const key = ownerKey(a.platform, a.externalId);
+  const owner = await db.get<{ uid: string }>("net-owner", key);
+  if (owner?.uid === a.uid) await db.del("net-owner", key);
+}
+
+/* ---------- publications ---------- */
+
+export type DirectTarget = { platform: DirectPlatform; accountId: string } & TargetResult;
+
+export type DirectPost = {
+  id: string; // "np_…"
+  uid: string;
+  title: string;
+  caption: string;
+  /** per-network texts */
+  perPlatform?: Partial<Record<string, { title: string; caption: string }>>;
+  /** r2://… or https://… (the export) */
+  videoRef: string;
+  scheduledFor: string | null;
+  tiktokPrivacy?: string;
+  createdAt: string;
+  targets: DirectTarget[];
+};
+
+export const getPost = (uid: string, id: string) => db.get<DirectPost>(POSTS(uid), id);
+export const listDirectPosts = (uid: string, limit = 200) => db.list<DirectPost>(POSTS(uid), limit);
+
+export async function savePost(p: DirectPost) {
+  await db.put(POSTS(p.uid), p.id, p);
+  const open = p.targets.some((t) => t.state === "queued" || t.state === "processing");
+  if (open) await db.put("net-due", p.id, { id: p.id, uid: p.uid, at: p.scheduledFor ?? p.createdAt });
+  else await db.del("net-due", p.id);
+}
+
+export async function removePost(p: DirectPost) {
+  await db.del(POSTS(p.uid), p.id);
+  await db.del("net-due", p.id);
+}
+
+export const dueList = () => db.list<{ id: string; uid: string; at: string }>("net-due", 500);
