@@ -51,6 +51,7 @@ const req = (extra: Record<string, unknown> = {}) =>
     method: "POST",
     body: JSON.stringify({
       caption: "Legenda",
+      tiktokPrivacy: "PUBLIC_TO_EVERYONE",
       title: "Corte",
       videoUrl: "https://store.public.blob.vercel-storage.com/u/x/exports/c1.mp4",
       projectId: "p_proj00001",

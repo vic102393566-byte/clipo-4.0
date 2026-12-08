@@ -16,9 +16,44 @@ export class ZernioError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** "limit" = the member's Clipo plan; "provider_capacity" = Clipo's own integration account (never the member's fault) */
+    public code?: string,
+    /** raw provider text, for administrators only */
+    public detail?: string,
   ) {
     super(message);
   }
+}
+
+/** Shown when Clipo's integration account itself cannot take another connection (billing/capacity on our side). */
+export const PROVIDER_CAPACITY_MSG =
+  "Não foi possível conectar uma nova rede agora por uma limitação temporária do Clipo — não é o limite do seu plano. Nossa equipe já foi avisada; tente de novo mais tarde. As contas já conectadas continuam funcionando.";
+
+// 402 reasons that mean "Clipo's workspace needs billing/capacity", never something the member can fix
+const PROVIDER_BILLING_REASONS = new Set(["free_tier_exceeded", "workspace_billing_required", "enterprise_required", "twitter_passthrough"]);
+
+type ErrorBody = { error?: unknown; message?: unknown; code?: unknown; reason?: unknown; details?: Record<string, unknown> } | null;
+
+/** Translates an error response of the integration into Portuguese for the member (raw text kept as detail). */
+export function translateZernioError(status: number, data: ErrorBody): ZernioError {
+  const raw = [data?.error, data?.message].find((v) => typeof v === "string") as string | undefined;
+  const detail = [`HTTP ${status}`, typeof data?.code === "string" ? data.code : "", typeof data?.reason === "string" ? data.reason : "", raw ?? ""].filter(Boolean).join(" · ").slice(0, 400);
+  const reason = typeof data?.reason === "string" ? data.reason : "";
+  const text = (raw ?? "").toLowerCase();
+  if (status === 402 || data?.code === "PAYMENT_REQUIRED" || PROVIDER_BILLING_REASONS.has(reason) || /payment method|add a card|billing/.test(text)) {
+    console.error("[zernio] capacidade/cobrança da integração", detail);
+    return new ZernioError(PROVIDER_CAPACITY_MSG, 503, "provider_capacity", detail);
+  }
+  if (status === 401) {
+    console.error("[zernio] credencial da integração recusada", detail);
+    return new ZernioError("A integração com as redes está indisponível no momento. Nossa equipe já foi avisada.", 503, "provider_auth", detail);
+  }
+  if (status === 429) return new ZernioError("Muitas solicitações às redes agora. Aguarde um minuto e tente de novo.", 429, "rate_limited", detail);
+  if (status === 404) return new ZernioError("Conta ou publicação não encontrada nas redes. Atualize a página.", 404, "not_found", detail);
+  if (status === 409) return new ZernioError("Essa conta já está conectada. Atualize a página de Conexões.", 409, "conflict", detail);
+  if (status === 403) return new ZernioError("A rede não permitiu essa operação. Reconecte a conta e tente de novo.", 403, "forbidden", detail);
+  if (status >= 500) return new ZernioError("As redes não responderam agora. Tente de novo em alguns minutos.", 502, "upstream", detail);
+  return new ZernioError("Não foi possível concluir o pedido nas redes. Confira os dados e tente de novo.", status >= 400 && status < 500 ? status : 502, "rejected", detail);
 }
 
 async function z<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
@@ -34,14 +69,14 @@ async function z<T>(path: string, init: { method?: string; json?: unknown } = {}
   try {
     data = JSON.parse(text);
   } catch {}
-  if (!r.ok) {
-    const msg = (data as { error?: string; message?: string } | null)?.error ?? (data as { message?: string } | null)?.message ?? `Zernio respondeu ${r.status}`;
-    throw new ZernioError(msg, r.status);
-  }
+  if (!r.ok) throw translateZernioError(r.status, data as ErrorBody);
   return data as T;
 }
 
-type Profile = { _id: string; externalId?: string | null; name: string };
+type Profile = { _id: string; externalId?: string | null; name: string; createdAt?: string };
+
+/** Oldest profile first (Mongo-style ids grow with time): every instance picks the same one. */
+const oldest = (list: Profile[]) => [...list].sort((a, b) => (a._id < b._id ? -1 : a._id > b._id ? 1 : 0))[0];
 
 // parallel first requests (dashboard, connections, agenda) must not each create a profile:
 // the accounts would end up split across duplicates
@@ -60,13 +95,14 @@ async function resolveProfile(uid: string): Promise<string> {
   const cached = await db.get<{ profileId: string }>("social", uid);
   if (cached?.profileId) return cached.profileId;
   const ext = `clipo_${userFolder(uid)}`;
-  const found = await z<{ profiles: Profile[] }>(`/profiles?externalId=${encodeURIComponent(ext)}`);
-  let id = found.profiles?.find((p) => p.externalId === ext)?._id;
+  const mine = async () => (await z<{ profiles: Profile[] }>(`/profiles?externalId=${encodeURIComponent(ext)}`)).profiles?.filter((p) => p.externalId === ext) ?? [];
+  let id = oldest(await mine())?._id;
   if (!id) {
     const created = await z<{ profile: Profile }>("/profiles", { json: { name: `Clipo ${ext.slice(6, 14)}`, externalId: ext } });
-    id = created.profile._id;
+    // another server instance may have created one at the same moment: both settle on the oldest
+    id = oldest(await mine().catch(() => []))?._id ?? created.profile._id;
   }
-  await db.put("social", uid, { profileId: id });
+  await db.put("social", uid, { profileId: id, uid });
   return id;
 }
 
@@ -78,6 +114,8 @@ export type SocialAccount = {
   avatar: string | null;
   followers: number | null;
   healthy: boolean;
+  /** when it was connected (stable order: the plan limit keeps the first ones) */
+  connectedAt: string | null;
 };
 
 type RawAccount = Record<string, unknown> & { _id: string; platform: string };
@@ -98,7 +136,8 @@ function toAccount(a: RawAccount): SocialAccount {
     name: String(pick(a, "displayName", "name", "username") ?? ""),
     avatar: (pick<string>(a, "profilePicture", "avatar", "avatarUrl", "picture") as string | undefined) ?? null,
     followers: Number(pick(a, "followersCount", "followers", "metadata.followersCount", "stats.followers") ?? NaN) || null,
-    healthy: pick<boolean>(a, "isActive") !== false && pick<string>(a, "status") !== "error",
+    healthy: pick<boolean>(a, "isActive") !== false && pick<boolean>(a, "needsReconnection") !== true && pick<string>(a, "status") !== "error",
+    connectedAt: (pick<string>(a, "connectedAt", "createdAt") as string | undefined) ?? null,
   };
 }
 
@@ -106,7 +145,10 @@ export async function listAccounts(uid: string) {
   const profileId = await profileFor(uid);
   const res = await z<{ accounts: RawAccount[] }>(`/accounts?profileId=${profileId}`);
   // accounts connected only for ads (enabled === false) cannot publish
-  return (res.accounts ?? []).filter((a) => a.enabled !== false).map(toAccount);
+  return (res.accounts ?? [])
+    .filter((a) => a.enabled !== false)
+    .map(toAccount)
+    .sort((a, b) => (a.connectedAt ?? "").localeCompare(b.connectedAt ?? "") || a.id.localeCompare(b.id));
 }
 
 /** Only accounts that belong to this member may be used or removed. */
@@ -122,7 +164,7 @@ export async function connectUrl(uid: string, platform: SocialPlatform, redirect
 }
 
 export async function disconnect(uid: string, accountId: string) {
-  if (!(await ownAccount(uid, accountId))) throw new ZernioError("Conta não encontrada", 404);
+  if (!(await ownAccount(uid, accountId))) throw new ZernioError("Conta não encontrada", 404, "not_found");
   await z(`/accounts/${accountId}`, { method: "DELETE" });
 }
 
@@ -189,7 +231,7 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   const mine = new Set(allowed.map((a) => a.id));
   const outside = input.targets.filter((t) => !mine.has(t.accountId) && accounts.some((a) => a.id === t.accountId));
   if (outside.length)
-    throw new ZernioError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402);
+    throw new ZernioError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");
   const targets = input.targets.filter((t) => mine.has(t.accountId));
   if (!targets.length) throw new ZernioError("Escolha pelo menos uma conta conectada", 400);
   const title = (input.title || input.caption.split(/\r?\n/)[0] || "Clipo").slice(0, 100);
@@ -210,7 +252,7 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   if (targets.some((t) => t.platform === "tiktok")) {
     // TikTok requires these on every post; the publish screen shows the consent text
     body.tiktokSettings = {
-      privacy_level: input.tiktokPrivacy ?? "PUBLIC_TO_EVERYONE",
+      privacy_level: input.tiktokPrivacy ?? "SELF_ONLY", // the route requires an explicit choice; never public by default
       allow_comment: true,
       allow_duet: true,
       allow_stitch: true,
@@ -336,4 +378,50 @@ export async function postAnalytics(uid: string): Promise<PostMetrics[]> {
       url: (p.platformPostUrl as string) ?? null,
     };
   });
+}
+
+/* ---------- administrator audit (read-only) ---------- */
+
+export type AuditAccount = {
+  id: string;
+  platform: string;
+  username: string;
+  profileId: string | null;
+  enabled: boolean;
+  needsReconnection: boolean;
+  connectedAt: string | null;
+};
+export type AuditProfile = { id: string; name: string; externalId: string | null; accounts: number };
+
+/** Every profile and account in the integration's workspace (all customers, tests, defaults). Never changes anything. */
+export async function workspaceInventory() {
+  const profiles: AuditProfile[] = [];
+  for (let skip = 0; skip < 5000; skip += 100) {
+    const page = await z<{ profiles?: Profile[] }>(`/profiles?limit=100&skip=${skip}`);
+    const list = page.profiles ?? [];
+    profiles.push(...list.map((p) => ({ id: p._id, name: p.name, externalId: p.externalId ?? null, accounts: 0 })));
+    if (list.length < 100) break;
+  }
+  const accounts: AuditAccount[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < 50; i++) {
+    const q: string = `/accounts?limit=500&includeStatusCounts=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const page = await z<{ accounts?: RawAccount[]; pagination?: { nextCursor?: string | null } }>(q);
+    for (const a of page.accounts ?? []) {
+      const prof = pick<unknown>(a, "profileId._id", "profileId", "profile._id", "profile");
+      accounts.push({
+        id: a._id,
+        platform: a.platform,
+        username: String(pick(a, "username", "displayName", "name") ?? ""),
+        profileId: typeof prof === "string" ? prof : null,
+        enabled: a.enabled !== false,
+        needsReconnection: pick<boolean>(a, "needsReconnection") === true,
+        connectedAt: (pick<string>(a, "connectedAt", "createdAt") as string | undefined) ?? null,
+      });
+    }
+    cursor = page.pagination?.nextCursor ?? null;
+    if (!cursor) break;
+  }
+  for (const p of profiles) p.accounts = accounts.filter((a) => a.profileId === p.id).length;
+  return { profiles, accounts };
 }

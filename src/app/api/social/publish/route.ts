@@ -45,8 +45,9 @@ export async function POST(req: Request) {
   const when = body.scheduledFor ? new Date(body.scheduledFor) : null;
   if (when && (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000)) return NextResponse.json({ error: "Escolha uma data no futuro" }, { status: 400 });
   const tiktokPrivacy = typeof body.tiktokPrivacy === "string" && (TIKTOK_PRIVACY as readonly string[]).includes(body.tiktokPrivacy) ? (body.tiktokPrivacy as TikTokPrivacy) : undefined;
-  if (targets.some((t) => t.platform === "tiktok") && body.tiktokPrivacy !== undefined && !tiktokPrivacy)
-    return NextResponse.json({ error: "Escolha quem pode ver o vídeo no TikTok." }, { status: 400 });
+  // TikTok asks the creator to choose who sees the video on every post: no silent "public" default
+  if (targets.some((t) => t.platform === "tiktok") && !tiktokPrivacy)
+    return NextResponse.json({ error: "Escolha quem pode ver o vídeo no TikTok.", code: "tiktok_privacy" }, { status: 400 });
 
   // the same attempt sent twice (double click, network retry) returns the first result
   const requestId = typeof body.requestId === "string" && REQUEST_ID.test(body.requestId) ? body.requestId : null;
@@ -133,6 +134,6 @@ export async function POST(req: Request) {
     if (requestId) await db.put(`publish-requests:${g.session.uid}`, requestId, { postId: post._id, record });
     return NextResponse.json({ post, record });
   } catch (err) {
-    return socialError(err);
+    return socialError(err, g.session);
   }
 }

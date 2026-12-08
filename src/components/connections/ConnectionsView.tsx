@@ -28,18 +28,19 @@ export function ConnectionsView() {
   const router = useRouter();
   const search = useSearchParams();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [state, setState] = useState<{ configured: boolean; demo: boolean; error?: string; limit?: number | null; plan?: string } | null>(null);
+  type Usage = { limit?: number | null; plan?: string; used?: number; remaining?: number | null; overLimit?: string[] };
+  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string } & Usage) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/social/accounts", { cache: "no-store" }).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as { configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string; limit?: number | null; plan?: string } | null;
+    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string } & Usage) | null;
     if (!r?.ok) {
       setState({ configured: true, demo: false, error: j?.error ?? "Não consegui falar com as redes agora." });
       setAccounts([]);
       return;
     }
-    setState({ configured: !!j?.configured, demo: !!j?.demo, limit: j?.limit, plan: j?.plan });
+    setState({ configured: !!j?.configured, demo: !!j?.demo, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [] });
     setAccounts(j?.accounts ?? []);
   }, []);
 
@@ -60,10 +61,11 @@ export function ConnectionsView() {
   async function connect(platform: string) {
     setBusy(platform);
     const r = await fetch(`/api/social/connect?platform=${platform}`).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as { url?: string; error?: string } | null;
+    const j = (await r?.json().catch(() => null)) as { url?: string; error?: string; code?: string } | null;
     if (!r?.ok || !j?.url) {
       setBusy(null);
-      return toast({ title: "Não foi possível conectar", body: j?.error, tone: "error" });
+      const title = j?.code === "limit" ? "Limite de contas do seu plano" : j?.code === "provider_capacity" ? "Conexão indisponível no momento" : "Não foi possível conectar";
+      return toast({ title, body: j?.error ?? "Não consegui falar com as redes agora. Tente de novo em alguns minutos.", tone: "error" });
     }
     window.location.assign(j.url);
   }
@@ -81,6 +83,8 @@ export function ConnectionsView() {
   const byNet = (id: string) => (accounts ?? []).filter((a) => a.platform === id);
   const total = accounts?.length ?? 0;
   const locked = state?.demo || state?.configured === false;
+  const over = new Set(state?.overLimit ?? []);
+  const full = state?.limit != null && state.remaining === 0;
 
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
@@ -96,7 +100,7 @@ export function ConnectionsView() {
         <Stat
           icon={<CheckCircle weight="fill" className="size-5 text-mint" />}
           label={state?.limit ? `Contas conectadas · plano ${state.plan}` : "Contas conectadas"}
-          value={accounts === null ? "…" : state?.limit ? `${total} de ${state.limit}` : String(total)}
+          value={accounts === null ? "…" : state?.limit ? `${total} de ${state.limit} · ${state.remaining ? `pode conectar mais ${state.remaining}` : "limite atingido"}` : String(total)}
         />
         <Stat icon={<ShieldCheck weight="fill" className="size-5 text-accent" />} label="Login" value="OAuth oficial de cada rede" />
         <Stat icon={<LockKey weight="fill" className="size-5 text-butter" />} label="Acesso" value="só publicar e ler métricas" />
@@ -112,6 +116,15 @@ export function ConnectionsView() {
       )}
       {state?.configured === false && !state.demo && <Notice tone="warn">A publicação automática não está disponível no momento. Você pode baixar o vídeo e publicar pelo app da rede.</Notice>}
       {state?.error && <Notice tone="warn">{state.error}</Notice>}
+      {over.size > 0 && (
+        <Notice tone="warn">
+          Você tem {total} contas conectadas e o plano {state?.plan} permite {state?.limit}. As contas marcadas como &quot;fora do plano&quot; não publicam: desconecte uma delas ou{" "}
+          <Link href="/assinar" className="font-semibold underline">
+            faça upgrade
+          </Link>
+          .
+        </Notice>
+      )}
 
       <ul className="mt-6 grid gap-3 md:grid-cols-2">
         {NETS.map((n, i) => {
@@ -128,7 +141,7 @@ export function ConnectionsView() {
                   <p className="text-xs text-ink-3">{n.what}</p>
                 </div>
                 {n.publish ? (
-                  <button type="button" disabled={locked || accounts === null || busy !== null} onClick={() => connect(n.id)} className={cn("btn btn-sm shrink-0", list.length ? "btn-ghost" : "btn-primary")}>
+                  <button type="button" disabled={locked || accounts === null || busy !== null || full} title={full ? "Limite de contas do seu plano atingido" : undefined} onClick={() => connect(n.id)} className={cn("btn btn-sm shrink-0", list.length ? "btn-ghost" : "btn-primary")}>
                     {busy === n.id ? "Abrindo…" : list.length ? "Adicionar outra" : "Conectar"}
                     {busy !== n.id && <ArrowSquareOut className="size-4" />}
                   </button>
@@ -151,6 +164,7 @@ export function ConnectionsView() {
                         <span className="block text-[11px] text-ink-4">
                           {a.followers !== null ? `${fmt.compact(a.followers)} seguidores` : "métricas chegam em algumas horas"}
                           {!a.healthy && " · precisa reconectar"}
+                          {over.has(a.id) && " · fora do plano (não publica)"}
                         </span>
                       </span>
                       {!a.healthy && <WarningCircle weight="fill" className="size-4 text-butter" />}
@@ -168,7 +182,7 @@ export function ConnectionsView() {
 
       <p className="mt-6 flex items-start gap-2 text-xs text-ink-4">
         <Info className="mt-0.5 size-4 shrink-0" />
-        Instagram precisa ser conta profissional (criador ou empresa). O TikTok publica só como público. A conexão usa a Zernio, parceira oficial das redes — você pode revogar o acesso a qualquer momento aqui ou nas configurações da própria rede.
+        Instagram precisa ser conta profissional (criador ou empresa), e o Facebook publica em Páginas. No TikTok, você escolhe quem pode ver cada vídeo antes de publicar. A conexão usa a integração oficial de cada rede — você pode revogar o acesso a qualquer momento aqui ou nas configurações da própria rede.
       </p>
     </div>
   );

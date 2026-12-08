@@ -1,0 +1,65 @@
+import "server-only";
+import { db } from "./db";
+import { planById } from "./plans";
+import type { Session } from "./session";
+import { planOf } from "./usage";
+
+// Account limit of the member's Clipo plan (Criador 2, Pro 5, Agência 15),
+// enforced on the server. A connection is "reserved" while the member is on
+// the network's login page, so two tabs (or a double click) cannot both pass
+// the check and end up above the plan. The reservation ends when the account
+// shows up, or after a few minutes if the member gives up.
+
+export const PENDING_TTL_MS = 3 * 60_000;
+type Pending = { at: number; base: number; platform: string };
+const locks = new Map<string, Promise<unknown>>();
+
+/** Runs `fn` alone for this member on this instance (the db check+write below is then not interleaved). */
+async function serial<T>(uid: string, fn: () => Promise<T>): Promise<T> {
+  const prev = locks.get(uid) ?? Promise.resolve();
+  const run = prev.catch(() => {}).then(fn);
+  locks.set(uid, run);
+  try {
+    return await run;
+  } finally {
+    if (locks.get(uid) === run) locks.delete(uid);
+  }
+}
+
+export async function accountLimit(session: Session): Promise<{ limit: number | null; plan: string }> {
+  const plan = await planOf(session);
+  const p = planById(plan.id);
+  return { limit: plan.unlimited ? null : p.accounts, plan: plan.trial ? `${p.name} (teste)` : p.name };
+}
+
+const live = (list: Pending[], have: number, now: number) => list.filter((p) => now - p.at < PENDING_TTL_MS && have <= p.base);
+
+/** Pending connections that still hold a slot. */
+export async function pendingConnections(uid: string, have: number, now = Date.now()) {
+  const doc = await db.get<{ list: Pending[] }>("social-pending", uid);
+  return live(doc?.list ?? [], have, now);
+}
+
+export type LimitCheck = { ok: true } | { ok: false; used: number; pending: number; limit: number };
+
+/** Reserves one slot for a new connection, or says why not. `have` = accounts connected right now. */
+export function reserveConnection(uid: string, have: number, limit: number | null, platform: string, now = Date.now()): Promise<LimitCheck> {
+  return serial(uid, async () => {
+    const list = await pendingConnections(uid, have, now);
+    if (limit !== null && have + list.length >= limit) return { ok: false, used: have, pending: list.length, limit };
+    await db.put("social-pending", uid, { list: [...list, { at: now, base: have, platform }].slice(-20) });
+    return { ok: true };
+  });
+}
+
+/** Usage numbers shown on the Connections screen. */
+export function usageOf(ids: string[], limit: number | null, pending = 0) {
+  const used = ids.length;
+  return {
+    used,
+    limit,
+    remaining: limit === null ? null : Math.max(0, limit - used - pending),
+    // accounts past the limit (connected in parallel, or after a downgrade) stay listed but do not publish
+    overLimit: limit === null ? [] : ids.slice(limit),
+  };
+}

@@ -15,8 +15,16 @@ export async function socialSession(): Promise<Guard> {
   return { session };
 }
 
-export function socialError(err: unknown) {
-  const status = err instanceof ZernioError ? (err.status >= 400 && err.status < 600 ? err.status : 502) : 502;
-  const message = err instanceof Error ? err.message : "Falha ao falar com as redes";
-  return NextResponse.json({ error: message }, { status });
+/**
+ * Errors of the social routes, in Portuguese. "limit" (402) is the member's Clipo
+ * plan; "provider_capacity" (503) is Clipo's own integration account — the member
+ * is never told to add a card anywhere. Administrators also get the raw detail.
+ */
+export function socialError(err: unknown, session?: Pick<Session, "role"> | null) {
+  if (err instanceof ZernioError) {
+    const status = err.status >= 400 && err.status < 600 ? err.status : 502;
+    return NextResponse.json({ error: err.message, code: err.code, ...(session?.role === "admin" && err.detail ? { detail: err.detail } : {}) }, { status });
+  }
+  console.error("[social]", err);
+  return NextResponse.json({ error: "Não foi possível falar com as redes agora. Tente de novo em alguns minutos.", code: "upstream" }, { status: 502 });
 }
