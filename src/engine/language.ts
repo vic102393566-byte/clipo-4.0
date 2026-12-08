@@ -84,3 +84,37 @@ export function languageNotice(expected: string | null, heard: string | null): s
   if (!expected || !heard || expected.slice(0, 2) === heard.slice(0, 2)) return null;
   return `Você indicou ${languageLabel(expected)}, mas o áudio está em ${languageLabel(heard)}. As legendas foram escritas em ${languageLabel(heard)}, o idioma falado; nada foi traduzido.`;
 }
+
+/**
+ * The four languages of a project, kept apart on purpose:
+ *  - audio: the original sound (never translated, dubbed or cloned: exported as is)
+ *  - transcript: what the transcriber heard (always the spoken language)
+ *  - captions: the text on screen (spoken language, or a translation the creator chose)
+ *  - copy: titles and descriptions (picked on the publish screen; defaults to the captions')
+ */
+export type LanguageSummary = {
+  audio: { language: string | null; track: { chosen: number; total: number } | null };
+  transcript: string | null;
+  captions: { language: string | null; translated: boolean };
+  copy: string | null;
+};
+
+export function languageSummary(p: {
+  detectedLanguage?: string | null;
+  transcriptSource?: string;
+  audio?: { tracks: number; chosen: number; language: string | null };
+  captionTranslation?: { language: string } | null;
+  clips?: { edits: { captionLanguage?: string } }[];
+}): LanguageSummary {
+  const spoken = p.detectedLanguage ?? null;
+  const transcript = p.transcriptSource && p.transcriptSource !== "none" ? spoken : null;
+  const chosen = p.clips?.find((c) => c.edits.captionLanguage)?.edits.captionLanguage ?? null;
+  const translated = !!chosen && chosen !== spoken && p.captionTranslation?.language === chosen;
+  const captions = translated ? chosen : spoken;
+  return {
+    audio: { language: p.audio?.language ?? spoken, track: p.audio && p.audio.tracks > 1 ? { chosen: p.audio.chosen, total: p.audio.tracks } : null },
+    transcript,
+    captions: { language: captions, translated },
+    copy: captions,
+  };
+}

@@ -39,7 +39,7 @@ import { deleteClip, inTab, isExported, markRendered, publicationFromSend, publi
 import type { CloudRender } from "@/engine/cloudRender";
 import { canDropRender } from "@/engine/renderCache";
 import { clipAt } from "@/engine/hooks";
-import { LANGUAGES, languageLabel } from "@/engine/language";
+import { LANGUAGES, languageLabel, languageSummary } from "@/engine/language";
 import { translationSegments, type TranslatedSegment } from "@/engine/translate";
 import { backupSource } from "@/engine/pipeline";
 import { getFile } from "@/engine/store";
@@ -455,8 +455,33 @@ function CaptionLanguageBox({ project, update }: { project: Project; update: (fn
     }
   }
 
+  const sum = languageSummary(project);
   return (
     <div className="mt-3 rounded-2xl border border-line bg-surface p-3 text-sm">
+      <dl className="mb-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-4" data-testid="language-summary">
+        <div>
+          <dt className="text-ink-4">Áudio original</dt>
+          <dd className="font-semibold text-ink-2">
+            {languageLabel(sum.audio.language)}
+            {sum.audio.track ? ` · faixa ${sum.audio.track.chosen + 1} de ${sum.audio.track.total}` : ""}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-ink-4">Transcrição</dt>
+          <dd className="font-semibold text-ink-2">{sum.transcript ? languageLabel(sum.transcript) : "sem fala transcrita"}</dd>
+        </div>
+        <div>
+          <dt className="text-ink-4">Legendas</dt>
+          <dd className="font-semibold text-ink-2">
+            {languageLabel(sum.captions.language)}
+            {sum.captions.translated ? " (tradução)" : ""}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-ink-4">Títulos e descrições</dt>
+          <dd className="font-semibold text-ink-2">escolha ao publicar</dd>
+        </div>
+      </dl>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-ink-3">Idioma das legendas:</span>
         <select value={target} onChange={(e) => setTarget(e.target.value)} className="input h-8 w-auto py-0 text-xs" aria-label="Idioma das legendas">
@@ -472,9 +497,9 @@ function CaptionLanguageBox({ project, update }: { project: Project; update: (fn
         </button>
       </div>
       <p className="mt-1.5 text-[11px] text-ink-4">
-        O áudio continua em {languageLabel(spoken)}; só o texto na tela muda. Tradução automática por IA gratuita, sincronizada por frase: revise antes de publicar.
+        O áudio original continua em {languageLabel(sum.audio.language ?? spoken)}: não é dublado nem recriado; só o texto na tela muda. Tradução automática sincronizada por frase: revise antes de publicar.
       </p>
-      {available === false && <p className="mt-1 text-xs text-ink-3">Tradução indisponível: nenhum serviço gratuito de IA está configurado. As legendas ficam no idioma falado.</p>}
+      {available === false && <p className="mt-1 text-xs text-ink-3">A tradução de legendas não está disponível no momento. As legendas ficam no idioma falado.</p>}
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
     </div>
   );

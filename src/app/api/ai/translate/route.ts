@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   const limited = await aiRateLimit(session, "translate");
   if (limited) return limited;
   const provider = freeTextProvider();
-  if (!provider) return NextResponse.json({ error: "Tradução indisponível: nenhum serviço gratuito de IA está configurado.", code: "no_free_ai" }, { status: 503 });
+  if (!provider) return NextResponse.json({ error: "A tradução de legendas não está disponível no momento. As legendas continuam no idioma falado.", code: "no_free_ai" }, { status: 503 });
 
   const body = (await req.json().catch(() => null)) as { lines?: unknown; target?: unknown; source?: unknown } | null;
   const target = String(body?.target ?? "");
