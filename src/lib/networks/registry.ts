@@ -1,10 +1,12 @@
 import "server-only";
+import { facebook, instagram } from "./providers/meta";
+import { tiktok } from "./providers/tiktok";
 import { youtube } from "./providers/youtube";
 import type { DirectPlatform, NetworkProvider } from "./types";
 
 // Official integrations available in this build. Each one stays off until the
 // owner sets its credentials and lists it in SOCIAL_DIRECT (see docs/integracoes-oficiais.md).
-const PROVIDERS: Partial<Record<DirectPlatform, NetworkProvider>> = { youtube };
+const PROVIDERS: Record<DirectPlatform, NetworkProvider> = { youtube, instagram, facebook, tiktok };
 
 export const providerFor = (p: DirectPlatform): NetworkProvider | null => PROVIDERS[p] ?? null;
-export const registeredProviders = () => Object.values(PROVIDERS) as NetworkProvider[];
+export const registeredProviders = () => Object.values(PROVIDERS);

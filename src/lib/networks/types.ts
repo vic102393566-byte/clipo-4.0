@@ -71,6 +71,8 @@ export type NetworkProvider = {
   /** latest scheduling distance the network accepts, if any */
   maxScheduleDays?: number;
   usesPkce?: boolean;
+  /** refresh this long before expiry (Instagram tokens cannot be refreshed once expired) */
+  refreshAheadMs?: number;
   authorizeUrl(p: { state: string; redirectUri: string; challenge?: string }): string;
   exchange(p: { code: string; redirectUri: string; verifier?: string }): Promise<Tokens>;
   identities(tokens: Tokens): Promise<Identity[]>;

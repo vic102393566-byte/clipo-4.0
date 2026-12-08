@@ -98,7 +98,7 @@ export async function disconnect(uid: string, id: string) {
 export async function freshTokens(a: DirectAccount): Promise<{ account: DirectAccount; tokens: Tokens }> {
   const t = tokensOf(a);
   const p = providerFor(a.platform);
-  if (!t.expiresAt || t.expiresAt > Date.now() + 120_000 || !p?.refresh) return { account: a, tokens: t };
+  if (!t.expiresAt || t.expiresAt > Date.now() + (p?.refreshAheadMs ?? 120_000) || !p?.refresh) return { account: a, tokens: t };
   try {
     const n = await p.refresh(t);
     return { account: await updateTokens(a, n), tokens: n };

@@ -32,6 +32,19 @@ export const env = {
   graceDays: Number(process.env.ACCESS_GRACE_DAYS ?? 3),
 };
 
+function officialStatus() {
+  const on = new Set((process.env.SOCIAL_DIRECT ?? "").split(/[,;s]+/).map((s) => s.trim().toLowerCase()));
+  const has = (...k: string[]) => k.every((x) => Boolean(process.env[x]));
+  const row = (id: string, creds: boolean) => ({ enabled: on.has(id) && creds, credentials: creds });
+  return {
+    youtube: row("youtube", Boolean((process.env.YOUTUBE_CLIENT_ID || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) && (process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET))),
+    instagram: row("instagram", has("INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET")),
+    facebook: row("facebook", has("META_APP_ID", "META_APP_SECRET")),
+    tiktok: row("tiktok", has("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")),
+    scheduler: process.env.SOCIAL_SCHEDULER === "1" && has("CRON_SECRET"),
+  };
+}
+
 export function integrationStatus() {
   // text AI: the free Groq tier is used first when both exist
   const ai = env.groqKey ? "Groq · gpt-oss-120b (gratuito)" : env.anthropicKey ? `Claude (${env.claudeModel})` : null;
@@ -51,6 +64,8 @@ export function integrationStatus() {
     // "Importar do Google Drive" (Picker, scope drive.file): client id + public browser key + project number
     drivePicker: Boolean(env.googleClientId && process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY && process.env.NEXT_PUBLIC_GOOGLE_APP_ID),
     translation: Boolean(env.groqKey),
+    // official integrations (lib/networks): on = listed in SOCIAL_DIRECT and credentials present
+    official: officialStatus(),
     email: Boolean(env.resendKey),
     demoMode: env.demoMode,
   };

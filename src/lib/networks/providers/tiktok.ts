@@ -1,0 +1,122 @@
+import "server-only";
+import { failure, NetworkError, type NetworkProvider, type PublishContext, type TargetResult } from "../types";
+
+// TikTok Content Posting API — Direct Post (developers.tiktok.com), prepared and off until configured.
+//  - Login Kit (web): www.tiktok.com/v2/auth/authorize → open.tiktokapis.com/v2/oauth/token/
+//    access token 2 h, refresh token 180 days; every refresh returns a new refresh token (store it).
+//  - Scopes: user.info.basic, video.publish (direct post), video.upload (status/cancel).
+//  - Before posting: creator_info/query (privacy options, limits). Privacy chosen by the creator, no default.
+//  - Video: PULL_FROM_URL from a domain/URL prefix verified in the developer portal (no redirects):
+//    Clipo serves the export at /api/social/media/<signed token> on its own domain.
+//  - Unaudited apps: only SELF_ONLY, up to 5 users / 24 h, accounts must be private. Audit lifts this.
+//  - No native scheduling: Clipo's queue sends at the time (cron). ~15 posts/day per creator.
+
+const API = "https://open.tiktokapis.com/v2";
+const key = () => process.env.TIKTOK_CLIENT_KEY || "";
+const secret = () => process.env.TIKTOK_CLIENT_SECRET || "";
+
+type TikTokBody<T> = { data?: T; error?: { code?: string; message?: string; log_id?: string } };
+
+const KNOWN: Record<string, string> = {
+  unaudited_client_can_only_post_to_private_accounts: "O app do Clipo ainda não foi auditado pelo TikTok: só publica em contas privadas, como “somente eu”.",
+  spam_risk_too_many_posts: "O TikTok limitou novas publicações desta conta hoje. Tente amanhã.",
+  spam_risk_user_banned_from_posting: "O TikTok bloqueou publicações desta conta.",
+  privacy_level_option_mismatch: "Essa opção de privacidade não está disponível para esta conta do TikTok.",
+  url_ownership_unverified: "O domínio do vídeo ainda não foi verificado no TikTok.",
+  reached_active_user_cap: "O limite diário de usuários do app do Clipo no TikTok foi atingido. Tente amanhã.",
+  access_token_invalid: "A autorização do TikTok expirou. Reconecte a conta em Conexões.",
+  scope_not_authorized: "Autorize a publicação de vídeos no TikTok e conecte de novo.",
+};
+
+async function call<T>(path: string, token: string, body: unknown): Promise<T> {
+  const r = await fetch(`${API}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" }, body: JSON.stringify(body), cache: "no-store" });
+  const j = (await r.json().catch(() => null)) as TikTokBody<T> | null;
+  const code = j?.error?.code;
+  if (code && code !== "ok") {
+    const detail = `TikTok ${r.status} · ${code} · ${j?.error?.message ?? ""} · ${j?.error?.log_id ?? ""}`;
+    throw new NetworkError(KNOWN[code] ?? "O TikTok recusou o envio. Tente de novo.", r.status >= 400 ? r.status : 400, code, detail, code === "access_token_invalid");
+  }
+  if (!r.ok || !j) throw await failure(r, "TikTok");
+  return j.data as T;
+}
+
+async function token(params: Record<string, string>) {
+  const r = await fetch(`${API}/oauth/token/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_key: key(), client_secret: secret(), ...params }), cache: "no-store" });
+  const j = (await r.json().catch(() => null)) as { access_token?: string; refresh_token?: string; expires_in?: number; refresh_expires_in?: number; open_id?: string; scope?: string; error?: string; error_description?: string } | null;
+  if (!r.ok || !j?.access_token) throw new NetworkError("A autorização do TikTok falhou ou expirou. Conecte de novo.", 401, "reconnect", `TikTok token ${r.status} ${j?.error ?? ""} ${j?.error_description ?? ""}`, true);
+  return {
+    access: j.access_token,
+    refresh: j.refresh_token,
+    expiresAt: Date.now() + (j.expires_in ?? 7200) * 1000,
+    refreshExpiresAt: Date.now() + (j.refresh_expires_in ?? 180 * 86400) * 1000,
+    openId: j.open_id,
+    scope: j.scope,
+  };
+}
+
+async function status(ctx: PublishContext, publishId: string): Promise<TargetResult> {
+  const s = await call<{ status?: string; fail_reason?: string; publicaly_available_post_id?: (string | number)[] }>("/post/publish/status/fetch/", ctx.tokens.access, { publish_id: publishId });
+  if (s.status === "PUBLISH_COMPLETE") {
+    const id = s.publicaly_available_post_id?.[0];
+    return { state: "published", remoteId: publishId, url: id && ctx.account.username ? `https://www.tiktok.com/@${ctx.account.username}/video/${id}` : null };
+  }
+  if (s.status === "FAILED") return { state: "failed", remoteId: publishId, error: `O TikTok não publicou o vídeo (${s.fail_reason ?? "motivo não informado"}).` };
+  return { state: "processing", remoteId: publishId, pending: publishId };
+}
+
+export const tiktok: NetworkProvider = {
+  platform: "tiktok",
+  label: "TikTok",
+  scheduling: "queue",
+  configured: () => Boolean(key() && secret()),
+
+  authorizeUrl({ state, redirectUri }) {
+    const q = new URLSearchParams({ client_key: key(), scope: "user.info.basic,video.publish,video.upload", response_type: "code", redirect_uri: redirectUri, state });
+    return `https://www.tiktok.com/v2/auth/authorize/?${q}`;
+  },
+
+  async exchange({ code, redirectUri }) {
+    const t = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri });
+    if (t.scope && !t.scope.includes("video.publish")) throw new NetworkError("Para publicar, autorize a publicação de vídeos no TikTok.", 400, "scope");
+    return t;
+  },
+
+  async identities(t) {
+    const r = await fetch(`${API}/user/info/?fields=open_id,avatar_url,display_name,username`, { headers: { authorization: `Bearer ${t.access}` }, cache: "no-store" });
+    const j = (await r.json().catch(() => null)) as TikTokBody<{ user?: { open_id: string; avatar_url?: string; display_name?: string; username?: string } }> | null;
+    const u = j?.data?.user;
+    if (!r.ok || !u?.open_id) throw await failure(r, "TikTok");
+    return [{ externalId: u.open_id, username: u.username ?? "", name: u.display_name ?? u.username ?? "TikTok", avatar: u.avatar_url ?? null, followers: null }];
+  },
+
+  async refresh(t) {
+    if (!t.refresh) throw new NetworkError("Reconecte o TikTok em Conexões.", 401, "reconnect", undefined, true);
+    // the answer carries a NEW refresh token: the old one stops working
+    return { ...t, ...(await token({ grant_type: "refresh_token", refresh_token: t.refresh })) };
+  },
+
+  async revoke(t) {
+    await fetch(`${API}/oauth/revoke/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_key: key(), client_secret: secret(), token: t.access }), cache: "no-store" }).catch(() => null);
+  },
+
+  async publish(ctx) {
+    const info = await call<{ privacy_level_options?: string[]; comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean }>("/post/publish/creator_info/query/", ctx.tokens.access, {});
+    const privacy = ctx.tiktokPrivacy;
+    if (!privacy || !(info.privacy_level_options ?? []).includes(privacy))
+      throw new NetworkError("Escolha uma opção de privacidade disponível para esta conta do TikTok.", 400, "privacy_level_option_mismatch");
+    const init = await call<{ publish_id: string }>("/post/publish/video/init/", ctx.tokens.access, {
+      post_info: {
+        title: ctx.caption.slice(0, 2200),
+        privacy_level: privacy,
+        // interactions follow the account's own settings (TikTok requires them off when disabled there)
+        disable_comment: info.comment_disabled === true,
+        disable_duet: info.duet_disabled === true,
+        disable_stitch: info.stitch_disabled === true,
+      },
+      source_info: { source: "PULL_FROM_URL", video_url: ctx.media.url },
+    });
+    return status(ctx, init.publish_id).catch(() => ({ state: "processing" as const, remoteId: init.publish_id, pending: init.publish_id }));
+  },
+
+  advance: (ctx, pending) => status(ctx, pending),
+};
