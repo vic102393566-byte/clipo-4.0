@@ -1,3 +1,4 @@
+import { publicError } from "@/lib/public-error";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
@@ -16,7 +17,7 @@ export async function GET() {
     const [voices, plan] = await Promise.all([listVoices(), accountPlan().catch(() => null)]);
     return NextResponse.json({ enabled: true, voices, music: !!plan && plan.tier !== "free", credits: plan ? { used: plan.used, limit: plan.limit } : null });
   } catch (err) {
-    return NextResponse.json({ enabled: false, voices: [], error: err instanceof Error ? err.message : "Falha" });
+    return NextResponse.json({ enabled: false, voices: [], ...publicError(err, "A narração com IA não está disponível no momento.") });
   }
 }
 
@@ -41,6 +42,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: `data:audio/mpeg;base64,${Buffer.from(audio).toString("base64")}`, duration });
   } catch (err) {
     const status = err instanceof ElevenError ? err.status : 502;
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Falha na narração" }, { status: status >= 400 ? status : 502 });
+    return NextResponse.json({ ...publicError(err, "A narração com IA não respondeu agora. Tente de novo em alguns minutos.", session) }, { status: status >= 400 ? status : 502 });
   }
 }

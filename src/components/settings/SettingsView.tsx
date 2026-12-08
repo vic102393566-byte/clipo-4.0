@@ -24,7 +24,8 @@ const TABS = [
 
 type Props = {
   user: { name: string; email: string; avatar?: string; role: string };
-  status: IntegrationStatus;
+  /** null for customers: the services panel is an admin diagnostic */
+  status: IntegrationStatus | null;
   webhookUrl: string;
   store: string;
 };
@@ -68,7 +69,7 @@ export function SettingsView({ user, status, webhookUrl, store }: Props) {
 
       <div className="mt-6 grid gap-6 md:grid-cols-[220px_1fr]">
         <nav className="no-scrollbar flex gap-1 overflow-x-auto md:flex-col">
-          {TABS.map((t) => {
+          {TABS.filter((t) => t.id !== "integracoes" || status).map((t) => {
             const Icon = t.icon;
             const on = tab === t.id;
             return (
@@ -139,7 +140,7 @@ export function SettingsView({ user, status, webhookUrl, store }: Props) {
 
           {tab === "marca" && <BrandKit demo={demo} />}
 
-          {tab === "integracoes" && (
+          {tab === "integracoes" && status && (
             <>
               <Panel title="Webhook da Cakto" sub="Libera e bloqueia o acesso automaticamente conforme o pagamento">
                 <div className="flex items-center gap-2">
@@ -169,7 +170,9 @@ export function SettingsView({ user, status, webhookUrl, store }: Props) {
                     ["Transcrição", true, status.transcriptionProvider ?? "no aparelho (Whisper local)"],
                     ["IA que avalia cortes e escreve ganchos", status.ai, status.aiProvider ?? ""],
                     ["YouTube (dados públicos)", status.youtube, "YouTube Data API"],
-                    ["Armazenamento na nuvem", status.storage, "Vercel Blob"],
+                    ["Armazenamento na nuvem", status.storage, status.storageProvider ?? ""],
+                    ["Importar do Google Drive (seletor oficial)", status.drivePicker, "Google Picker · drive.file"],
+                    ["Tradução de legendas (gratuita)", status.translation, "Groq"],
                     ["Conexão e publicação nas redes", status.social, "Zernio (OAuth oficial de cada rede)"],
                     ["Narração e trilhas com IA", status.voice, "ElevenLabs"],
                     ["E-mails", status.email, "Resend"],

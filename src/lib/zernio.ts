@@ -22,7 +22,7 @@ export class ZernioError extends Error {
 }
 
 async function z<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
-  if (!env.zernioKey) throw new ZernioError("Publicação automática não configurada", 503);
+  if (!env.zernioKey) throw new ZernioError("A publicação automática não está disponível no momento.", 503);
   const r = await fetch(BASE + path, {
     method: init.method ?? (init.json !== undefined ? "POST" : "GET"),
     headers: { authorization: `Bearer ${env.zernioKey}`, "content-type": "application/json" },

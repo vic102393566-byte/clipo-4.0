@@ -11,7 +11,7 @@ export async function socialSession(): Promise<Guard> {
   const session = await getSession();
   if (!session) return { error: NextResponse.json({ error: "Não autenticado" }, { status: 401 }) };
   if (session.role === "demo") return { error: NextResponse.json({ error: "Conecte suas redes com a sua conta de assinante — a demonstração não publica.", code: "demo" }, { status: 403 }) };
-  if (!env.zernioKey) return { error: NextResponse.json({ error: "Publicação automática não configurada", code: "not_configured" }, { status: 503 }) };
+  if (!env.zernioKey) return { error: NextResponse.json({ error: "A publicação automática não está disponível no momento. Baixe o vídeo e publique pelo app da rede.", code: "not_configured" }, { status: 503 }) };
   return { session };
 }
 

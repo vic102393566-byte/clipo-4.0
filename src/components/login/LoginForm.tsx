@@ -194,7 +194,7 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
           type="button"
           className="btn btn-ghost w-full"
           onClick={() =>
-            setError("O login com Google será ativado assim que o Client ID do Google for configurado. Use o e-mail da compra por enquanto.")
+            setError("O login com Google não está disponível no momento. Use o e-mail da compra para receber o código de acesso.")
           }
         >
           <GoogleG /> Continuar com o Google

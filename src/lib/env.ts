@@ -33,7 +33,8 @@ export const env = {
 };
 
 export function integrationStatus() {
-  const ai = env.anthropicKey ? `Claude (${env.claudeModel})` : env.groqKey ? "Groq · gpt-oss-120b (gratuito)" : null;
+  // text AI: the free Groq tier is used first when both exist
+  const ai = env.groqKey ? "Groq · gpt-oss-120b (gratuito)" : env.anthropicKey ? `Claude (${env.claudeModel})` : null;
   return {
     google: Boolean(env.googleClientId),
     database: Boolean(env.databaseUrl),
@@ -47,6 +48,9 @@ export function integrationStatus() {
     voice: Boolean(env.elevenKey),
     storage: Boolean(env.blobToken || env.r2),
     storageProvider: env.r2 ? "Cloudflare R2" : env.blobToken ? "Vercel Blob" : null,
+    // "Importar do Google Drive" (Picker, scope drive.file): client id + public browser key + project number
+    drivePicker: Boolean(env.googleClientId && process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY && process.env.NEXT_PUBLIC_GOOGLE_APP_ID),
+    translation: Boolean(env.groqKey),
     email: Boolean(env.resendKey),
     demoMode: env.demoMode,
   };

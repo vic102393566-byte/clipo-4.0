@@ -28,7 +28,7 @@ function isoDuration(d: string) {
 
 export async function GET(req: Request) {
   if (!(await getSession())) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (!env.youtubeKey) return NextResponse.json({ error: "YOUTUBE_API_KEY não configurada", code: "no_key" }, { status: 503 });
+  if (!env.youtubeKey) return NextResponse.json({ error: "Os dados públicos do YouTube não estão disponíveis no momento.", code: "no_key" }, { status: 503 });
 
   const handle = new URL(req.url).searchParams.get("handle")?.trim().replace(/^@?/, "@") ?? "";
   if (handle.length < 3) return NextResponse.json({ error: "Informe o @ do canal" }, { status: 400 });

@@ -275,7 +275,7 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
               <div className="mx-auto mt-6 flex max-w-3xl gap-3 rounded-2xl border border-warning/30 bg-[color-mix(in_oklab,var(--warning)_10%,transparent)] p-4 text-sm">
                 <Warning weight="fill" className="mt-0.5 size-5 shrink-0 text-warning" />
                 <p className="text-ink-2">
-                  <strong className="text-ink">Transcrição no próprio aparelho.</strong> Sem a chave da Groq, o Clipo usa o Whisper direto no navegador — mais lento (o modelo de ~80 MB baixa só na primeira vez).
+                  <strong className="text-ink">Transcrição no próprio aparelho.</strong> A fala é transcrita no seu navegador: pode demorar um pouco mais, e na primeira vez o Clipo baixa o modelo de voz (~80 MB).
                 </p>
               </div>
             )}

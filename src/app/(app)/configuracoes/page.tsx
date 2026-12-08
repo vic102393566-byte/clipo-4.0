@@ -23,9 +23,10 @@ export default async function SettingsPage() {
         avatar: profile?.avatar ?? profile?.picture ?? session?.picture,
         role: session?.role ?? "member",
       }}
-      status={integrationStatus()}
-      webhookUrl={`${proto}://${host}/api/webhooks/cakto`}
-      store={db.kind}
+      // technical diagnostics (services, keys, webhook) only for the administrator
+      status={session?.role === "admin" ? integrationStatus() : null}
+      webhookUrl={session?.role === "admin" ? `${proto}://${host}/api/webhooks/cakto` : ""}
+      store={session?.role === "admin" ? db.kind : ""}
     />
   );
 }

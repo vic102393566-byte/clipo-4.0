@@ -12,7 +12,7 @@ import { startTrialSession } from "@/lib/trial-session";
 export async function POST(req: Request) {
   if (!env.googleClientId) {
     logLoginDiagnostic("google_client_id_missing", { route: "trial_google" });
-    return NextResponse.json({ ok: false, error: "Login com Google ainda não foi configurado." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "O login com Google não está disponível no momento. Entre com o código enviado ao seu e-mail." }, { status: 400 });
   }
   const body = (await req.json().catch(() => ({}))) as { credential?: unknown };
   if (typeof body.credential !== "string") return NextResponse.json({ ok: false, error: "Credencial do Google ausente." }, { status: 400 });

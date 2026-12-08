@@ -10,7 +10,7 @@ import { storageFailure, storageSession } from "../_shared";
  */
 export async function POST(req: Request) {
   const provider = storageProvider();
-  if (!provider) return NextResponse.json({ error: "Armazenamento na nuvem não configurado neste Clipo." }, { status: 503 });
+  if (!provider) return NextResponse.json({ error: "O envio para a nuvem não está disponível no momento. O vídeo continua no seu aparelho." }, { status: 503 });
   if (provider === "blob") return NextResponse.json({ provider: "blob" });
   const g = await storageSession();
   if ("error" in g) return g.error;

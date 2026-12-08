@@ -1,3 +1,4 @@
+import { publicError } from "@/lib/public-error";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { chatJSON, LLMError, textProvider } from "@/lib/llm";
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
   const limited = await aiRateLimit(session, "clips");
   if (limited) return limited;
   const provider = textProvider();
-  if (!provider) return NextResponse.json({ error: "IA não configurada", code: "no_key" }, { status: 503 });
+  if (!provider) return NextResponse.json({ error: "A análise com IA não está disponível no momento; os cortes seguem as regras do Clipo.", code: "no_key" }, { status: 503 });
 
   const body = (await req.json().catch(() => null)) as { candidates?: In[]; language?: string } | null;
   // the on-screen hook goes on top of the captions: same language as what is heard
@@ -97,7 +98,7 @@ export async function POST(req: Request) {
   } catch (err) {
     if (!results.length) {
       const status = err instanceof LLMError ? err.status : 502;
-      return NextResponse.json({ error: err instanceof Error ? err.message : "Falha na IA" }, { status });
+      return NextResponse.json({ ...publicError(err, "A análise com IA não respondeu agora; os cortes seguem as regras do Clipo.", session) }, { status });
     }
   }
   const clamp = (n: number) => Math.max(0, Math.min(10, Math.round(Number(n) || 0)));

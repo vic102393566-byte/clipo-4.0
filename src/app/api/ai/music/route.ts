@@ -1,3 +1,4 @@
+import { publicError } from "@/lib/public-error";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   if (blocked) return blocked;
   const limited = await aiRateLimit(session, "music");
   if (limited) return limited;
-  if (!env.elevenKey) return NextResponse.json({ error: "ElevenLabs não configurada" }, { status: 503 });
+  if (!env.elevenKey) return NextResponse.json({ error: "A criação de trilhas com IA não está disponível no momento. Use uma das trilhas da biblioteca." }, { status: 503 });
   const body = (await req.json().catch(() => null)) as { prompt?: string; seconds?: number } | null;
   const prompt = String(body?.prompt ?? "").trim().slice(0, 200);
   if (!prompt) return NextResponse.json({ error: "Descreva o clima da música" }, { status: 400 });
@@ -30,7 +31,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: `data:audio/mpeg;base64,${Buffer.from(audio).toString("base64")}` });
   } catch (err) {
     const status = err instanceof ElevenError ? err.status : 502;
-    const msg = err instanceof Error ? err.message : "Falha na trilha";
-    return NextResponse.json({ error: status === 402 || status === 403 ? `A ElevenLabs recusou: ${msg} (a geração de música exige plano pago)` : msg }, { status: status >= 400 ? status : 502 });
+    return NextResponse.json({ ...publicError(err, "A criação de trilhas com IA não está disponível no momento. Use uma das trilhas da biblioteca.", session) }, { status: status >= 400 ? status : 502 });
   }
 }

@@ -1,3 +1,4 @@
+import { publicError } from "@/lib/public-error";
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { env } from "@/lib/env";
@@ -9,7 +10,7 @@ export const maxDuration = 60;
 
 /** Issues short-lived tokens so the browser uploads straight to Vercel Blob. */
 export async function POST(req: Request) {
-  if (!env.blobToken) return NextResponse.json({ error: "Armazenamento na nuvem não configurado neste Clipo." }, { status: 503 });
+  if (!env.blobToken) return NextResponse.json({ error: "O envio para a nuvem não está disponível no momento. O vídeo continua no seu aparelho." }, { status: 503 });
   const body = (await req.json()) as HandleUploadBody;
   const session = await getSession();
   // client-token requests come from a member; Vercel's completion callback has no session
@@ -38,6 +39,6 @@ export async function POST(req: Request) {
     });
     return NextResponse.json(result);
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha no upload" }, { status: 400 });
+    return NextResponse.json({ ...publicError(error, "Não foi possível enviar para a nuvem agora. Tente de novo em alguns minutos.") }, { status: 400 });
   }
 }

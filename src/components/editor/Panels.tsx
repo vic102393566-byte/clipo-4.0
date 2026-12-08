@@ -910,7 +910,7 @@ function NarrationSection({ clip, set }: { clip: Clip; set: SetEdits }) {
       {!ai ? (
         <div className="skeleton h-10 rounded-xl" />
       ) : !ai.enabled ? (
-        <p className="text-xs text-ink-3">Ative a ElevenLabs (chave da API) para gerar narrações. Fale com o administrador do Clipo.</p>
+        <p className="text-xs text-ink-3">A narração com IA não está disponível no momento.</p>
       ) : (
         <>
           <select value={voiceId} onChange={(ev) => setVoiceId(ev.target.value)} className="input text-sm">

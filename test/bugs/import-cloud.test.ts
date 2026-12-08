@@ -68,6 +68,6 @@ describe("nuvem", () => {
     env.blobToken = "";
     const r = await blobRoute(new Request("http://localhost/api/blob", { method: "POST", body: JSON.stringify({ type: "blob.generate-client-token", payload: { pathname: "u/x/exports/a.mp4" } }) }));
     expect(r.status).toBe(503);
-    expect((await r.json()).error).toMatch(/não configurado/);
+    expect((await r.json()).error).toMatch(/não está disponível no momento/);
   });
 });

@@ -16,7 +16,7 @@ export class ElevenError extends Error {
 }
 
 async function call(path: string, init: RequestInit = {}) {
-  if (!env.elevenKey) throw new ElevenError("ElevenLabs não configurada", 503);
+  if (!env.elevenKey) throw new ElevenError("A narração com IA não está disponível no momento.", 503);
   const r = await fetch(BASE + path, { ...init, headers: { "xi-api-key": env.elevenKey, "content-type": "application/json", ...(init.headers ?? {}) }, cache: "no-store" });
   if (!r.ok) {
     const body = await r.text().catch(() => "");

@@ -43,7 +43,7 @@ export function storageProvider(): Provider {
 }
 export function requireR2(): R2Config {
   const cfg = r2Config();
-  if (!cfg) throw new StorageError("Armazenamento R2 não configurado.", 503);
+  if (!cfg) throw new StorageError("O armazenamento na nuvem não está disponível no momento.", 503);
   return cfg;
 }
 

@@ -110,7 +110,7 @@ export function ConnectionsView() {
           </Link>
         </Notice>
       )}
-      {state?.configured === false && !state.demo && <Notice tone="warn">A publicação automática ainda não foi ativada neste Clipo (chave do serviço de redes ausente).</Notice>}
+      {state?.configured === false && !state.demo && <Notice tone="warn">A publicação automática não está disponível no momento. Você pode baixar o vídeo e publicar pelo app da rede.</Notice>}
       {state?.error && <Notice tone="warn">{state.error}</Notice>}
 
       <ul className="mt-6 grid gap-3 md:grid-cols-2">
