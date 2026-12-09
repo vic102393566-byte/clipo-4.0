@@ -2,6 +2,7 @@
 // when a key is missing the app falls back to a local behaviour.
 
 import { parseAdminEmails } from "./admin-emails";
+import { cleanCredential } from "./networks/credentials";
 
 export const env = {
   googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
@@ -33,14 +34,15 @@ export const env = {
 };
 
 function officialStatus() {
-  const on = new Set((process.env.SOCIAL_DIRECT ?? "").split(/[,;s]+/).map((s) => s.trim().toLowerCase()));
-  const has = (...k: string[]) => k.every((x) => Boolean(process.env[x]));
+  const on = new Set((process.env.SOCIAL_DIRECT ?? "").split(/[,;\s]+/).map((s) => s.trim().toLowerCase()));
+  const has = (...k: string[]) => k.every((x) => Boolean(cleanCredential(process.env[x])));
   const row = (id: string, creds: boolean) => ({ enabled: on.has(id) && creds, credentials: creds });
   return {
     youtube: row("youtube", Boolean((process.env.YOUTUBE_CLIENT_ID || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) && (process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET))),
     instagram: row("instagram", has("INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET")),
     facebook: row("facebook", has("META_APP_ID", "META_APP_SECRET")),
     tiktok: row("tiktok", has("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")),
+    linkedin: row("linkedin", has("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET")),
     scheduler: process.env.SOCIAL_SCHEDULER === "1" && has("CRON_SECRET"),
   };
 }

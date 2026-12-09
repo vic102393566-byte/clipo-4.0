@@ -1,4 +1,5 @@
 import "server-only";
+import { cred } from "../credentials";
 import { failure, NetworkError, type Identity, type NetworkProvider, type PublishContext, type TargetResult, type Tokens } from "../types";
 
 // Meta official APIs (developers.facebook.com), prepared and off until configured.
@@ -16,10 +17,10 @@ import { failure, NetworkError, type Identity, type NetworkProvider, type Publis
 //   video_state PUBLISHED or SCHEDULED (+ scheduled_publish_time: > 10 min and ≤ 29 days). Native scheduling.
 
 const V = () => process.env.META_GRAPH_VERSION || "v27.0";
-const igId = () => process.env.INSTAGRAM_APP_ID || "";
-const igSecret = () => process.env.INSTAGRAM_APP_SECRET || "";
-const fbId = () => process.env.META_APP_ID || "";
-const fbSecret = () => process.env.META_APP_SECRET || "";
+const igId = () => cred("INSTAGRAM_APP_ID");
+const igSecret = () => cred("INSTAGRAM_APP_SECRET");
+const fbId = () => cred("META_APP_ID");
+const fbSecret = () => cred("META_APP_SECRET");
 
 async function getJson<T>(url: string, label: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { cache: "no-store", ...init });

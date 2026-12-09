@@ -188,3 +188,56 @@ YouTube e Facebook agendam nativamente e não precisam do cron.
 - Cancelar agendamento do YouTube: o escopo mínimo não permite excluir vídeos, então o Clipo orienta a usar o YouTube Studio.
 - Revisar a política de privacidade: ela ainda diz que os vídeos ficam só no aparelho, mas hoje também ficam no R2.
 - `npm audit`: 5 alertas (1 crítico) em dependências indiretas de `@vercel/blob` (`cross-spawn`, `zod`). Já existiam antes; não alterei sem autorização.
+
+## 6. Automação da configuração (08/12/2026, segunda etapa)
+
+### Diagnóstico automático (Administração → "Integrações oficiais: diagnóstico")
+Rota `/api/admin/social-check`, só para administradores. Para cada rede, mostra:
+- se está em `SOCIAL_DIRECT` e quais variáveis existem (só o tamanho, nunca o valor);
+- a URI de redirecionamento exata a cadastrar, com botão de copiar e link para o painel da rede;
+- verificações feitas com a própria rede, sem publicar nada e sem usar contas de clientes:
+  - **Google:** abre a página de login com a nossa URI e lê o erro (`redirect_uri_mismatch`); troca um código falso para saber se o Client secret confere (`invalid_grant` = par válido, `invalid_client` = secret errado);
+  - **TikTok:** `client_credentials` com o Client key/secret (`invalid_client` = par errado) e checagem do formato do Client key;
+  - **Facebook:** token de app (`client_credentials`);
+  - **Instagram e LinkedIn:** troca de um código falso; a resposta diz se o app foi reconhecido.
+
+### Credenciais coladas com espaço, quebra de linha ou aspas
+Todas as credenciais das redes passam por `src/lib/networks/credentials.ts`, que remove espaços, quebras de linha e aspas. Um valor colado assim no painel da Vercel faz o TikTok responder "client_key" mesmo com a chave certa.
+
+### TikTok: erro de client_key (o "client_id" relatado)
+O TikTok usa `client_key` (não `client_id`), e o Clipo já envia o nome certo. A página de login do TikTok mostra esse erro quando a chave enviada não é aceita. Causas possíveis, em ordem de probabilidade:
+1. **App ainda não aprovado usando as credenciais de produção.** Enquanto o app não for aprovado, use o **Sandbox** (com as credenciais que aparecem nele) e entre com uma conta adicionada em *Sandbox settings → Target users* (até 10 contas). O diagnóstico confirma se o par key/secret é reconhecido.
+2. **Valor com espaço, quebra de linha ou aspas:** corrigido nesta etapa.
+3. **App ID no lugar do Client key:** agora o Clipo recusa antes de abrir o TikTok e explica no diagnóstico.
+4. **Variáveis só no ambiente Production da Vercel** e teste feito na prévia (Preview): cadastre também em Preview.
+5. URI de redirecionamento diferente da cadastrada no Login Kit. Nesse caso o erro citaria `redirect_uri`, não `client_key`.
+
+A documentação pública do TikTok não lista as causas desse erro nem diz se o sandbox tem chave própria. As causas acima são as conhecidas, não uma lista oficial.
+
+### YouTube: verificado em 08/12/2026 com o Client ID público do login
+| URI | Resultado |
+|---|---|
+| `https://clipo-4-0-git-dev-motor-edicao-frame-one2.vercel.app/api/social/oauth/youtube` | **aceita** |
+| `https://clipo-4-0.vercel.app/api/social/oauth/youtube` | `redirect_uri_mismatch` (falta cadastrar) |
+| `https://clipo-delta.vercel.app/api/social/oauth/youtube` | `redirect_uri_mismatch` |
+
+Os escopos `youtube.upload` e `youtube.readonly` foram aceitos pelo cliente. O Client secret e o `SOCIAL_DIRECT` da prévia só podem ser confirmados pelo diagnóstico, porque a prévia exige login da Vercel.
+
+### LinkedIn (implementado, desligado até configurar)
+`src/lib/networks/providers/linkedin.ts`, IDs `li_…`. Publica vídeo no **perfil pessoal** do membro:
+- **Produtos self-serve, sem App Review:** "Sign In with LinkedIn using OpenID Connect" (`openid`, `profile`) e "Share on LinkedIn" (`w_member_social`).
+- **Login:** OAuth com código de autorização. O token vale 60 dias e, sem refresh token (só parceiros recebem), o membro reconecta depois disso.
+- **Envio:** Videos API (`initializeUpload`, partes de 4 MB com ETag, `finalizeUpload`); aguarda `AVAILABLE` e então chama a Posts API. MP4 de 3 s a 30 min.
+- **Agendamento:** pela fila do Clipo (cron), como no Instagram e no TikTok.
+- **Versão da API:** `LinkedIn-Version` padrão `202611`, que pode ser trocada por `LINKEDIN_API_VERSION`. Cada versão dura pelo menos um ano.
+- **Páginas de empresa:** exigem o produto *Community Management API*, que tem aprovação. Não foram implementadas.
+- **Não confirmado na documentação:** se o produto self-serve libera `/rest/videos` e `/rest/posts`. A primeira conexão real confirma.
+
+Variáveis: `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` e `SOCIAL_DIRECT=…,linkedin`. URI: `https://<domínio>/api/social/oauth/linkedin`.
+
+### Pinterest, X/Twitter e Kwai (investigação, nada implementado)
+| Rede | Situação | Recomendação |
+|---|---|---|
+| Pinterest | API v5 com pin de vídeo (`/v5/media` → envio → `/v5/pins`). O acesso Trial cria pins visíveis só para o dono; o Standard exige vídeo de demonstração e aprovação. Fontes de terceiros dizem que o sandbox não aceita vídeo. | Viável e gratuito. Implementar depois do acesso Standard; até lá, segue pela Zernio. |
+| X/Twitter | A API passou a ser paga por uso (créditos comprados antes), e o plano gratuito acabou para novos desenvolvedores. | **Não implementar** sem autorização: geraria cobrança. Segue pela Zernio. |
+| Kwai | Não encontrei API pública para terceiros publicarem no Kwai. O "Kwai for Business" é de anúncios. A Open Platform da Kuaishou (China) tem publicação, mas é outro app e mercado. | Sem integração possível hoje. |

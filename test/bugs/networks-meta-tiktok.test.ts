@@ -87,7 +87,7 @@ beforeEach(async () => {
     INSTAGRAM_APP_SECRET: "ig-secret",
     META_APP_ID: "fb-app",
     META_APP_SECRET: "fb-secret",
-    TIKTOK_CLIENT_KEY: "tt-key",
+    TIKTOK_CLIENT_KEY: "awtestclientkey01",
     TIKTOK_CLIENT_SECRET: "tt-secret",
   });
   env.zernioKey = "";

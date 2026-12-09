@@ -1,4 +1,5 @@
 import "server-only";
+import { cred } from "../credentials";
 import { failure, NetworkError, type NetworkProvider, type PublishContext, type TargetResult } from "../types";
 
 // TikTok Content Posting API — Direct Post (developers.tiktok.com), prepared and off until configured.
@@ -12,8 +13,17 @@ import { failure, NetworkError, type NetworkProvider, type PublishContext, type 
 //  - No native scheduling: Clipo's queue sends at the time (cron). ~15 posts/day per creator.
 
 const API = "https://open.tiktokapis.com/v2";
-const key = () => process.env.TIKTOK_CLIENT_KEY || "";
-const secret = () => process.env.TIKTOK_CLIENT_SECRET || "";
+const key = () => cred("TIKTOK_CLIENT_KEY");
+const secret = () => cred("TIKTOK_CLIENT_SECRET");
+
+/** Why a TIKTOK_CLIENT_KEY value cannot be a Client key (null = looks fine). */
+export function clientKeyProblem(k: string): string | null {
+  if (!k) return "TIKTOK_CLIENT_KEY vazio neste ambiente";
+  if (/^\d+$/.test(k)) return "TIKTOK_CLIENT_KEY tem só números: parece o App ID. Use o Client key do app (ou do sandbox)";
+  if (!/^[A-Za-z0-9_-]+$/.test(k)) return "TIKTOK_CLIENT_KEY tem caracteres inválidos";
+  if (k.length < 10 || k.length > 64) return `TIKTOK_CLIENT_KEY com ${k.length} caracteres: confira se copiou o Client key inteiro`;
+  return null;
+}
 
 type TikTokBody<T> = { data?: T; error?: { code?: string; message?: string; log_id?: string } };
 
@@ -71,6 +81,9 @@ export const tiktok: NetworkProvider = {
   configured: () => Boolean(key() && secret()),
 
   authorizeUrl({ state, redirectUri }) {
+    // the TikTok login page answers "client_key" for a wrong key: catch the usual mix-ups here
+    const problem = clientKeyProblem(key());
+    if (problem) throw new NetworkError("A conexão com o TikTok está em configuração. Tente mais tarde.", 503, "not_configured", problem);
     const q = new URLSearchParams({ client_key: key(), scope: "user.info.basic,video.publish,video.upload", response_type: "code", redirect_uri: redirectUri, state });
     return `https://www.tiktok.com/v2/auth/authorize/?${q}`;
   },

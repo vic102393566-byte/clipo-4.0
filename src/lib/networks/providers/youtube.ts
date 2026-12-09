@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "../../db";
+import { cred } from "../credentials";
 import { failure, NetworkError, type Identity, type NetworkProvider, type PublishContext, type TargetResult, type Tokens } from "../types";
 
 // YouTube Data API v3, official (developers.google.com/youtube/v3).
@@ -17,8 +18,8 @@ const API = "https://www.googleapis.com/youtube/v3";
 const UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos";
 export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"];
 
-const clientId = () => process.env.YOUTUBE_CLIENT_ID || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
-const clientSecret = () => process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || "";
+const clientId = () => cred("YOUTUBE_CLIENT_ID", "NEXT_PUBLIC_GOOGLE_CLIENT_ID");
+const clientSecret = () => cred("YOUTUBE_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET");
 export const dailyUploadCap = () => Math.max(1, Number(process.env.YOUTUBE_DAILY_UPLOADS || 100));
 
 async function token(params: Record<string, string>): Promise<Tokens & { scope?: string }> {

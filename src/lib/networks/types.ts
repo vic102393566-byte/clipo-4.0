@@ -1,11 +1,11 @@
-// Shared vocabulary of the official integrations (YouTube, Instagram, Facebook, TikTok).
+// Shared vocabulary of the official integrations (YouTube, Instagram, Facebook, TikTok, LinkedIn).
 // Zernio stays as the alternative provider behind the same hub (lib/networks/hub.ts).
 
-export type DirectPlatform = "youtube" | "instagram" | "facebook" | "tiktok";
-export const DIRECT_PLATFORMS: DirectPlatform[] = ["youtube", "instagram", "facebook", "tiktok"];
+export type DirectPlatform = "youtube" | "instagram" | "facebook" | "tiktok" | "linkedin";
+export const DIRECT_PLATFORMS: DirectPlatform[] = ["youtube", "instagram", "facebook", "tiktok", "linkedin"];
 
 /** Account ids of official integrations carry a prefix, so the hub knows who handles them. */
-export const PREFIX: Record<DirectPlatform, string> = { youtube: "yt_", instagram: "ig_", facebook: "fb_", tiktok: "tt_" };
+export const PREFIX: Record<DirectPlatform, string> = { youtube: "yt_", instagram: "ig_", facebook: "fb_", tiktok: "tt_", linkedin: "li_" };
 export const platformOfId = (id: string): DirectPlatform | null => (Object.keys(PREFIX) as DirectPlatform[]).find((p) => id.startsWith(PREFIX[p])) ?? null;
 
 export type Tokens = { access: string; refresh?: string; expiresAt?: number; refreshExpiresAt?: number; [k: string]: unknown };
