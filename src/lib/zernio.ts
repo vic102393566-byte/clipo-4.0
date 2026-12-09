@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { env } from "./env";
 import { userFolder } from "./folders";
+import { contas } from "./plans";
 
 // Zernio (formerly Late): one API key, every network's official OAuth.
 // Each Clipo member gets their own Zernio profile, so accounts never mix.
@@ -231,7 +232,7 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   const mine = new Set(allowed.map((a) => a.id));
   const outside = input.targets.filter((t) => !mine.has(t.accountId) && accounts.some((a) => a.id === t.accountId));
   if (outside.length)
-    throw new ZernioError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");
+    throw new ZernioError(`Seu plano permite publicar em ${contas(opts.maxAccounts ?? 0)} conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");
   const targets = input.targets.filter((t) => mine.has(t.accountId));
   if (!targets.length) throw new ZernioError("Escolha pelo menos uma conta conectada", 400);
   const title = (input.title || input.caption.split(/\r?\n/)[0] || "Clipo").slice(0, 100);

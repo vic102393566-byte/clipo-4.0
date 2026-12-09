@@ -23,7 +23,7 @@ Esta máquina não tem a chave da Zernio, que só existe na Vercel. Por isso nã
 Nada é desconectado por ela. Qualquer limpeza fica para o dono decidir.
 
 ## 2. Correções no Clipo
-- **Limite por plano no servidor:** Criador 2, Pro 5, Agência 15.
+- **Limite por plano no servidor:** Criador 1, Pro 3, Agência 10 para novas assinaturas (dez/2026). Quem já assinava antes mantém 2, 5 e 15 enquanto a assinatura não for encerrada (ver `termsAfter` em `src/lib/plans.ts`).
   - A vaga fica reservada enquanto o cliente está na página de login da rede, então duas abas ou um clique duplo não ultrapassam o limite. A reserva expira em 3 min ou quando a conta aparece.
   - Contas conectadas acima do limite (por downgrade ou pedidos em paralelo) aparecem como "fora do plano" e não publicam.
   - O limite segue a ordem de conexão.

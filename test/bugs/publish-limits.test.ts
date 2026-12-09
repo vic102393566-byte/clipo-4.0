@@ -53,7 +53,7 @@ const publish = (targets: string[], videoUrl = "https://store.public.blob.vercel
   );
 
 describe("limite de contas por plano", () => {
-  it("o plano Criador (2 contas) não conecta a terceira", async () => {
+  it("o plano Criador (1 conta) não conecta a segunda", async () => {
     const r = await connectRoute(new Request("http://localhost/api/social/connect?platform=tiktok"));
     expect(r.status).toBe(402);
     expect((await r.json()).code).toBe("limit");
@@ -62,12 +62,12 @@ describe("limite de contas por plano", () => {
   it("uma conta conectada além do limite não publica, e nada é enviado", async () => {
     const r = await publish(["acc_1", "acc_3"]);
     expect(r.status).toBe(402);
-    expect((await r.json()).error).toMatch(/2 contas/);
+    expect((await r.json()).error).toMatch(/em 1 conta conectada/);
     expect(sent).toHaveLength(0);
   });
 
   it("dentro do limite publica normalmente", async () => {
-    expect((await publish(["acc_1", "acc_2"])).status).toBe(200);
+    expect((await publish(["acc_1"])).status).toBe(200);
     expect(sent).toHaveLength(1);
   });
 

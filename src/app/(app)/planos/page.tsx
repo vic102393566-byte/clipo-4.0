@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PlansGrid } from "@/components/plans/Plans";
+import { planById } from "@/lib/plans";
 import { getSession } from "@/lib/session";
 import { usageSummary } from "@/lib/usage";
 
@@ -34,6 +35,14 @@ export default async function PlanPage() {
                 : `Teste grátis sem cartão · termina em ${new Date(u.trial.endsAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · assine quando quiser`
               : `Cobrança mensal pela Cakto (Pix ou cartão) · a franquia de horas recomeça em ${renew}`}
           </p>
+          <p className="mt-3 text-sm text-ink-2" data-testid="plan-limits">
+            {u.unlimited
+              ? "Contas conectadas e resoluções sem limite"
+              : `${u.accounts === 1 ? "1 conta conectada" : `Até ${u.accounts} contas conectadas`} · exportação até ${planById(u.plan).resolution}`}
+          </p>
+          {!u.unlimited && !u.trial && u.accounts !== null && u.accounts > planById(u.plan).accounts && (
+            <p className="mt-1 text-xs text-ink-4">Você assinou antes dos limites atuais e mantém as contas que contratou enquanto a assinatura continuar ativa.</p>
+          )}
         </div>
         <div>
           <div className="flex items-baseline justify-between">

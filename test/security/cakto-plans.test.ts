@@ -22,9 +22,9 @@ beforeEach(() => (db as unknown as { reset(): void }).reset());
 describe("Cakto: três produtos", () => {
   it("preços e planos preservados", () => {
     expect(PLANS.map((p) => [p.id, p.price, p.hours, p.accounts])).toEqual([
-      ["criador", 47, 10, 2],
-      ["pro", 97, 30, 5],
-      ["agencia", 197, expect.any(Number), expect.any(Number)],
+      ["criador", 47, 10, 1],
+      ["pro", 97, 30, 3],
+      ["agencia", 197, 100, 10],
     ]);
   });
 

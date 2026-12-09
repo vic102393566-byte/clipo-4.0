@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { getMember } from "./members";
-import { planById, planFromName, type PlanId } from "./plans";
+import { accountsFor, planById, planFromName, type PlanId } from "./plans";
 import type { Session } from "./jwt";
 import { TRIAL_PLAN_NAME, TRIAL_SECONDS, trialState, type TrialState } from "./trial";
 
@@ -25,13 +25,14 @@ export async function addUsage(uid: string, seconds: number, source: string) {
   return doc;
 }
 
-export async function planOf(session: Session): Promise<{ id: PlanId; unlimited: boolean; trial: TrialState | null }> {
-  if (session.role === "admin") return { id: "agencia", unlimited: true, trial: null };
-  if (session.role === "demo") return { id: "criador", unlimited: false, trial: null };
+export async function planOf(session: Session): Promise<{ id: PlanId; unlimited: boolean; trial: TrialState | null; accounts: number | null }> {
+  if (session.role === "admin") return { id: "agencia", unlimited: true, trial: null, accounts: null };
+  if (session.role === "demo") return { id: "criador", unlimited: false, trial: null, accounts: planById("criador").accounts };
   const m = await getMember(session.email);
   const trial = trialState(m);
-  // the trial has the basic plan's features
-  return { id: trial ? "criador" : planFromName(m?.plan), unlimited: false, trial };
+  // the trial has the basic plan's features; members who subscribed before the current terms keep their accounts
+  const id: PlanId = trial ? "criador" : planFromName(m?.plan);
+  return { id, unlimited: false, trial, accounts: trial ? planById("criador").accounts : accountsFor(id, m) };
 }
 
 // trial consumption lives apart from the monthly counter, so a member who subscribes starts clean
@@ -63,6 +64,7 @@ export async function usageSummary(session: Session) {
       plan: p.id,
       planName: TRIAL_PLAN_NAME,
       unlimited: false,
+      accounts: plan.accounts,
       usedSeconds: used,
       limitSeconds: TRIAL_SECONDS as number | null,
       remainingSeconds: remaining as number | null,
@@ -78,6 +80,7 @@ export async function usageSummary(session: Session) {
     plan: p.id,
     planName: p.name,
     unlimited: plan.unlimited,
+    accounts: plan.accounts,
     usedSeconds: usage.seconds,
     limitSeconds: plan.unlimited ? null : limitSeconds,
     remainingSeconds: plan.unlimited ? null : Math.max(0, limitSeconds - usage.seconds),

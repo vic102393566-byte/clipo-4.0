@@ -61,7 +61,7 @@ const publishReq = (extra: Record<string, unknown> = {}) =>
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
   env.zernioKey = "zk_test";
-  await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Criador" });
+  await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   vi.mocked(getSession).mockResolvedValue(ana);
   fakeZernio();
 });

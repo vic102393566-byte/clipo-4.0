@@ -2,6 +2,7 @@ import "server-only";
 import { isAdminEmail } from "./admin-emails";
 import { db } from "./db";
 import { env } from "./env";
+import { termsAfter, type PlanTerms } from "./plans";
 
 export type MemberStatus = "active" | "past_due" | "canceled" | "refunded" | "chargeback" | "trial";
 
@@ -20,6 +21,8 @@ export type Member = {
   history: MemberEvent[];
   /** Sessions signed before this moment (Unix seconds) are refused, even if access comes back. */
   sessionsRevokedAt?: number;
+  /** Terms of the subscription (account limits): see termsAfter() in plans.ts. */
+  planTerms?: PlanTerms;
 };
 
 export type UserProfile = {
@@ -103,6 +106,7 @@ export async function setMemberStatus(
     // losing access for good kills every open session: if access comes back later
     // (new purchase, admin grant), old or stolen cookies stay dead and a fresh login is needed
     sessionsRevokedAt: ENDS_ACCESS.has(status) ? Math.floor(now.getTime() / 1000) : prev?.sessionsRevokedAt,
+    planTerms: termsAfter(prev, status),
   };
   await db.put("members", id, member);
   return member;

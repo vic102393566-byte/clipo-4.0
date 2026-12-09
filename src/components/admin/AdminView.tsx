@@ -15,7 +15,7 @@ type Member = {
   source: string;
   updatedAt: string;
   history: { at: string; event: string; status: string; note?: string }[];
-  usage?: { seconds: number; limitSeconds: number; costUsd: number; plan: string };
+  usage?: { seconds: number; limitSeconds: number; costUsd: number; plan: string; accounts?: number; legacy?: boolean; resolution?: string };
 };
 type Log = { id: string; at: string; event: string; email: string | null; result: string; detail?: string };
 
@@ -151,6 +151,12 @@ export function AdminView() {
                       {m.usage && (
                         <p className="font-mono" title="Custo se a transcrição estivesse no plano pago da Groq (US$ 0,04 por hora)">
                           {(m.usage.seconds / 3600).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}h de {m.usage.limitSeconds / 3600}h · ≈ US$ {m.usage.costUsd.toFixed(2)}
+                        </p>
+                      )}
+                      {m.usage?.accounts !== undefined && (
+                        <p title={m.usage.legacy ? "Assinou antes dos limites atuais: mantém as contas contratadas" : undefined}>
+                          {m.usage.accounts} {m.usage.accounts === 1 ? "conta" : "contas"} · até {m.usage.resolution}
+                          {m.usage.legacy && <span className="ml-1 text-butter">· condição anterior</span>}
                         </p>
                       )}
                     </td>

@@ -4,7 +4,7 @@ import { db } from "./db";
 import { env } from "./env";
 import { userFolder } from "./folders";
 import { listMembers, normalizeEmail, type Member, type UserProfile } from "./members";
-import { planById, planFromName } from "./plans";
+import { accountsFor, planById, planFromName } from "./plans";
 import type { AuditAccount, AuditProfile } from "./zernio";
 import { ZERNIO_FREE_ACCOUNTS, zernioMonthlyUsd } from "./zernio-pricing";
 
@@ -48,7 +48,7 @@ export async function ownersByFolder(): Promise<Map<string, Owner>> {
   for (const u of users) put(u.email, { role: "user", plan: null, limit: null, status: null });
   for (const m of members) {
     const plan = planById(planFromName(m.plan));
-    put(m.email, { role: "member", plan: m.status === "trial" ? "Criador (teste)" : plan.name, limit: m.status === "trial" ? planById("criador").accounts : plan.accounts, status: m.status });
+    put(m.email, { role: "member", plan: m.status === "trial" ? "Criador (teste)" : plan.name, limit: m.status === "trial" ? planById("criador").accounts : accountsFor(plan.id, m), status: m.status });
   }
   for (const u of [...users.map((u) => u.email), ...env.adminEmails]) if (admins.has(adminKey(u))) put(u, { role: "admin", plan: "administrador", limit: null, status: "admin" });
   return out;

@@ -133,6 +133,7 @@ describe("chaveamento entre Zernio e integração oficial", () => {
 
 describe("conexão do canal (OAuth)", () => {
   it("salva o canal com tokens criptografados e mostra junto das contas da Zernio", async () => {
+    await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
     zernioAccounts = [{ _id: "z_tt", platform: "tiktok", username: "ana", createdAt: "2026-01-01T00:00:00Z" }];
     const r = await authorize();
     expect(r.headers.get("location")).toMatch(/\/conexoes\?conectado=youtube$/);
@@ -141,7 +142,7 @@ describe("conexão do canal (OAuth)", () => {
     expect(raw).not.toContain("ya29.novo");
     const j = await (await accountsRoute()).json();
     expect(j.accounts.map((a: { id: string }) => a.id)).toEqual(["z_tt", "yt_UCana"]);
-    expect(j).toMatchObject({ used: 2, limit: 2, remaining: 0 });
+    expect(j).toMatchObject({ used: 2, limit: 3, remaining: 1 });
   });
 
   it("estado de outro usuário, reaproveitado ou adulterado é recusado", async () => {

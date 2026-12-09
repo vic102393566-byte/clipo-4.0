@@ -1,7 +1,7 @@
 # Teste grátis
 
 - **Prazo:** 24 h a partir da ativação. **Limite:** 2 h acumuladas de vídeo bruto processado (exatas, sem folga).
-- **Recursos:** os do plano Criador (inclui 2 redes conectadas). Sem cartão. Planos pagos, preços e benefícios não mudaram.
+- **Recursos:** os do plano Criador (desde a atualização dos planos de dez/2026, 1 conta conectada; antes eram 2). Sem cartão. Planos pagos, preços e benefícios não mudaram.
 - **Ativação:** login → "Teste grátis por 24 h, sem cartão" → código no e-mail; ou Google (conta sem assinatura vê "Começar teste grátis com esta conta Google").
 
 ## Um teste por pessoa / antiabuso (`src/lib/trial.ts`)

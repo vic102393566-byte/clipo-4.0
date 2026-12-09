@@ -175,7 +175,7 @@ describe("Facebook oficial (Páginas)", () => {
     expect(authorize.searchParams.get("scope")).toBe("pages_show_list,pages_read_engagement,pages_manage_posts");
     expect(location).toMatch(/conectado=facebook/);
     const j = await (await accountsRoute()).json();
-    expect(j.accounts.map((a: { id: string }) => a.id)).toEqual(["fb_pg1", "fb_pg2"]); // Criador: 2 of the 3 Pages
+    expect(j.accounts.map((a: { id: string }) => a.id)).toEqual(["fb_pg1"]); // Criador: 1 of the 3 Pages
     const [acc] = await db.list<{ sealed: string; id: string }>("net-accounts:ana@x.com");
     expect(unseal<{ access: string }>(acc.sealed).access).toMatch(/^PAGE_TOKEN_/); // Page token, not the user token
   });

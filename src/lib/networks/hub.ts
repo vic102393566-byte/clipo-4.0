@@ -23,6 +23,7 @@ import {
   type DirectTarget,
 } from "./store";
 import { DIRECT_PLATFORMS, NetworkError, platformOfId, type DirectAccount, type DirectPlatform, type MediaSource, type PublishContext, type TargetResult, type Tokens } from "./types";
+import { contas } from "../plans";
 
 // One entry point for the social routes. Each network goes through its official
 // integration when the owner turned it on (SOCIAL_DIRECT=youtube,… and its
@@ -168,7 +169,7 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   const allowed = accounts.filter((a) => ok.has(a.id));
   const mine = new Set(allowed.map((a) => a.id));
   if (input.targets.some((t) => !mine.has(t.accountId) && accounts.some((a) => a.id === t.accountId)))
-    throw new NetworkError(`Seu plano permite publicar em ${opts.maxAccounts} contas conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");
+    throw new NetworkError(`Seu plano permite publicar em ${contas(opts.maxAccounts ?? 0)} conectadas. Desconecte uma conta em Conexões ou faça upgrade em Planos.`, 402, "limit");
   const byId = new Map(accounts.map((a) => [a.id, a]));
   // the platform comes from the account itself, never from the request
   const targets = input.targets.filter((t) => mine.has(t.accountId)).map((t) => ({ platform: byId.get(t.accountId)!.platform, accountId: t.accountId }));

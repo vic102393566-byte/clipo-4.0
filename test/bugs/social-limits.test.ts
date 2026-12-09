@@ -95,7 +95,7 @@ beforeEach(async () => {
   accounts = [];
   calls = [];
   workspaceCardOnFile = true;
-  await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Criador" });
+  await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   await setMemberStatus("bia@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   as(ana);
   fakeZernio();
@@ -104,10 +104,11 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("limite de contas por plano (no servidor)", () => {
   it.each([
-    ["Plano Criador", 2],
-    ["Plano Pro", 5],
-    ["Plano Agência", 15],
-  ])("%s: conecta até %i contas e recusa a seguinte com contagem", async (plan, limit) => {
+    ["Plano Criador", 1],
+    ["Plano Pro", 3],
+    ["Plano Agência", 10],
+  ])("%s (nova assinatura): conecta até %i contas e recusa a seguinte com contagem", async (plan, limit) => {
+    await db.del("members", "ana@x.com");
     await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan });
     const pid = await profileOf(ana);
     for (let i = 1; i < limit; i++) addAccount(pid, "youtube", i);
@@ -118,27 +119,28 @@ describe("limite de contas por plano (no servidor)", () => {
     expect(r.status).toBe(402);
     expect(j.code).toBe("limit");
     expect(j.used).toBe(limit);
-    expect(j.error).toMatch(new RegExp(`permite ${limit} contas`));
+    expect(j.error).toMatch(new RegExp(`permite ${limit} ${limit === 1 ? "conta" : "contas"} conectadas?`));
   });
 
   it("mostra quantas contas usa e quantas ainda pode conectar", async () => {
     const pid = await profileOf(ana);
     addAccount(pid, "tiktok", 1);
     const j = await (await accountsRoute()).json();
-    expect(j).toMatchObject({ plan: "Criador", used: 1, limit: 2, remaining: 1, overLimit: [] });
+    expect(j).toMatchObject({ plan: "Pro", used: 1, limit: 3, remaining: 2, overLimit: [] });
   });
 
   it("acima do limite (downgrade ou conexão paralela): as últimas conectadas ficam fora do plano e não publicam", async () => {
     const pid = await profileOf(ana);
-    addAccount(pid, "youtube", 3);
+    addAccount(pid, "youtube", 4);
     addAccount(pid, "tiktok", 1);
     addAccount(pid, "instagram", 2);
+    addAccount(pid, "facebook", 3);
     const j = await (await accountsRoute()).json();
-    expect(j.accounts.map((a: { platform: string }) => a.platform)).toEqual(["tiktok", "instagram", "youtube"]); // order of connection
-    expect(j.overLimit).toEqual([`acc_${pid}_youtube_3`]);
+    expect(j.accounts.map((a: { platform: string }) => a.platform)).toEqual(["tiktok", "instagram", "facebook", "youtube"]); // order of connection
+    expect(j.overLimit).toEqual([`acc_${pid}_youtube_4`]);
     expect(j.remaining).toBe(0);
     const r = await publishRoute(
-      new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "x", videoUrl: "https://cdn.example.com/v.mp4", targets: [{ platform: "youtube", accountId: `acc_${pid}_youtube_3` }] }) }),
+      new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "x", videoUrl: "https://cdn.example.com/v.mp4", targets: [{ platform: "youtube", accountId: `acc_${pid}_youtube_4` }] }) }),
     );
     expect(r.status).toBe(402);
     expect((await r.json()).code).toBe("limit");
@@ -147,6 +149,7 @@ describe("limite de contas por plano (no servidor)", () => {
   it("duas abas pedindo conexão ao mesmo tempo: só uma passa quando resta uma vaga", async () => {
     const pid = await profileOf(ana);
     addAccount(pid, "tiktok", 1);
+    addAccount(pid, "facebook", 2);
     const [a, b] = await Promise.all([connect("youtube"), connect("instagram")]);
     expect([a.status, b.status].sort()).toEqual([200, 402]);
     const refused = a.status === 402 ? a : b;
@@ -156,6 +159,7 @@ describe("limite de contas por plano (no servidor)", () => {
   it("a vaga reservada é liberada quando a conta aparece ou depois de alguns minutos", async () => {
     const pid = await profileOf(ana);
     addAccount(pid, "tiktok", 1);
+    addAccount(pid, "facebook", 2);
     expect((await connect("youtube")).status).toBe(200);
     expect((await connect("youtube")).status).toBe(402); // reserved
     const realNow = Date.now;
@@ -338,6 +342,7 @@ describe("conexão do TikTok depois da atualização (correções)", () => {
     const pid = await profileOf(ana);
     addAccount(pid, "youtube", 1);
     addAccount(pid, "tiktok", 2);
+    addAccount(pid, "instagram", 3);
     (accounts[1] as Acc & { needsReconnection?: boolean }).needsReconnection = true;
     const r = await connect("tiktok");
     expect(r.status).toBe(200);
@@ -399,5 +404,62 @@ describe("tipos de erro das conexões", () => {
     expect(socialErrorKind("provider_capacity", "HTTP 402 · PAYMENT_REQUIRED · free_tier_exceeded · Add a payment method")).toBe("cobranca");
     expect(socialErrorKind("provider_capacity", "HTTP 403 · enterprise_required")).toBe("capacidade");
     expect(socialErrorKind("upstream")).toBe("rede");
+  });
+});
+
+describe("novos limites x assinantes atuais (no servidor)", () => {
+  // a member saved before this version: paid history, no planTerms mark
+  const legacyMember = async (plan: string) => {
+    const at = "2026-11-01T12:00:00.000Z";
+    await db.put("members", "ana@x.com", { email: "ana@x.com", plan, status: "active", source: "cakto", createdAt: at, updatedAt: at, history: [{ at, event: "purchase_approved", status: "active" }] });
+  };
+
+  it("assinante anterior do Criador continua com 2 contas, também depois de renovar", async () => {
+    await legacyMember("Plano Criador");
+    const pid = await profileOf(ana);
+    addAccount(pid, "tiktok", 1);
+    expect(await (await accountsRoute()).json()).toMatchObject({ plan: "Criador", used: 1, limit: 2, remaining: 1, overLimit: [] });
+    await setMemberStatus("ana@x.com", "active", "subscription_renewed", { plan: "Plano Criador" });
+    expect((await connect("youtube")).status).toBe(200);
+  });
+
+  it("assinante anterior que muda para o Pro fica com 5 contas", async () => {
+    await legacyMember("Plano Criador");
+    await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+    expect((await (await accountsRoute()).json()).limit).toBe(5);
+  });
+
+  it("nova assinante do Criador com 2 contas já conectadas: nenhuma é desconectada, a segunda só não publica", async () => {
+    await db.del("members", "ana@x.com");
+    await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Criador" });
+    const pid = await profileOf(ana);
+    addAccount(pid, "tiktok", 1);
+    addAccount(pid, "youtube", 2);
+    const j = await (await accountsRoute()).json();
+    expect(j.accounts).toHaveLength(2);
+    expect(j.overLimit).toEqual([`acc_${pid}_youtube_2`]);
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("depois de cancelar, uma nova compra segue os limites atuais", async () => {
+    await legacyMember("Plano Pro");
+    await setMemberStatus("ana@x.com", "canceled", "subscription_canceled");
+    await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+    expect((await (await accountsRoute()).json()).limit).toBe(3);
+  });
+});
+
+describe("teste grátis com os novos limites", () => {
+  it("24 horas, 2 horas de vídeo e 1 conta conectada", async () => {
+    const { TRIAL_MS, TRIAL_SECONDS } = await import("@/lib/trial");
+    expect(TRIAL_MS).toBe(24 * 3_600_000);
+    expect(TRIAL_SECONDS).toBe(2 * 3600);
+    const at = new Date().toISOString();
+    await db.put("members", "ana@x.com", { email: "ana@x.com", plan: "Teste grátis", status: "trial", source: "trial", accessUntil: new Date(Date.now() + TRIAL_MS).toISOString(), createdAt: at, updatedAt: at, history: [{ at, event: "trial_started", status: "trial" }] });
+    const pid = await profileOf(ana);
+    expect(await (await accountsRoute()).json()).toMatchObject({ plan: "Criador (teste)", used: 0, limit: 1, remaining: 1 });
+    expect((await connect("tiktok")).status).toBe(200);
+    addAccount(pid, "tiktok", 1);
+    expect((await connect("youtube")).status).toBe(402);
   });
 });

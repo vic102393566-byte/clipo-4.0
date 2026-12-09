@@ -3,6 +3,7 @@ import { accountLimit, distinctAccounts, releaseConnection, reserveConnection } 
 import { connectUrl, directEnabled, listAccounts } from "@/lib/networks/hub";
 import { isSocialPlatform } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
+import { contas } from "@/lib/plans";
 
 /** Returns the network's official login page for this member (within the plan's account limit). */
 export async function GET(req: Request) {
@@ -24,8 +25,8 @@ export async function GET(req: Request) {
         {
           error:
             slot.used >= slot.limit
-              ? `Seu plano ${plan} permite ${slot.limit} contas conectadas e você já usa ${slot.used}. Desconecte uma conta ou faça upgrade em Planos.`
-              : `Há uma conexão em andamento (aberta há pouco, talvez em outra aba). Conclua-a ou aguarde alguns minutos: seu plano ${plan} permite ${slot.limit} contas.`,
+              ? `Seu plano ${plan} permite ${contas(slot.limit)} conectadas e você já usa ${slot.used}. Desconecte uma conta ou faça upgrade em Planos.`
+              : `Há uma conexão em andamento (aberta há pouco, talvez em outra aba). Conclua-a ou aguarde alguns minutos: seu plano ${plan} permite ${contas(slot.limit)}.`,
           code: "limit",
           kind: "plano",
           used: slot.used,

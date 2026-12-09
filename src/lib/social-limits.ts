@@ -4,7 +4,8 @@ import { planById } from "./plans";
 import type { Session } from "./session";
 import { planOf } from "./usage";
 
-// Account limit of the member's Clipo plan (Criador 2, Pro 5, Agência 15),
+// Account limit of the member's Clipo plan (Criador 1, Pro 3, Agência 10; members who subscribed
+// before the current terms keep 2/5/15),
 // enforced on the server. A connection is "reserved" while the member is on
 // the network's login page, so two tabs (or a double click) cannot both pass
 // the check and end up above the plan. The reservation ends when the account
@@ -29,7 +30,7 @@ async function serial<T>(uid: string, fn: () => Promise<T>): Promise<T> {
 export async function accountLimit(session: Session): Promise<{ limit: number | null; plan: string }> {
   const plan = await planOf(session);
   const p = planById(plan.id);
-  return { limit: plan.unlimited ? null : p.accounts, plan: plan.trial ? `${p.name} (teste)` : p.name };
+  return { limit: plan.unlimited ? null : plan.accounts, plan: plan.trial ? `${p.name} (teste)` : p.name };
 }
 
 const live = (list: Pending[], have: number, now: number) => list.filter((p) => now - p.at < PENDING_TTL_MS && have <= p.base);

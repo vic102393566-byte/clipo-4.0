@@ -4,7 +4,6 @@ import type { Project } from "@/engine/types";
 import { normalizeStatus } from "@/lib/publish-status";
 import { brDateTime, parseInstant, zoneLabel, zoneOr } from "@/lib/schedule";
 import { isProjectId, ledgerApplies, meterProject, planOf, projectLedger, UsageLimitExceeded } from "@/lib/usage";
-import { planById } from "@/lib/plans";
 import { trialGate } from "@/lib/plan-guard";
 import { listPosts, publish } from "@/lib/networks/hub";
 import { pullUrl } from "@/lib/networks/media";
@@ -121,7 +120,7 @@ export async function POST(req: Request) {
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy,
       perPlatform: perPlatformTexts(body.variants, targets.map((t) => t.platform)),
-    }, { maxAccounts: plan.unlimited ? null : planById(plan.id).accounts });
+    }, { maxAccounts: plan.unlimited ? null : plan.accounts });
     const records: ClipoPost[] = posts.map((post) => ({
       id: post._id,
       projectId: body.projectId,

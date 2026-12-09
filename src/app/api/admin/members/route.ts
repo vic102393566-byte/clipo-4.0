@@ -3,7 +3,7 @@ import { invalidateAccess } from "@/lib/access";
 import { db } from "@/lib/db";
 import { statusForEvent } from "@/lib/cakto";
 import { listMembers, normalizeEmail, setMemberStatus, type Member, type MemberStatus } from "@/lib/members";
-import { planById, planFromName } from "@/lib/plans";
+import { accountsFor, keepsLegacyTerms, planById, planFromName } from "@/lib/plans";
 import { getSession } from "@/lib/session";
 import { TRIAL_SECONDS } from "@/lib/trial";
 import { getTrialUsage, getUsage } from "@/lib/usage";
@@ -48,7 +48,10 @@ export async function GET() {
       const seconds = usage[i]?.seconds ?? 0;
       const plan = planById(planFromName(m.plan));
       const limitSeconds = m.status === "trial" ? TRIAL_SECONDS : plan.hours * 3600;
-      const row = { ...(safe ? anonymise(m) : m), usage: { seconds, limitSeconds, costUsd: Math.round((seconds / 3600) * 0.04 * 1000) / 1000, plan: m.status === "trial" ? "Teste grátis" : plan.name } };
+      const trial = m.status === "trial";
+      const accounts = trial ? planById("criador").accounts : accountsFor(plan.id, m);
+      const legacy = !trial && keepsLegacyTerms(m);
+      const row = { ...(safe ? anonymise(m) : m), usage: { seconds, limitSeconds, costUsd: Math.round((seconds / 3600) * 0.04 * 1000) / 1000, plan: trial ? "Teste grátis" : plan.name, accounts, legacy, resolution: trial ? planById("criador").resolution : plan.resolution } };
       return row;
     }),
     // the key diagnostic (detail) only reaches real administrators
