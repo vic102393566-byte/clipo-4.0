@@ -5,7 +5,8 @@ import { categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { ContentBoxCollector } from "./contentBox";
-import { findClips, findClipsBySilence, splitWholeVideo, type Candidate } from "./hooks";
+import { autoClipCap, findClips, findClipsBySilence, selectClips, splitWholeVideo, type Candidate } from "./hooks";
+import { bedUnder, detectStutters } from "./speech";
 import { expectedLanguage, languageLabel, languageNotice, needsTranslation, transcriptionLanguage, translationNotice } from "./language";
 import { translateProject } from "./translate";
 import { extractAudio, keepAudioTrack, listAudioTracks, poster, probe } from "./media";
@@ -163,7 +164,8 @@ export async function processVideo(
 
     onProgress({ stage: "hooks", progress: 0.2 });
     const category = categoryOf(settings.editPreset, settings.category);
-    project.fillers = detectFillers(project.words);
+    // hesitations plus stutters ("escuta, escuta", "pre- presente"): only cut when the creator keeps "remove fillers" on
+    project.fillers = [...new Set([...detectFillers(project.words), ...detectStutters(project.words)])].sort((a, b) => a - b);
     project.retakes = settings.removeRetakes ? detectRetakes(sentences(project.words)) : [];
     const hasWords = project.words.length > 0;
     let candidates: (Candidate & { hookLine?: string })[] =
@@ -178,11 +180,11 @@ export async function processVideo(
               length: settings.clipLength,
               maxClips: settings.maxClips,
               keywords: settings.keywords,
-              extra: settings.useAI ? Math.min(8, settings.maxClips) : 0,
+              extra: settings.useAI ? Math.min(8, settings.maxClips > 0 ? settings.maxClips : autoClipCap(info.duration)) : 0,
               category,
               language: project.detectedLanguage,
             })
-          : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips, category });
+          : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips > 0 ? settings.maxClips : autoClipCap(info.duration), category });
 
     // a video shorter than the category's minimum (or with no span of the right length) still
     // gets clips: the whole speech, split on sentences, instead of an empty project
@@ -201,7 +203,8 @@ export async function processVideo(
         project.aiProvider = ai.provider;
       }
     }
-    if (!settings.wholeVideo) candidates = [...candidates].sort((a, b) => b.score - a.score).slice(0, settings.maxClips);
+    // a manual number is a ceiling; "Automático" (0) keeps only the clips that hold up on their own
+    if (!settings.wholeVideo) candidates = selectClips(candidates, settings.maxClips, info.duration);
 
     // automatic music only over a clean voice: never a second track over the original's music/game/crowd,
     // and not when the speech is too dense to tell (the creator can still pick a track)
@@ -209,6 +212,10 @@ export async function processVideo(
     const bed = background !== "clean";
     project.clips = candidates.map((c, i) => {
       const edits = defaultEdits({ ...settings }, c.hookLine || c.title);
+      // new projects: pause cuts never go through a word (older projects keep their timeline)
+      edits.speechGuard = true;
+      // music or a band under this stretch of speech: only long pauses go, so the bed does not skip at every cut
+      if (edits.removeSilence && bedUnder(project.energy, project.words, c.start, c.end)) edits.minSilence = Math.max(edits.minSilence, 0.6);
       if (bed && !settings.styleOverrides?.music?.track && !settings.styleOverrides?.music?.url) edits.music = { ...edits.music, track: null };
       if (settings.format === "16:9" && info.height > info.width) edits.layout = "blur";
       return {

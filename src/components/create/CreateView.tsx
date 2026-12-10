@@ -74,7 +74,7 @@ const DEFAULTS: ProjectSettings = {
   removeFillers: true,
   removeRetakes: true,
   keywords: "",
-  maxClips: 10,
+  maxClips: 0, // 0 = Automático: as many good clips as the video has
 };
 
 const BRAND_KEY = "clipo-brand-kit";
@@ -188,7 +188,7 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
       if (id === "clean") return { ...s, clipLength: "xl", maxClips: 3, removeSilence: true, removeFillers: true, removeRetakes: true };
       if (id === "captions") return { ...s, clipLength: "xl", maxClips: 1 };
       if (id === "chapters") return { ...s, format: "16:9", clipLength: "xl", maxClips: 6 };
-      return { ...s, clipLength: "auto", maxClips: 10 };
+      return { ...s, clipLength: "auto", maxClips: 0 };
     });
   }
 
@@ -675,8 +675,12 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                   </Field>
 
                   {!settings.wholeVideo && (
-                    <Field label={`Quantidade máxima: ${settings.maxClips} cortes`}>
-                      <input type="range" min={1} max={20} value={settings.maxClips} onChange={(e) => set("maxClips", Number(e.target.value))} className="range" />
+                    <Field label={settings.maxClips > 0 ? `Quantidade máxima: ${settings.maxClips} cortes` : "Quantidade: automática (recomendado)"}>
+                      <label className="mb-2 flex items-center gap-2 text-xs text-ink-3">
+                        <input type="checkbox" checked={settings.maxClips === 0} onChange={(e) => set("maxClips", e.target.checked ? 0 : 10)} />
+                        Automático: só os cortes que se sustentam sozinhos, sem completar número
+                      </label>
+                      {settings.maxClips > 0 && <input type="range" min={1} max={20} value={settings.maxClips} onChange={(e) => set("maxClips", Number(e.target.value))} className="range" aria-label="Quantidade máxima de cortes" />}
                     </Field>
                   )}
 

@@ -3,6 +3,7 @@ import { sentences, type Sentence } from "./analysis";
 import { CALIBRATION, type Category } from "./calibration";
 import { hookLang, isGreeting, weakOpener, type HookLang } from "./hookLang";
 import { hookFeatures, scoreSpan } from "./scoring";
+import { hookLineFor, isCrowdCue, topicOverlap } from "./speech";
 import { LENGTH_PRESETS, type ClipLength, type ClipScore, type Range, type Word } from "./types";
 
 // The free, deterministic clip finder. It reads the transcript and the voice
@@ -18,7 +19,18 @@ export type Candidate = {
   scoreInfo: ClipScore;
   reasons: string[];
   text: string;
+  /** on-screen opening when the first line is weak: the strongest sentence of the clip itself (speech.hookLineFor) */
+  hookLine?: string;
 };
+
+/** "Automático": as many clips as the video really has, never padded to reach a number. */
+export const AUTO_CLIPS = 0;
+/** How many clips a video of this length can hold at most when the creator lets the Clipo decide. */
+export function autoClipCap(duration: number) {
+  return Math.max(3, Math.min(30, Math.round(duration / 120)));
+}
+/** Minimum score of an automatic clip beyond the first three (quality over quantity). */
+export const AUTO_MIN_SCORE = 55;
 
 const TERMINAL = /[.!?…]["”]?$/;
 
@@ -100,7 +112,9 @@ function pickNonOverlapping(cands: Candidate[], max: number) {
   const picked: Candidate[] = [];
   for (const c of [...cands].sort((a, b) => b.score - a.score)) {
     const overlaps = picked.some((p) => Math.min(p.end, c.end) - Math.max(p.start, c.start) > 0.25 * Math.min(c.end - c.start, p.end - p.start));
-    if (!overlaps) picked.push(c);
+    // one subject per clip: the same idea told twice in the video gives one clip (the better one)
+    const sameTopic = !overlaps && picked.some((p) => topicOverlap(p.text, c.text) >= 0.6);
+    if (!overlaps && !sameTopic) picked.push(c);
     if (picked.length >= max) break;
   }
   return picked;
@@ -151,8 +165,8 @@ export function findClips(opts: {
     // an answer is stronger with the question that asked for it (talk shows, podcasts, interviews)
     else if (i0 > 0 && /\?["”]?$/.test(sents[i0 - 1].text.trim()) && sents[i0].s - sents[i0 - 1].e < 2.5 && sents[i0 - 1].text.split(/\s+/).length <= 24) tryStarts.push(i0 - 1);
     for (let i of tryStarts) {
-      // never open on a greeting: start on the next sentence (the premise comes first)
-      while (i < sents.length - 1 && isGreeting(sents[i].text.trim(), lang)) i++;
+      // never open on a greeting or an audience prompt: start on the next sentence (the premise comes first)
+      while (i < sents.length - 1 && (isGreeting(sents[i].text.trim(), lang) || isCrowdCue(sents[i].text, lang))) i++;
       let best: Candidate | null = null;
       for (let j = i; j < sents.length; j++) {
         const dur = sents[j].e - sents[i].s;
@@ -161,6 +175,8 @@ export function findClips(opts: {
         // only end on a full thought (or on the last sentence before the limit)
         const nextTooLong = j + 1 >= sents.length || sents[j + 1].e - sents[i].s > preset.max;
         if (!TERMINAL.test(sents[j].text.trim()) && !nextTooLong) continue;
+        // never end on "diga comigo" / "quero ouvir um amém": the clip ends on the idea
+        if (isCrowdCue(sents[j].text, lang) && !nextTooLong) continue;
         const c = spanCandidate(ctx, i, j);
         if (kw.length && kw.some((k) => c.text.toLowerCase().includes(k))) {
           c.score = Math.min(100, c.score + 6);
@@ -172,7 +188,28 @@ export function findClips(opts: {
       if (best) cands.push(best);
     }
   }
-  return pickNonOverlapping(cands, opts.maxClips + (opts.extra ?? 0));
+  // a weak opening gets the strongest line of the clip itself as the on-screen hook (never invented text)
+  const stats = { mean, sd: std };
+  for (const c of cands) {
+    const line = hookLineFor(opts.words, opts.energy, c.start, c.end, lang, stats);
+    if (!line) continue;
+    c.hookLine = titleFrom(line.text);
+    c.scoreInfo = { ...c.scoreInfo, strengths: [...c.scoreInfo.strengths.slice(0, 2), "gancho na tela: frase forte do próprio corte"] };
+    c.reasons = c.scoreInfo.strengths;
+  }
+  const max = opts.maxClips > 0 ? opts.maxClips : autoClipCap(opts.duration);
+  return pickNonOverlapping(cands, max + (opts.extra ?? 0));
+}
+
+/**
+ * Final pick. A number chosen by the creator is a ceiling, never a quota; "Automático" keeps the clips
+ * that hold up on their own (score ≥ AUTO_MIN_SCORE), at least the best three, up to autoClipCap.
+ */
+export function selectClips<T extends { score: number }>(cands: T[], maxClips: number, duration: number): T[] {
+  const sorted = [...cands].sort((a, b) => b.score - a.score);
+  if (maxClips > 0) return sorted.slice(0, maxClips);
+  const cap = autoClipCap(duration);
+  return sorted.filter((c, i) => i < 3 || c.score >= AUTO_MIN_SCORE).slice(0, cap);
 }
 
 /** Builds (and honestly scores) a clip that starts at a given moment — used when the creator makes one by hand. */

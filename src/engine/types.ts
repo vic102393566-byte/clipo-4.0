@@ -86,6 +86,9 @@ export type ClipEdits = {
   grain: boolean;
   removeSilence: boolean;
   minSilence: number; // seconds
+  /** pause cuts never touch a word (tail/attack kept, soft words kept, short pause after "?" kept);
+   *  set on new projects only, so older projects render exactly as before (engine/speech.ts) */
+  speechGuard?: boolean;
   progressBar: boolean;
   /** optional call to action: text, look, position (centre, fractions), size, when it shows and for how long */
   cta: {

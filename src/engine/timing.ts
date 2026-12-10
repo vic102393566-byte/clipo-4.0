@@ -1,4 +1,5 @@
 import { calibrationFor } from "./calibration";
+import { guardCut } from "./speech";
 import type { Clip, Project, Range, Word } from "./types";
 
 /** Laughter as Whisper writes it: "[risos]", "(laughs)", "haha", "kkkk", "jajaja". */
@@ -41,6 +42,7 @@ export function buildTimeline(project: Pick<Project, "silences" | "retakes" | "w
   const e0 = Math.max(s0 + 0.5, clip.end + e.trimEnd);
 
   const cuts: Range[] = [];
+  const guard = e.speechGuard === true;
   if (e.removeSilence) {
     // speech kept on each side of a cut depends on the category: tight for fast
     // narration (40 ms), natural breathing for conversation and podcasts (110–150 ms)
@@ -52,16 +54,32 @@ export function buildTimeline(project: Pick<Project, "silences" | "retakes" | "w
       if (cal.silence.protectAfterQuestion && len <= cal.silence.protectAfterQuestion && followsQuestion(project.words, r.s)) continue;
       // the reaction after the last line is the ending in react/edutainment: keep it
       if (cal.tail > 0.3 && r.e >= e0 - 0.05) continue;
-      cuts.push({ s: r.s + pad, e: r.e - pad });
+      // the beat after a question is part of the delivery
+      if (guard && len <= 0.35 && followsQuestion(project.words, r.s)) continue;
+      const c = { s: r.s + pad, e: r.e - pad };
+      // never through a word: its tail and attack stay, a word said softly inside the pause stays
+      const safe = guard ? guardCut(c, project.words) : c;
+      if (safe) cuts.push(safe);
     }
   }
   if (project.settings.removeRetakes) cuts.push(...project.retakes);
   // ranges the creator deleted by hand in the timeline
   for (const m of e.manualCuts ?? []) cuts.push({ s: m.s, e: m.e });
   if (project.settings.removeFillers) {
+    const isFiller = new Set(project.fillers);
     for (const i of project.fillers) {
       const w = project.words[i];
-      if (w) cuts.push({ s: w.s - 0.02, e: w.e + 0.03 });
+      if (!w) continue;
+      if (!guard) {
+        cuts.push({ s: w.s - 0.02, e: w.e + 0.03 });
+        continue;
+      }
+      // the neighbours keep their own start and end
+      const prev = project.words[i - 1];
+      const next = project.words[i + 1];
+      const s = Math.max(w.s - 0.02, prev && !isFiller.has(i - 1) ? prev.e + 0.02 : -Infinity);
+      const en = Math.min(w.e + 0.03, next && !isFiller.has(i + 1) ? next.s - 0.02 : Infinity);
+      if (en - s > 0.03) cuts.push({ s, e: en });
     }
   }
 
