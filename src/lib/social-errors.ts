@@ -26,8 +26,8 @@ export function socialErrorKind(code: string | undefined, detail?: string): Soci
 export const KIND_TITLE: Record<SocialErrorKind, string> = {
   plano: "Limite de contas do seu plano",
   autorizacao: "A rede pediu nova autorização",
-  configuracao: "Conexão indisponível no momento",
+  configuracao: "Integração ainda não configurada no Clipo",
   capacidade: "Limite temporário de envios ou conexões",
-  cobranca: "Conexão indisponível no momento",
+  cobranca: "Limite temporário da integração do Clipo",
   rede: "Não foi possível conectar",
 };

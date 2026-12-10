@@ -42,6 +42,8 @@ function fake() {
     calls.push({ method: req.method, url, headers: req.headers, body });
     const h = url.hostname;
     const path = url.pathname;
+    if (h === "zernio.com" && url.pathname.includes("/connect/")) return Response.json({ error: "Payment method required" }, { status: 402 });
+    if (h === "zernio.com") return Response.json({ accounts: [], profiles: [{ _id: "zp1", name: "x" }], profile: { _id: "zp1" }, authUrl: "https://zernio.com/auth" });
     if (h !== "graph.facebook.com" && h !== "rupload.facebook.com") return Response.json({}, { status: 404 });
     if (path.endsWith("/oauth/access_token")) {
       if (url.searchParams.get("grant_type") === "fb_exchange_token")
@@ -267,5 +269,54 @@ describe("exclusão de dados pedida pela Meta", () => {
     const r = await deletionRoute(form(signed({ algorithm: "HMAC-SHA256", user_id: "asid_ana" }, "outro-segredo")));
     expect(r.status).toBe(400);
     expect((await db.list("net-accounts:ana@x.com")).length).toBe(1);
+  });
+});
+
+describe("deploy sem as variáveis da Meta (causa do \"Conexão indisponível\")", () => {
+  const admin: Session = { uid: "dono@x.com", email: "dono@x.com", name: "Dono", role: "admin" };
+
+  it("rede listada em SOCIAL_DIRECT sem credenciais e a alternativa recusando: diz a causa real", async () => {
+    for (const k of ["META_APP_ID", "META_APP_SECRET", "META_LOGIN_CONFIG_ID"]) delete process.env[k];
+    env.zernioKey = "zk";
+    for (const platform of ["instagram", "facebook"]) {
+      const r = await connectRoute(new Request(`http://localhost/api/social/connect?platform=${platform}`));
+      const j = await r.json();
+      expect(r.status).toBe(503);
+      expect(j).toMatchObject({ code: "not_configured", kind: "configuracao" });
+      expect(j.error).toMatch(/ainda não está configurada/);
+      expect(j.detail).toBeUndefined(); // members never see variable names
+    }
+    vi.mocked(getSession).mockResolvedValue(admin);
+    await setMemberStatus("dono@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+    const j = await (await connectRoute(new Request("http://localhost/api/social/connect?platform=instagram"))).json();
+    expect(j.detail).toMatch(/META_APP_ID, META_APP_SECRET, META_IG_CONFIG_ID/);
+    expect(j.detail).toMatch(/novo deploy/);
+    expect(j.detail).toMatch(/Zernio\) também falhou: HTTP 402/);
+  });
+
+  it("só falta o ID da configuração do Instagram: aponta exatamente essa variável", async () => {
+    delete process.env.META_LOGIN_CONFIG_ID;
+    vi.mocked(getSession).mockResolvedValue(admin);
+    await setMemberStatus("dono@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+    const j = await (await connectRoute(new Request("http://localhost/api/social/connect?platform=instagram"))).json();
+    expect(j.detail).toMatch(/faltam META_IG_CONFIG_ID/);
+    expect(j.detail).not.toMatch(/META_APP_ID/);
+    // Facebook only needs the app: it still opens (classic scope login when its own config is missing)
+    const fb = await (await connectRoute(new Request("http://localhost/api/social/connect?platform=facebook"))).json();
+    expect(new URL(fb.url).hostname).toBe("www.facebook.com");
+  });
+
+  it("IDs separados: Instagram usa META_IG_CONFIG_ID e Facebook usa META_LOGIN_CONFIG_ID", async () => {
+    process.env.META_IG_CONFIG_ID = "555666777888";
+    const ig = await connectVia("instagram");
+    const fb = await connectVia("facebook");
+    expect(ig.authorize.searchParams.get("config_id")).toBe("555666777888");
+    expect(fb.authorize.searchParams.get("config_id")).toBe(CONFIG);
+  });
+
+  it("retorno do login num deploy sem a integração: motivo específico", async () => {
+    delete process.env.META_APP_ID;
+    const r = await oauthRoute(new Request("http://localhost/api/social/oauth/instagram?code=x&state=y"), { params: Promise.resolve({ platform: "instagram" }) });
+    expect(r.headers.get("location")).toMatch(/erro=nao_configurado&rede=instagram/);
   });
 });

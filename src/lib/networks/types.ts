@@ -68,6 +68,8 @@ export type NetworkProvider = {
   label: string;
   /** credentials present in this environment */
   configured(): boolean;
+  /** names of the variables still missing in this deployment (for the owner's diagnosis) */
+  missing?(): string[];
   /** "native": the network holds the schedule; "queue": Clipo must send at the time (needs the cron) */
   scheduling: "native" | "queue";
   /** latest scheduling distance the network accepts, if any */

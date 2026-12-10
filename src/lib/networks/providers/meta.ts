@@ -35,6 +35,15 @@ export const metaConfig = (platform: "instagram" | "facebook") =>
 export const igMode = (): "facebook" | "instagram" | null =>
   fbId() && fbSecret() && metaConfig("instagram") ? "facebook" : igId() && igSecret() ? "instagram" : null;
 
+/** Variables still missing for the current model (Facebook Login for Business). */
+export function metaMissing(platform: "instagram" | "facebook") {
+  const out: string[] = [];
+  if (!fbId()) out.push("META_APP_ID");
+  if (!fbSecret()) out.push("META_APP_SECRET");
+  if (!metaConfig(platform)) out.push(platform === "instagram" ? "META_IG_CONFIG_ID (ou META_LOGIN_CONFIG_ID)" : "META_LOGIN_CONFIG_ID (ou META_FB_CONFIG_ID)");
+  return out;
+}
+
 /** Only what publishing needs: no ads, messages, comments or insights. */
 export const META_PERMISSIONS = {
   instagram: ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement"],
@@ -172,6 +181,7 @@ export const instagram: NetworkProvider = {
   scheduling: "queue",
   refreshAheadMs: 7 * DAY,
   configured: () => igMode() !== null,
+  missing: () => metaMissing("instagram"),
 
   authorizeUrl({ state, redirectUri }) {
     if (igMode() === "facebook") return fbDialog("instagram", state, redirectUri);
@@ -252,6 +262,7 @@ export const facebook: NetworkProvider = {
   scheduling: "native",
   maxScheduleDays: 29,
   configured: () => Boolean(fbId() && fbSecret()),
+  missing: () => metaMissing("facebook"),
 
   authorizeUrl: ({ state, redirectUri }) => fbDialog("facebook", state, redirectUri),
 

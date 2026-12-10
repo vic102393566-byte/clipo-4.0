@@ -20,7 +20,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ platform: strin
   const url = new URL(req.url);
   const platform = (await ctx.params).platform;
   const back = (q: string) => NextResponse.redirect(new URL(`/conexoes?${q}`, url.origin), { status: 303 });
-  if (!directEnabled(platform)) return back("erro=indisponivel");
+  if (!directEnabled(platform)) return back(`erro=nao_configurado&rede=${platform}`);
   if (url.searchParams.get("error")) return back(`erro=cancelado&rede=${platform}`);
 
   const session = await getSession();

@@ -40,6 +40,25 @@ export function directEnabled(platform: string): platform is DirectPlatform {
   return providerFor(platform as DirectPlatform)?.configured() ?? false;
 }
 
+/** The owner listed this network in SOCIAL_DIRECT (meant the official integration), whether or not it is ready. */
+export const directListed = (platform: string) => (DIRECT_PLATFORMS as string[]).includes(platform) && listEnv(process.env.SOCIAL_DIRECT).has(platform);
+
+/**
+ * Why the official integration of a listed network is not usable in this deployment. Vercel variables
+ * only reach deployments created after they were saved: a deployment built before shows them missing.
+ */
+export function directProblem(platform: DirectPlatform, other?: unknown) {
+  const p = providerFor(platform);
+  const missing = p?.missing?.() ?? [];
+  const label = p?.label ?? platform;
+  return new NetworkError(
+    `A conexão oficial com o ${label} ainda não está configurada nesta versão do Clipo. O administrador precisa concluir a configuração.`,
+    503,
+    "not_configured",
+    `${label}: listado em SOCIAL_DIRECT, mas ${missing.length ? `faltam ${missing.join(", ")}` : "as credenciais estão ausentes"} neste deploy (${process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local"}). Variáveis salvas na Vercel só valem para deploys criados depois: faça um novo deploy da Preview.${other instanceof Error ? ` Alternativa (Zernio) também falhou: ${(other as { detail?: string }).detail ?? other.message}` : ""}`,
+  );
+}
+
 /** Scheduled sends for networks without native scheduling need the frequent cron (SOCIAL_SCHEDULER=1). */
 export const schedulerOn = () => process.env.SOCIAL_SCHEDULER === "1";
 
@@ -81,6 +100,14 @@ export async function connectUrl(uid: string, platform: zernio.SocialPlatform, o
     // single use: the callback deletes it
     await db.put("net-state", nonce, { uid, exp: Date.now() + 10 * 60_000 });
     return p.authorizeUrl({ state, redirectUri: redirectUri(origin, platform), challenge: challenge?.challenge });
+  }
+  // listed as official but not ready in this deployment: the other provider may still serve it; when it
+  // cannot, the member gets the real cause (and the owner the missing variables), not a generic message
+  if (directListed(platform)) {
+    if (!env.zernioKey) throw directProblem(platform as DirectPlatform);
+    return zernio.connectUrl(uid, platform, `${origin}/conexoes?conectado=${platform}`).catch((e: unknown) => {
+      throw directProblem(platform as DirectPlatform, e);
+    });
   }
   if (!env.zernioKey) throw new NetworkError("A conexão com essa rede não está disponível no momento.", 503, "not_configured");
   return zernio.connectUrl(uid, platform, `${origin}/conexoes?conectado=${platform}`);

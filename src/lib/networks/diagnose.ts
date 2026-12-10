@@ -210,6 +210,9 @@ export async function diagnose(requestOrigin: string, f: Fetch = fetch) {
   return {
     origin,
     originFromEnv: Boolean(process.env.SOCIAL_OAUTH_ORIGIN),
+    // version running here: variables saved after this deployment was built do not reach it
+    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
+    branch: process.env.VERCEL_GIT_COMMIT_REF ?? null,
     socialDirect: (process.env.SOCIAL_DIRECT ?? "").split(/[,;\s]+/).filter(Boolean),
     tokenKey: Boolean(process.env.SOCIAL_TOKEN_KEY),
     scheduler: process.env.SOCIAL_SCHEDULER === "1" && Boolean(process.env.CRON_SECRET),

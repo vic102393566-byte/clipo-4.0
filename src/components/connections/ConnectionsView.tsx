@@ -66,6 +66,7 @@ export function ConnectionsView() {
         nenhuma_conta: `Nenhuma conta do ${net} foi encontrada nessa autorização.`,
         sessao: "A conexão expirou ou foi aberta em outra sessão. Tente de novo.",
         indisponivel: "Essa conexão não está disponível no momento.",
+        nao_configurado: `A conexão oficial com ${net} ainda não está configurada nesta versão do Clipo. O administrador precisa concluir a configuração.`,
       };
       toast({ title: "Não foi possível conectar", body: why[err] ?? "Tente de novo em alguns minutos.", tone: "error" });
       router.replace("/conexoes");
@@ -81,11 +82,13 @@ export function ConnectionsView() {
   async function connect(platform: string) {
     setBusy(platform);
     const r = await fetch(`/api/social/connect?platform=${platform}`).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as { url?: string; error?: string; code?: string; kind?: string } | null;
+    const j = (await r?.json().catch(() => null)) as { url?: string; error?: string; code?: string; kind?: string; detail?: string } | null;
     if (!r?.ok || !j?.url) {
       setBusy(null);
       const title = KIND_TITLE[(j?.kind as SocialErrorKind) ?? (j?.code === "limit" ? "plano" : "rede")] ?? "Não foi possível conectar";
-      return toast({ title, body: j?.error ?? "Não consegui falar com as redes agora. Tente de novo em alguns minutos.", tone: "error" });
+      // administrators also get the technical cause (missing variables, provider answer)
+      const body = j?.error ?? "Não consegui falar com as redes agora. Tente de novo em alguns minutos.";
+      return toast({ title, body: j?.detail ? `${body} Detalhe técnico: ${j.detail}` : body, tone: "error" });
     }
     window.location.assign(j.url);
   }
