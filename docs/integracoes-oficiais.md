@@ -106,26 +106,89 @@ Variáveis comuns na Vercel (Production):
 
 Shorts: o YouTube classifica sozinho (vídeo vertical de até 3 minutos). Não existe parâmetro de Shorts na API.
 
-### Facebook (Páginas) e Instagram — um único app da Meta
-1. Em developers.facebook.com, crie um app do tipo **Business**.
-2. **Facebook Login for Business:**
-   - URI de redirecionamento: `https://<domínio>/api/social/oauth/facebook`;
-   - permissões: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`;
-   - variáveis: `META_APP_ID`, `META_APP_SECRET`.
-3. Produto **Instagram → API setup with Instagram login:**
-   - URI de redirecionamento: `https://<domínio>/api/social/oauth/instagram`;
-   - permissões: `instagram_business_basic`, `instagram_business_content_publish`;
-   - variáveis: `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (do painel do Instagram).
-4. Em Basic settings, preencha:
-   - URL da política de privacidade (`/privacidade`) e dos termos (`/termos`);
-   - URL das instruções de exclusão de dados (`/privacidade`);
-   - ícone, categoria e domínio do app.
-5. **Teste em modo Development:** só funciona para usuários com papel no app. Adicione o dono e testadores.
-6. **Para clientes:**
-   - **Business Verification**;
-   - **App Review** de cada permissão, com vídeo de tela;
-   - depois, mudar o app para **Live**.
-7. Variável: `SOCIAL_DIRECT=…,facebook,instagram`. O agendamento no Instagram precisa do cron (item 3.4).
+### Facebook (Páginas) e Instagram — Login do Facebook para Empresas (atualizado em 09/12/2026)
+A Meta não oferece mais o "login direto do Instagram" para apps novos. O Clipo usa **um único app da Meta** com o
+**Login do Facebook para Empresas** e um **ID de configuração** (`config_id`). Cada cliente entra com a própria conta
+do Facebook e escolhe as próprias Páginas e contas do Instagram; nenhum token fixo do administrador é usado.
+
+**Fluxo (documentação oficial lida em 09/12/2026)**
+- Login: `https://www.facebook.com/v27.0/dialog/oauth?client_id&redirect_uri&state&response_type=code&config_id&override_default_response_type=true`
+  (a Meta diz que o `config_id` substitui o `scope`).
+- Código → `graph.facebook.com/v27.0/oauth/access_token` (a `redirect_uri` precisa ser idêntica à do login) → token
+  de usuário → `fb_exchange_token` (cerca de 60 dias). Configurações de usuário do sistema já devolvem um token que não
+  expira; nesse caso a troca é pulada.
+- `/me/accounts` → cada Página com o próprio token (os tokens de Página obtidos assim não expiram) e o
+  `instagram_business_account` vinculado.
+- Guardado por conta, criptografado: só o token da Página, o ID da Página e o ID da pessoa no app (para a exclusão de
+  dados). O token pessoal não fica guardado.
+- Instagram: `POST graph.facebook.com/{ig-id}/media` (`media_type=REELS`, `video_url`) → `status_code` → `media_publish`.
+  Limite da Meta: 100 publicações por conta a cada 24 h.
+- Facebook: `/{page-id}/video_reels` (start → `rupload` com `file_url` → finish `PUBLISHED` ou `SCHEDULED`).
+  Limite: 30 Reels por Página a cada 24 h.
+- O vídeo vem do R2 privado por um **link assinado temporário** (o bucket continua privado).
+
+**Contas aceitas**
+- Instagram **profissional** (criador ou empresa) **vinculado a uma Página do Facebook**. Contas pessoais não funcionam.
+- A pessoa precisa poder criar conteúdo na Página (tarefa `CREATE_CONTENT` ou `MANAGE`).
+
+**Variáveis na Vercel (Preview e Production)**
+| Variável | Valor | Obrigatória |
+|---|---|---|
+| `META_APP_ID` | ID do app (App settings → Basic) | sim |
+| `META_APP_SECRET` | Chave secreta do app (App settings → Basic), marcar como sensível | sim |
+| `META_LOGIN_CONFIG_ID` | ID da configuração do Login do Facebook para Empresas (só números) | sim |
+| `META_IG_CONFIG_ID` / `META_FB_CONFIG_ID` | só se você criar uma configuração separada para cada rede | não |
+| `META_GRAPH_VERSION` | `v27.0` (padrão) | não |
+| `SOCIAL_DIRECT` | incluir `facebook,instagram` (ex.: `youtube,tiktok,facebook,instagram`) | sim |
+| `SOCIAL_OAUTH_ORIGIN` | o domínio fixo cadastrado na Meta, sem barra no fim | recomendado |
+| `SOCIAL_TOKEN_KEY` | 32+ bytes aleatórios (já existe na Preview) | recomendado |
+| `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` | **não usar** no modelo novo (só apps antigos) | não |
+
+**URLs para cadastrar na Meta**
+- URIs de redirecionamento OAuth válidas (Login do Facebook para Empresas → Configurações):
+  - Production: `https://clipo-4-0.vercel.app/api/social/oauth/instagram` e `https://clipo-4-0.vercel.app/api/social/oauth/facebook`
+  - Preview: `https://clipo-4-0-git-dev-motor-edicao-frame-one2.vercel.app/api/social/oauth/instagram` e `…/api/social/oauth/facebook`
+  - Com domínio próprio: as mesmas rotas no domínio novo (e `SOCIAL_OAUTH_ORIGIN` com esse domínio).
+- Política de privacidade: `https://<domínio>/privacidade` · Termos: `https://<domínio>/termos`
+- Exclusão de dados (Data Deletion Request URL) e Deauthorize callback URL: `https://<domínio>/api/social/meta/deletion`
+  (alternativa aceita pela Meta: URL de instruções = `https://<domínio>/privacidade`).
+
+**Configuração no painel da Meta**
+1. Casos de uso: "Gerenciar mensagens e conteúdo no Instagram" e "Gerenciar tudo na sua Página" (nomes podem variar).
+2. Login do Facebook para Empresas → Configurações → **Criar configuração**:
+   - tipo de token: **Token de acesso do usuário** (recomendado: cada cliente entra com a própria conta; funciona para
+     criadores sem portfólio empresarial). O token de usuário do sistema (BISU) é para provedores de tecnologia e exige
+     que cada cliente tenha portfólio empresarial; o Clipo aceita os dois.
+   - ativos: Páginas e contas do Instagram;
+   - permissões, **somente**: `instagram_basic`, `instagram_content_publish`, `pages_show_list`,
+     `pages_read_engagement`, `pages_manage_posts`. Não marque anúncios, mensagens, comentários ou insights.
+   - copie o **ID da configuração** para `META_LOGIN_CONFIG_ID`.
+3. Login do Facebook para Empresas → Configurações: "Login OAuth do cliente" e "Login OAuth na Web" ligados,
+   "Forçar HTTPS" ligado, "Modo estrito" ligado, URIs da lista acima.
+4. App settings → Basic: domínio do app (`clipo-4-0.vercel.app` e o domínio próprio), política, termos, exclusão de
+   dados, ícone 1024×1024 e categoria.
+
+**Conta de teste (modo Development)**
+1. Em App roles → Roles, adicione a pessoa como Administrador, Desenvolvedor ou Testador (ela aceita o convite em
+   developers.facebook.com).
+2. Essa pessoa precisa administrar uma Página com um Instagram profissional vinculado.
+3. No Clipo (Preview), Conexões → Instagram (ou Facebook) → entrar com o Facebook → marcar a Página e o Instagram →
+   permitir.
+4. No Admin → "Integrações oficiais: diagnóstico", confira os itens da Meta.
+5. Para testar sem publicar de verdade: no Facebook, agende para daqui a alguns dias e exclua no Meta Business Suite.
+   No Instagram não existe rascunho pela API: só publique em uma conta de teste.
+
+**Aprovação comercial (para clientes sem papel no app)**
+- Verificação da empresa (Business Verification) no portfólio do Clipo.
+- App Review com **acesso avançado** de cada permissão acima, com vídeo de tela do fluxo completo (login → escolha da
+  Página/Instagram → publicação) e descrição de uso. A Meta exige também acesso avançado a `public_profile`.
+- Política de privacidade com instruções de exclusão e URL de exclusão de dados funcionando.
+- Depois, mudar o app para o modo **Live**. A revisão contínua (Ongoing Review) passa a valer.
+
+**Compatibilidade**
+- Sem `META_LOGIN_CONFIG_ID`, o Facebook usa o login clássico com `scope` e o Instagram usa o login direto do
+  Instagram (`INSTAGRAM_APP_ID/SECRET`), como antes. Contas já conectadas no modelo antigo continuam publicando por
+  `graph.instagram.com`.
 
 ### TikTok (por último: exige auditoria e ajustes de tela)
 1. Em developers.tiktok.com, crie o app e adicione **Login Kit** e **Content Posting API**, com Direct Post ativado.
@@ -153,6 +216,11 @@ Essas redes não agendam por API. O Clipo guarda o post e envia na hora pela rot
 - um agendador externo gratuito também serve.
 
 Depois de configurar, defina `SOCIAL_SCHEDULER=1`. Sem isso, agendar nessas duas redes é recusado com explicação; publicar na hora funciona normalmente.
+
+O `vercel.json` já chama `/api/cron/social` **uma vez por dia** (permitido em qualquer plano), como rede de segurança
+para posts que ficaram processando. Para agendar no horário certo, troque o horário por `*/10 * * * *` no plano Pro
+(ou use um agendador externo gratuito chamando a rota com `Authorization: Bearer <CRON_SECRET>`). Abrir a Agenda também
+adianta os envios vencidos. Cron e Agenda abertos ao mesmo tempo não publicam duas vezes (trava por envio).
 
 YouTube e Facebook agendam nativamente e não precisam do cron.
 
