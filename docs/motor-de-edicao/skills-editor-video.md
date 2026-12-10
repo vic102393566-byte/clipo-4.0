@@ -107,5 +107,5 @@ arquitetura atual · **EXT** depende de serviço externo · **LIC** depende de l
 
 ## 4. Implementado nesta etapa
 
-Ver `docs/motor-de-edicao/clean-e-dynamic.md` (estilos) e a seção "Seleção de cortes" do mesmo arquivo. Cada item lá
+Ver `docs/motor-de-edicao/clean-e-dynamic.md`: seleção de cortes, Clean, Dynamic e o que ficou de fora. Cada item lá
 aponta o arquivo e o teste correspondente.
