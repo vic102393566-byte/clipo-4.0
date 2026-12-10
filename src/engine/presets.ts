@@ -231,6 +231,29 @@ EDIT_PRESETS.push({
   music: null,
 });
 
+EDIT_PRESETS.push({
+  id: "dynamic",
+  name: "Dynamic — cinematográfico",
+  description: "Frase montada palavra a palavra, palavra-chave em laranja, palavras gigantes em negativo ou com eco, zoom radial nas viradas e câmera virtual por cena",
+  captionStyle: "dynamic",
+  zoomMode: "mix",
+  zoomStrength: 0.7,
+  pace: "dinamico",
+  multicam: true,
+  emphasisCards: true,
+  stickers: false,
+  transition: "radial",
+  sfx: "viral",
+  filter: "natural",
+  vignette: false,
+  grain: false,
+  hookStyle: "label",
+  keywordHighlight: true,
+  emojis: false,
+  progressBar: false,
+  music: null,
+});
+
 export const presetById = (id: string) => EDIT_PRESETS.find((p) => p.id === id) ?? EDIT_PRESETS[0];
 
 export function applyPreset(edits: ClipEdits, id: string): ClipEdits {

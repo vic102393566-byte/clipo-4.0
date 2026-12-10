@@ -144,7 +144,7 @@ export function buildScene(
         // the measured rhythm applies while the creator keeps the category's pace; another pace is their call
         rhythm: e.pace === cal.pace ? cal.rhythm : undefined,
         punch: cal.punch,
-        flash: cal.flash,
+        flash: e.flashes === false ? false : cal.flash,
         layered: cal.layered,
       })
     : null;
@@ -403,6 +403,9 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   if (tr?.kind === "zoom") {
     zoom *= 1 + 0.22 * (1 - easeOut(tr.p));
     blur = 6 * (1 - tr.p);
+  } else if (tr?.kind === "radial") {
+    // Dynamic: the new shot lands slightly closer and settles (the streaks are drawn below)
+    zoom *= 1 + 0.12 * (1 - tr.p);
   } else if (tr?.kind === "whip") {
     offsetX = W * 0.32 * Math.pow(1 - tr.p, 2) * (tr.i % 2 ? -1 : 1);
     blur = 8 * (1 - tr.p);
@@ -461,12 +464,26 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     } else {
       drawSource(ctx, src, srcW, srcH, 0, 0, W, H, cx, zoom, cy);
     }
+    // radial zoom blur: the average of a few scaled copies, strongest on the first frame after the cut, gone in ~6 frames;
+    // only over a plain full-frame picture (other layouts keep the plain zoom)
+    if (tr?.kind === "radial" && (e.layout === "fill" ? !fr || fr.mode === "face" || fr.mode === "subject" : false)) {
+      const strength = Math.pow(1 - tr.p, 2) * 0.22;
+      const n = 6;
+      for (let i = 1; i <= n && strength > 0.004; i++) {
+        ctx.globalAlpha = 1 / (i + 1);
+        drawSource(ctx, src, srcW, srcH, 0, 0, W, H, cx, zoom * (1 + (strength * i) / n), cy);
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
     if ("filter" in ctx) ctx.filter = "none";
   }
 
-  // transition overlays
-  if (tr?.kind === "flash") {
+  // transition overlays (flashes can be turned off: accessibility)
+  const flashes = e.flashes !== false;
+  if (tr?.kind === "flash" && !flashes) {
+    // without flashes the cut stays a dry cut
+  } else if (tr?.kind === "flash") {
     ctx.fillStyle = `rgba(255,255,255,${(0.85 * Math.pow(1 - tr.p, 2)).toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
   } else if (tr?.kind === "fade") {
@@ -489,7 +506,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
   const active = scene.plan ? scene.plan.overlays.filter((o) => tOut >= o.t0 && tOut <= o.t1) : [];
   const card = active.find((o) => o.kind === "emphasis");
   for (const o of active) {
-    if (o.kind === "flash") {
+    if (o.kind === "flash" && flashes) {
       const p = (tOut - o.t0) / (o.t1 - o.t0);
       ctx.fillStyle = `rgba(255,255,255,${(0.75 * (1 - p)).toFixed(3)})`;
       ctx.fillRect(0, 0, W, H);
@@ -663,7 +680,10 @@ function drawEmphasis(ctx: Ctx2D, W: number, H: number, base: number, o: Extract
     const h = r.size * (r.big ? 0.98 : 1.15);
     const cyRow = y + h / 2;
     ctx.save();
-    if (r.big) {
+    const look = r.big ? typeLook(scene, o) : null;
+    if (look) {
+      drawTypeWord(ctx, r.text, W / 2, cyRow, r.size, local, look, scene);
+    } else if (r.big) {
       const p = easeBack(local / 0.22);
       const sc = 1.55 - 0.55 * p;
       ctx.translate(W / 2, cyRow);
@@ -692,6 +712,53 @@ function drawEmphasis(ctx: Ctx2D, W: number, H: number, base: number, o: Extract
   ctx.restore();
 }
 
+/** Dynamic's typographic looks for the big word: in negative (difference blend) or with an echo; alternated in "mix". */
+export function typeLook(scene: Scene, o: { t0: number }): "negative" | "echo" | null {
+  const look = styleById(scene.clip.edits.captionStyle).emphasisLook;
+  if (!look) return null;
+  if (look !== "mix") return look;
+  // deterministic alternation: the same clip always gets the same sequence
+  return Math.round(o.t0 * 10) % 2 ? "echo" : "negative";
+}
+
+/** Canvas 2D supports "difference" in every current browser; anywhere it does not, the word is plain white. */
+function drawTypeWord(ctx: Ctx2D, text: string, x: number, y: number, size: number, local: number, look: "negative" | "echo", scene: Scene) {
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (look === "negative") {
+    // enters big, settles with a small bounce, straightens up and comes out of a blur (~0.3 s)
+    const p = easeOut(local / 0.22);
+    const sc = 1.35 - 0.35 * p - 0.06 * Math.sin(Math.PI * clamp01(local / 0.3));
+    ctx.translate(x, y);
+    ctx.rotate((-4 * (1 - p) * Math.PI) / 180);
+    ctx.scale(sc, sc);
+    const blur = 12 * (size / 190) * (1 - easeOut(local / 0.2));
+    if (blur > 0.4 && "filter" in ctx) ctx.filter = `blur(${blur.toFixed(1)}px)`;
+    ctx.font = `400 ${Math.round(size)}px ${scene.fonts.anton || "sans-serif"}`;
+    ctx.globalCompositeOperation = "difference";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    return;
+  }
+  // echo: a lighter word with fading copies above and below
+  const p = easeOut(local / 0.25);
+  ctx.translate(x, y);
+  ctx.font = `500 ${Math.round(size * 0.9)}px ${scene.fonts.oswald || "sans-serif"}`;
+  const step = size * 0.95 * (0.6 + 0.4 * p);
+  const base = ctx.globalAlpha;
+  for (const k of [-2, -1, 1, 2]) {
+    ctx.globalAlpha = base * 0.22 * (Math.abs(k) === 1 ? 1 : 0.5) * p;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, 0, k * step);
+  }
+  ctx.globalAlpha = base;
+  ctx.shadowColor = "rgba(0,0,0,.45)";
+  ctx.shadowBlur = size * 0.12;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(text, 0, 0);
+}
+
 /**
  * Second caption layer: the peak word, giant and colored, above the small caption
  * (never over it: it sits a block higher, or lower if the caption is high on the frame).
@@ -705,6 +772,14 @@ function drawPeakWord(ctx: Ctx2D, W: number, H: number, base: number, o: Extract
   const size = fitFont(ctx, text, big, base * (W > H ? 0.16 : 0.2), W * (W > H ? 0.55 : 0.8));
   const capY = scene.clip.edits.captionY;
   const y = (capY > 0.45 ? capY * H - base * 0.2 - size * 0.5 : capY * H + base * 0.2 + size * 0.5);
+  const look = typeLook(scene, o);
+  if (look) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    drawTypeWord(ctx, text, W / 2, y, size, local, look, scene);
+    ctx.restore();
+    return;
+  }
   const p = easeBack(local / 0.2);
   ctx.save();
   ctx.globalAlpha = alpha;

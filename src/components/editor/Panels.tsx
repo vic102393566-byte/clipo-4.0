@@ -251,6 +251,7 @@ const TRANSITIONS: { id: Transition; label: string }[] = [
   { id: "whip", label: "Chicote" },
   { id: "glitch", label: "Glitch" },
   { id: "fade", label: "Piscar" },
+  { id: "radial", label: "Zoom radial" },
 ];
 const SFX: { id: SfxPack; label: string; hint: string }[] = [
   { id: "off", label: "Sem efeitos", hint: "" },
@@ -333,6 +334,7 @@ export function EditPanel({ edits, set, plan, duration }: { edits: ClipEdits; se
 
       <Section title="Transição nos cortes" hint={edits.multicam ? "Usada de vez em quando, nas viradas de frase — o resto é corte seco" : "Aplicada em cada pausa removida"}>
         <Segmented value={edits.transition} options={TRANSITIONS} onChange={(v) => set({ transition: v })} cols={3} />
+        <Toggle on={edits.flashes !== false} onChange={(v) => set({ flashes: v })} label="Flashes brancos" hint="desligue para quem é sensível a luz piscando" />
       </Section>
 
       <Section title="Efeitos sonoros" hint={`Sintetizados pelo Clipo — sem direitos autorais${counts && edits.sfx !== "off" ? ` · ${counts.sounds} sons neste corte` : ""}`}>

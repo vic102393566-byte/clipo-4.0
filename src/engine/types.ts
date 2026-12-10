@@ -12,7 +12,7 @@ export type Format = "9:16" | "16:9" | "1:1" | "4:5";
 export type ClipLength = "auto" | "short" | "medium" | "long" | "xl";
 export type Layout = "fill" | "blur" | "split";
 export type ZoomMode = "off" | "punch" | "emphasis" | "push" | "mix" | "cut";
-export type Transition = "none" | "flash" | "zoom" | "whip" | "glitch" | "fade";
+export type Transition = "none" | "flash" | "zoom" | "whip" | "glitch" | "fade" | "radial";
 export type SfxPack = "off" | "suave" | "viral" | "gamer";
 export type FilterId = "natural" | "vibrante" | "quente" | "frio" | "cinema" | "pb" | "retro" | "drama";
 export type HookStyle = "card" | "banner" | "sticker" | "neon" | "minimal" | "label" | "headline";
@@ -89,6 +89,8 @@ export type ClipEdits = {
   /** pause cuts never touch a word (tail/attack kept, soft words kept, short pause after "?" kept);
    *  set on new projects only, so older projects render exactly as before (engine/speech.ts) */
   speechGuard?: boolean;
+  /** false = no white flashes at all (accessibility: photosensitivity); undefined keeps each style's behaviour */
+  flashes?: boolean;
   progressBar: boolean;
   /** optional call to action: text, look, position (centre, fractions), size, when it shows and for how long */
   cta: {

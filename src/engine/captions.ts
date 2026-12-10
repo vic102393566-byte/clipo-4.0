@@ -59,6 +59,8 @@ export type CaptionStyle = {
   smallWords?: number;
   /** key words always in the style's keyword color (no red/green tones) */
   monoKeyword?: boolean;
+  /** how the big word of an emphasis is drawn: in negative (difference blend), with an echo, or alternating */
+  emphasisLook?: "negative" | "echo" | "mix";
 };
 
 const BLACK_STROKE = (w: number) => ({ color: "#000000", width: w });
@@ -142,6 +144,8 @@ export const CAPTION_STYLES: CaptionStyle[] = [
   { id: "minimal-caixa", name: "Minimal caixa", tag: "Minimal", font: "kanit", weight: 600, size: 0.046, uppercase: true, spacing: 0.08, color: "#ffffff", shadow: SOFT_SHADOW, active: { kind: "color", color: "#FFD447", scale: 1 }, entrance: "fade", words: 5 },
   // Clean (docs/motor-de-edicao/clean-e-dynamic.md): calm, the message first; one key word per block in serif italic
   { id: "clean", name: "Clean elegante", tag: "Elegante", font: "montserrat", weight: 800, size: 0.062, uppercase: false, spacing: -0.03, color: "#ffffff", shadow: { color: "rgba(0,0,0,.55)", blur: 0.35, y: 0.03 }, active: { kind: "none", color: "#ffffff", scale: 1 }, entrance: "rise", words: 6, keyword: "#ffffff", keyFont: { font: "playfair", italic: true, weight: 700, scale: 1.3, glow: "rgba(255,255,255,.55)" }, maxKeys: 1, smallWords: 0.78, monoKeyword: true, isNew: true },
+  // Dynamic: the phrase builds left→right, one key word in orange; big words in negative or with an echo
+  { id: "dynamic", name: "Dynamic", tag: "Viral", font: "montserrat", weight: 800, size: 0.064, uppercase: false, spacing: -0.02, color: "#ffffff", shadow: { color: "rgba(0,0,0,.6)", blur: 0.3, y: 0.03 }, active: { kind: "none", color: "#ffffff", scale: 1 }, entrance: "build", words: 5, keyword: "#FC7400", maxKeys: 1, monoKeyword: true, emphasisLook: "mix", isNew: true },
   { id: "minimal-rubik", name: "Minimal sólido", tag: "Minimal", font: "rubik", weight: 700, size: 0.05, uppercase: false, color: "#ffffff", stroke: BLACK_STROKE(0.08), active: { kind: "color", color: "#5FE0A8", scale: 1 }, entrance: "none", words: 5 },
 ];
 

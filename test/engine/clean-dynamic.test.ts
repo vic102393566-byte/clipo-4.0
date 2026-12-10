@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isSmallWord, keyIndexes, styleById, type CaptionFont } from "@/engine/captions";
 import { categoryOf } from "@/engine/calibration";
-import { buildScene, cutZoom, drawFrame } from "@/engine/compose";
+import { buildScene, cutZoom, drawFrame, typeLook } from "@/engine/compose";
 import { defaultEdits, EDIT_PRESETS, migrateEdits } from "@/engine/presets";
 import type { Clip, Project, ProjectSettings, Word } from "@/engine/types";
 
@@ -38,9 +38,9 @@ const settings = (over: Partial<ProjectSettings> = {}): ProjectSettings => ({
 const fonts = new Proxy({}, { get: (_, k) => `font-${String(k)}` }) as Record<CaptionFont, string>;
 const words: Word[] = "isso mudou o segredo da minha rotina de trabalho".split(" ").map((w, i) => ({ w, s: 1 + i * 0.4, e: 1.35 + i * 0.4 }));
 
-function render(over: Partial<ProjectSettings>, t: number, edits: Partial<Clip["edits"]> = {}) {
+function render(over: Partial<ProjectSettings>, t: number, edits: Partial<Clip["edits"]> = {}, silences: { s: number; e: number }[] = []) {
   const st = settings(over);
-  const project = { words, silences: [], retakes: [], fillers: [], settings: st, energy: [], faces: [], sceneCuts: [], saliency: [], file: { name: "a.mp4", size: 1, type: "video/mp4", duration: 10, width: 1920, height: 1080 } } as unknown as Project;
+  const project = { words, silences, retakes: [], fillers: [], settings: st, energy: [], faces: [], sceneCuts: [], saliency: [], file: { name: "a.mp4", size: 1, type: "video/mp4", duration: 10, width: 1920, height: 1080 } } as unknown as Project;
   const clip: Clip = { id: "c", start: 0.8, end: 4.2, title: "t", hook: "historia", score: 50, reasons: [], status: "pending", edits: { ...defaultEdits(st, "t"), showHookTitle: false, ...edits } };
   const scene = buildScene(project, clip, () => 0.5, fonts);
   const f = fakeCtx();
@@ -121,5 +121,58 @@ describe("estilo Clean", () => {
     const old = migrateEdits({ ...defaultEdits(settings(), "t"), zoomMode: "punch" });
     expect(old.zoomMode).toBe("punch");
     expect(old.captionStyle).toBe("marca-texto");
+  });
+});
+
+const dynamic = { editPreset: "dynamic", captionStyle: "dynamic" } as const;
+// a cut between every pair of words (the gaps are tiny, but long enough to be removed): every cut gets the transition
+const PAUSES = words.slice(1).map((w, i) => ({ s: words[i].e - 0.1, e: w.s + 0.1 }));
+
+describe("estilo Dynamic", () => {
+  it("registrado como estilo adicional, com câmera virtual e zoom radial", () => {
+    const e = defaultEdits(settings(dynamic), "t");
+    expect(EDIT_PRESETS.map((p) => p.id)).toContain("dynamic");
+    expect(e.captionStyle).toBe("dynamic");
+    expect(e.multicam).toBe(true);
+    expect(e.emphasisCards).toBe(true);
+    expect(styleById("dynamic").keyword).toBe("#FC7400");
+    expect(e.captionLanguage).toBeUndefined(); // legenda bilíngue nunca é ligada sozinha
+  });
+
+  it("a frase se monta da esquerda para a direita", () => {
+    const { draws } = render(dynamic, 1.45, { multicam: false, emphasisCards: false });
+    const shown = draws.map((d) => d.text.toLowerCase());
+    expect(shown).toContain("isso");
+    expect(shown).not.toContain("rotina");
+  });
+
+  it("palavra grande em negativo (modo Diferença) ou com eco, sempre a mesma sequência", () => {
+    const base = render(dynamic, 1, { multicam: false }).scene;
+    expect(typeLook(base, { t0: 1.0 })).toBe("negative");
+    expect(typeLook(base, { t0: 1.1 })).toBe("echo");
+    expect(typeLook(render(clean, 1).scene, { t0: 1 })).toBeNull();
+  });
+
+  it("'Sem legendas' vale também no Dynamic (nem frases de impacto)", () => {
+    const { draws } = render({ ...dynamic, captions: false }, 2.5);
+    for (const w of words) expect(draws.map((d) => d.text.toLowerCase())).not.toContain(w.w);
+  });
+
+  it("flashes podem ser desligados: nenhum retângulo branco no quadro", () => {
+    for (let t = 1; t < 4.2; t += 0.05) {
+      const { rects } = render(dynamic, t, { transition: "flash", flashes: false, multicam: false, removeSilence: true, minSilence: 0.01 }, PAUSES);
+      expect(rects.some((r) => /rgba\(255,255,255/.test(r.fill))).toBe(false);
+    }
+  });
+});
+
+describe("flashes: controle positivo", () => {
+  it("com flashes ligados e transição flash, algum quadro pisca (o teste acima não é vazio)", () => {
+    let seen = false;
+    for (let t = 1; t < 4.2 && !seen; t += 0.02) {
+      const { rects } = render(dynamic, t, { transition: "flash", multicam: false, removeSilence: true, minSilence: 0.01 }, PAUSES);
+      seen = rects.some((r) => /rgba\(255,255,255/.test(r.fill));
+    }
+    expect(seen).toBe(true);
   });
 });
