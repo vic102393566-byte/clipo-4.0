@@ -207,6 +207,30 @@ export const EDIT_PRESETS: EditPreset[] = [
   },
 ];
 
+/** Additional looks adapted from a professional editor's method (docs/motor-de-edicao/skills-editor-video.md). */
+EDIT_PRESETS.push({
+  id: "clean",
+  name: "Clean — elegante",
+  description: "Foco na pessoa e na mensagem: zoom discreto a cada emenda, legenda central com a palavra-chave em itálico, final seco",
+  captionStyle: "clean",
+  zoomMode: "cut",
+  zoomStrength: 1,
+  pace: "calmo",
+  multicam: false,
+  emphasisCards: false,
+  stickers: false,
+  transition: "none",
+  sfx: "off",
+  filter: "natural",
+  vignette: false,
+  grain: false,
+  hookStyle: "minimal",
+  keywordHighlight: true,
+  emojis: false,
+  progressBar: false,
+  music: null,
+});
+
 export const presetById = (id: string) => EDIT_PRESETS.find((p) => p.id === id) ?? EDIT_PRESETS[0];
 
 export function applyPreset(edits: ClipEdits, id: string): ClipEdits {

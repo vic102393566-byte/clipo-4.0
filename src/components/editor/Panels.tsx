@@ -242,6 +242,7 @@ const ZOOMS: { id: ZoomMode; label: string; hint: string }[] = [
   { id: "emphasis", label: "Ênfase", hint: "soco de zoom nas palavras fortes" },
   { id: "push", label: "Respira", hint: "aproximação lenta e contínua" },
   { id: "mix", label: "Misto", hint: "respira + ênfase" },
+  { id: "cut", label: "Emenda", hint: "alterna 1× e 1,12× a cada corte (Clean)" },
 ];
 const TRANSITIONS: { id: Transition; label: string }[] = [
   { id: "none", label: "Corte seco" },
@@ -317,7 +318,7 @@ export function EditPanel({ edits, set, plan, duration }: { edits: ClipEdits; se
         ) : (
           <div className="mt-2">
             <p className="mb-1.5 text-[11px] text-ink-4">{zoom?.hint}</p>
-            <Segmented value={edits.zoomMode} options={ZOOMS} onChange={(v) => set({ zoomMode: v })} cols={5} />
+            <Segmented value={edits.zoomMode} options={ZOOMS} onChange={(v) => set({ zoomMode: v })} cols={3} />
             {edits.zoomMode !== "off" && (
               <Slider label="Intensidade" value={edits.zoomStrength} min={0} max={1} step={0.05} onChange={(v) => set({ zoomStrength: v })} format={(v) => `${Math.round(v * 100)}%`} />
             )}

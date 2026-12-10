@@ -175,6 +175,7 @@ const PRESET_CATEGORY: Record<string, Category> = {
   noticia: "edutainment",
   gamer: "gaming",
   minimal: "autoridade",
+  clean: "autoridade",
 };
 
 /** Caption style suggested when the creator picks a category (they can still change it). */

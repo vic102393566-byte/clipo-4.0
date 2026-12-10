@@ -1,7 +1,7 @@
 import { drawBackground, type BackgroundId } from "./backgrounds";
 import { calibrationFor, type Calibration } from "./calibration";
 import { captionsOn } from "./editModes";
-import { capHighlights, captionWords, emojiFor, layoutCaption, paginate, styleById, TONE_COLOR, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
+import { capHighlights, captionWords, emojiFor, isSmallWord, keyIndexes, layoutCaption, paginate, styleById, TONE_COLOR, type CaptionFont, type CaptionPage, type CaptionStyle } from "./captions";
 import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement";
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
 import { faceSizePath, faceYPath } from "./face";
@@ -302,6 +302,9 @@ function segmentAt(tl: Timeline, tOut: number) {
   return { i, local: tOut - tl.starts[i], len };
 }
 
+/** Clean: 1.0 / 1.12 (at full strength) alternating at every jump cut; the quality ceiling still applies on top. */
+export const cutZoom = (segment: number, strength: number) => (segment % 2 ? 1 + 0.04 + 0.08 * clamp01(strength) : 1);
+
 function cameraZoom(scene: Scene, tSrc: number, tOut: number, pageIdx: number) {
   const e = scene.clip.edits;
   const k = clamp01(e.zoomStrength ?? 0.6);
@@ -323,6 +326,9 @@ function cameraZoom(scene: Scene, tSrc: number, tOut: number, pageIdx: number) {
       return 1 + bump;
     case "mix":
       return push * (1 + bump);
+    case "cut":
+      // Clean: 1.0 / 1.12 alternating at every jump cut, so the cut reads as a camera change (capped by quality below)
+      return cutZoom(seg.i, k);
     default: {
       if (pageIdx < 0) return 1;
       const hi = 1 + 0.05 + 0.1 * k;
@@ -802,17 +808,31 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
 
-  const words = page.words.map((w) => ({ ...w, label: upper ? w.text.toLocaleUpperCase("pt-BR") : w.text }));
+  // elegant styles highlight few words (the first key word of the block), others every key word
+  const limited = style.keyFont !== undefined || style.maxKeys !== undefined;
+  const keys = limited && e.keywordHighlight ? keyIndexes(page.words, style.maxKeys) : null;
+  const words = page.words.map((w, i) => {
+    const key = keys ? keys.has(i) : Boolean(w.key);
+    return { ...w, key, label: upper ? w.text.toLocaleUpperCase("pt-BR") : w.text, big: key && Boolean(style.keyFont), small: !key && Boolean(style.smallWords) && isSmallWord(w.text) };
+  });
   const maxW = W * (W > H ? 0.7 : 0.86);
   // at most two lines; a long word shrinks the font instead of leaving the frame
   const setFont = (s: number) => {
     ctx.font = fontFor(style, scene, s);
     setSpacing(ctx, (style.spacing ?? 0) * s);
   };
+  // typographic highlight: the key word in its own font and size; connectives a little smaller
+  const kf = style.keyFont;
+  const wordFont = (w: { big: boolean; small: boolean }, s: number) => {
+    if (w.big && kf) {
+      ctx.font = `${kf.italic ? "italic " : ""}${kf.weight} ${Math.round(s * kf.scale)}px ${scene.fonts[kf.font] || "serif"}`;
+      setSpacing(ctx, 0);
+    } else setFont(w.small ? s * (style.smallWords ?? 1) : s);
+  };
   const laid = layoutCaption(
     words,
-    (label, s) => {
-      setFont(s);
+    (label, s, w) => {
+      wordFont(w, s);
       return ctx.measureText(label).width;
     },
     styleSize,
@@ -827,7 +847,7 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
   setFont(size);
   const space = ctx.measureText(" ").width + (style.active.kind === "pill" ? size * 0.25 : 0);
 
-  const lh = size * (style.block ? 1.32 : 1.16);
+  const lh = size * (style.block ? 1.32 : 1.16) * (words.some((w) => w.big) && kf ? Math.max(1, 0.85 * kf.scale) : 1);
   // the creator's position, moved only to free the face and the platform's UI zones
   const vertical = H > W && e.format !== "1:1";
   const cy = placeCaption(seam ?? e.captionY, (lines.length * lh + size * 0.4) / H, face, vertical) * H;
@@ -895,13 +915,33 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
       ctx.fill();
     }
     for (const w of ln.items) {
+      wordFont(w, size);
       const ww = ctx.measureText(w.label).width;
       const isActive = k === activeIdx;
       const spoken = k <= activeIdx;
-      if (style.entrance === "word" && !spoken) {
+      // the phrase builds as it is said: words not spoken yet keep their place, unseen
+      if ((style.entrance === "word" || style.entrance === "rise" || style.entrance === "build") && !spoken) {
         x += ww + space;
         k++;
         continue;
+      }
+      // per-word entrance: Clean rises gray→white out of a blur in ~3 frames; Dynamic slides in from the left in ~4
+      let wAlpha = 1;
+      let wdx = 0;
+      let wdy = 0;
+      let wBlur = 0;
+      let wGray: string | null = null;
+      if (style.entrance === "rise") {
+        const p = easeOut(clamp01((t - w.s) / 0.1));
+        wAlpha = p;
+        wdy = size * 0.14 * (1 - p);
+        wBlur = size * 0.085 * (1 - p);
+        const g = Math.round(150 + 105 * p);
+        if (p < 1) wGray = `rgb(${g},${g},${g})`;
+      } else if (style.entrance === "build") {
+        const p = clamp01((t - w.s) / 0.13);
+        wAlpha = p;
+        wdx = -size * 0.2 * (1 - easeOut(p));
       }
       const pw = clamp01((t - w.s) / Math.max(0.08, w.e - w.s));
       const pop = isActive && style.active.scale > 1 ? 1 + (style.active.scale - 1) * easeBack((t - w.s) / 0.14) : 1;
@@ -914,8 +954,11 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
       }
 
       ctx.save();
-      ctx.translate(x + ww / 2 + jx, y + jy);
+      ctx.translate(x + ww / 2 + jx + wdx, y + jy + wdy);
       ctx.scale(pop, pop);
+      if (wAlpha < 1) ctx.globalAlpha *= wAlpha;
+      // the blur is a nicety: browsers without canvas filters just fade the word in
+      if (wBlur > 0.4 && "filter" in ctx) ctx.filter = `blur(${wBlur.toFixed(1)}px)`;
       const fx = isActive ? style.active.kind : "none";
       const boxPadX = size * 0.14;
 
@@ -939,7 +982,8 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
 
       let fill: string | CanvasGradient = style.color;
       if (style.dim && !spoken) fill = style.dim;
-      if (!isActive && e.keywordHighlight && w.key) fill = w.tone && w.tone !== "key" ? TONE_COLOR[w.tone] : (style.keyword ?? "#FFD447");
+      if (!isActive && e.keywordHighlight && w.key) fill = w.tone && w.tone !== "key" && !style.monoKeyword ? TONE_COLOR[w.tone] : (style.keyword ?? "#FFD447");
+      if (wGray && fill === "#ffffff") fill = wGray;
       if (fx === "color" || fx === "glow") fill = style.active.color;
       if (fx === "box" || fx === "invert" || fx === "pill" || fx === "marker") fill = style.active.text ?? "#000";
       if (fx === "gradient") {
@@ -958,7 +1002,12 @@ function drawCaption(ctx: Ctx2D, W: number, H: number, base: number, page: Capti
         ctx.shadowColor = style.active.color;
         ctx.shadowBlur = size * 0.7;
       }
-      if (style.shadow && !plainBg && !style.glow && fx !== "glow") {
+      if (w.big && kf?.glow) {
+        ctx.shadowColor = kf.glow;
+        ctx.shadowBlur = size * 0.26;
+        ctx.shadowOffsetY = 0;
+      }
+      if (style.shadow && !plainBg && !style.glow && fx !== "glow" && !(w.big && kf?.glow)) {
         ctx.shadowColor = style.shadow.color;
         ctx.shadowBlur = style.shadow.blur * size;
         ctx.shadowOffsetY = style.shadow.y * size;
@@ -1229,7 +1278,13 @@ function drawCta(ctx: Ctx2D, W: number, H: number, base: number, text: string, t
 export async function ensureFonts(fonts: Record<CaptionFont, string>, styleId: string, custom?: Clip["edits"]["captionCustom"]) {
   const style = customStyle(styleById(styleId), custom);
   try {
-    await Promise.all([document.fonts.load(`${style.italic ? "italic " : ""}${style.weight} 48px ${fonts[style.font]}`), document.fonts.load(`800 48px ${fonts.bricolage}`)]);
+    const kf = style.keyFont;
+    await Promise.all([
+      document.fonts.load(`${style.italic ? "italic " : ""}${style.weight} 48px ${fonts[style.font]}`),
+      document.fonts.load(`800 48px ${fonts.bricolage}`),
+      // the typographic highlight's own face (e.g. serif italic), so the first frame already has it
+      ...(kf ? [document.fonts.load(`${kf.italic ? "italic " : ""}${kf.weight} 48px ${fonts[kf.font]}`)] : []),
+    ]);
   } catch {}
 }
 

@@ -23,7 +23,8 @@ export type CaptionFont =
   | "caveat";
 
 export type ActiveFx = "box" | "color" | "underline" | "none" | "glow" | "outline" | "marker" | "fill" | "pill" | "gradient" | "invert";
-export type Entrance = "none" | "pop" | "slide" | "fade" | "zoom" | "word" | "typewriter" | "drop";
+/** rise: each word comes up gray→white, 10 px and out of a blur (Clean); build: the phrase builds left→right, each word sliding in (Dynamic) */
+export type Entrance = "none" | "pop" | "slide" | "fade" | "zoom" | "word" | "typewriter" | "drop" | "rise" | "build";
 export type CaptionTag = "Viral" | "Karaokê" | "Clássico" | "Divertido" | "Elegante" | "Gamer" | "Story" | "Minimal";
 
 export type CaptionStyle = {
@@ -50,6 +51,14 @@ export type CaptionStyle = {
   words: number;
   keyword?: string; // color for numbers, money and strong words
   isNew?: boolean;
+  /** typographic highlight: key words in another font (e.g. serif italic), larger, with a soft glow */
+  keyFont?: { font: CaptionFont; italic?: boolean; weight: number; scale: number; glow?: string };
+  /** at most this many highlighted words per caption block (elegant styles keep it to one) */
+  maxKeys?: number;
+  /** small connectives ("de", "que", "o"…) at this fraction of the size */
+  smallWords?: number;
+  /** key words always in the style's keyword color (no red/green tones) */
+  monoKeyword?: boolean;
 };
 
 const BLACK_STROKE = (w: number) => ({ color: "#000000", width: w });
@@ -131,6 +140,8 @@ export const CAPTION_STYLES: CaptionStyle[] = [
   { id: "minimal", name: "Minimal", tag: "Minimal", font: "poppins", weight: 700, size: 0.05, uppercase: false, color: "#ffffff", shadow: { color: "rgba(0,0,0,.7)", blur: 0.35, y: 0.03 }, active: { kind: "color", color: "#FFD447", scale: 1 }, entrance: "fade", words: 4 },
   { id: "minimal-branco", name: "Minimal branco", tag: "Minimal", font: "poppins", weight: 600, size: 0.046, uppercase: false, color: "#ffffff", shadow: SOFT_SHADOW, active: { kind: "none", color: "#ffffff", scale: 1 }, entrance: "fade", words: 6 },
   { id: "minimal-caixa", name: "Minimal caixa", tag: "Minimal", font: "kanit", weight: 600, size: 0.046, uppercase: true, spacing: 0.08, color: "#ffffff", shadow: SOFT_SHADOW, active: { kind: "color", color: "#FFD447", scale: 1 }, entrance: "fade", words: 5 },
+  // Clean (docs/motor-de-edicao/clean-e-dynamic.md): calm, the message first; one key word per block in serif italic
+  { id: "clean", name: "Clean elegante", tag: "Elegante", font: "montserrat", weight: 800, size: 0.062, uppercase: false, spacing: -0.03, color: "#ffffff", shadow: { color: "rgba(0,0,0,.55)", blur: 0.35, y: 0.03 }, active: { kind: "none", color: "#ffffff", scale: 1 }, entrance: "rise", words: 6, keyword: "#ffffff", keyFont: { font: "playfair", italic: true, weight: 700, scale: 1.3, glow: "rgba(255,255,255,.55)" }, maxKeys: 1, smallWords: 0.78, monoKeyword: true, isNew: true },
   { id: "minimal-rubik", name: "Minimal sólido", tag: "Minimal", font: "rubik", weight: 700, size: 0.05, uppercase: false, color: "#ffffff", stroke: BLACK_STROKE(0.08), active: { kind: "color", color: "#5FE0A8", scale: 1 }, entrance: "none", words: 5 },
 ];
 
@@ -226,7 +237,7 @@ export function maskWord(w: string) {
  */
 export function layoutCaption<T extends { label: string }>(
   items: T[],
-  measure: (label: string, size: number) => number,
+  measure: (label: string, size: number, item: T) => number,
   size: number,
   maxW: number,
   space: (size: number) => number,
@@ -238,7 +249,7 @@ export function layoutCaption<T extends { label: string }>(
     let line: T[] = [];
     let lw = 0;
     for (const w of items) {
-      const ww = measure(w.label, s);
+      const ww = measure(w.label, s, w);
       if (line.length && lw + space(s) + ww > maxW) {
         lines.push({ items: line, width: lw });
         line = [];
@@ -252,7 +263,7 @@ export function layoutCaption<T extends { label: string }>(
   };
   let s = size;
   // the longest word must fit on its own line
-  const widest = Math.max(0, ...items.map((w) => measure(w.label, s)));
+  const widest = Math.max(0, ...items.map((w) => measure(w.label, s, w)));
   if (widest > maxW) s = Math.max(size * minScale, s * (maxW / widest));
   let lines = wrap(s);
   while (lines.length > maxLines && s > size * minScale + 0.5) {
@@ -301,5 +312,20 @@ export function captionWords(
     const key = !censored && isKeyword(text);
     out.push({ i, text, s: w.s, e: w.e, key, tone: key ? toneOf(text) : undefined, censored });
   }
+  return out;
+}
+
+/** Connectives drawn smaller by styles with `smallWords` (they carry the rhythm, not the meaning). */
+const SMALL = new Set(
+  "de do da dos das um uma o a os as e é na no nas nos te que lá eu vai em nem dá se me pra pro por com ao à of the a an and to in on is it de la el los las y en un una que se".split(" "),
+);
+export const isSmallWord = (text: string) => SMALL.has(text.toLowerCase().replace(/[.,!?;:…"“”]/g, ""));
+
+/** Which words of a block get the typographic highlight: the first `max` key words. */
+export function keyIndexes(words: { key?: boolean }[], max?: number): Set<number> {
+  const out = new Set<number>();
+  words.forEach((w, i) => {
+    if (w.key && (max === undefined || out.size < max)) out.add(i);
+  });
   return out;
 }
