@@ -61,6 +61,8 @@ export function ConnectionsView() {
         cancelado: `A conexão com ${net} foi cancelada.`,
         permissao: `Para publicar, autorize todas as permissões pedidas pelo ${net}.`,
         sem_canal: "Essa conta Google não tem canal do YouTube. Crie o canal e conecte de novo.",
+        sem_instagram: "Nenhum Instagram profissional (criador ou empresa) vinculado a uma Página do Facebook foi autorizado. No app do Instagram, vincule a conta a uma Página e conecte de novo, marcando a Página na tela da Meta.",
+        sem_pagina: "Nenhuma Página do Facebook com permissão de publicar foi autorizada. Conecte de novo e marque a Página na tela da Meta.",
         nenhuma_conta: `Nenhuma conta do ${net} foi encontrada nessa autorização.`,
         sessao: "A conexão expirou ou foi aberta em outra sessão. Tente de novo.",
         indisponivel: "Essa conexão não está disponível no momento.",

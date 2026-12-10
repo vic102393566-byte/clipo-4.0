@@ -3,6 +3,7 @@ import { cred, credInfo } from "./credentials";
 import { YOUTUBE_SCOPES } from "./providers/youtube";
 import { clientKeyProblem } from "./providers/tiktok";
 import { LINKEDIN_SCOPES, linkedinVersion } from "./providers/linkedin";
+import { igMode, META_PERMISSIONS, metaConfig } from "./providers/meta";
 import { DIRECT_PLATFORMS, type DirectPlatform } from "./types";
 
 // Administrator diagnosis of the official integrations. Only harmless calls:
@@ -97,40 +98,82 @@ async function tiktok(origin: string, f: Fetch): Promise<Diagnosis> {
   return { platform: "tiktok", label: "TikTok", enabled: listed("tiktok") && Boolean(key && secret), listed: listed("tiktok"), variables, redirectUri, console: "https://developers.tiktok.com/apps", checks };
 }
 
-async function facebook(origin: string, f: Fetch): Promise<Diagnosis> {
-  const redirectUri = `${origin}/api/social/oauth/facebook`;
-  const variables = [v("META_APP_ID"), v("META_APP_SECRET")];
+/** Shared checks of the single Meta app (Facebook Login for Business serves both networks). */
+async function metaChecks(platform: "facebook" | "instagram", origin: string, f: Fetch): Promise<Check[]> {
   const id = cred("META_APP_ID");
   const secret = cred("META_APP_SECRET");
-  const checks: Check[] = cleanedNote(variables);
-  if (id && secret) {
-    const V = process.env.META_GRAPH_VERSION || "v27.0";
-    const r = await f(`https://graph.facebook.com/${V}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "client_credentials" })}`, { cache: "no-store" });
-    const j = await json(r);
-    checks.push(j?.access_token ? { name: "App ID + App secret", state: "ok", detail: "A Meta reconheceu o app." } : { name: "App ID + App secret", state: "erro", detail: `A Meta recusou o app: ${str((j?.error as Record<string, unknown>)?.message) || r.status}` });
-  } else checks.push({ name: "Credenciais", state: "erro", detail: "Faltam META_APP_ID e/ou META_APP_SECRET." });
-  return { platform: "facebook", label: "Facebook (Páginas)", enabled: listed("facebook") && Boolean(id && secret), listed: listed("facebook"), variables, redirectUri, console: "https://developers.facebook.com/apps", checks };
+  const config = metaConfig(platform);
+  const checks: Check[] = [];
+  if (!id || !secret) {
+    checks.push({ name: "Credenciais", state: "erro", detail: "Faltam META_APP_ID e/ou META_APP_SECRET (App settings → Basic no painel da Meta)." });
+    return checks;
+  }
+  const V = process.env.META_GRAPH_VERSION || "v27.0";
+  const r = await f(`https://graph.facebook.com/${V}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "client_credentials" })}`, { cache: "no-store" });
+  const j = await json(r);
+  const appToken = str(j?.access_token);
+  checks.push(appToken ? { name: "App ID + App secret", state: "ok", detail: "A Meta reconheceu o app." } : { name: "App ID + App secret", state: "erro", detail: `A Meta recusou o app: ${str((j?.error as Record<string, unknown>)?.message) || r.status}` });
+  if (appToken) {
+    const app = await f(`https://graph.facebook.com/${V}/${id}?fields=name,privacy_policy_url,terms_of_service_url,app_domains&access_token=${encodeURIComponent(appToken)}`, { cache: "no-store" })
+      .then(json)
+      .catch(() => null);
+    if (app && !app.error) {
+      const host = new URL(origin).hostname;
+      const domains = Array.isArray(app.app_domains) ? (app.app_domains as string[]) : [];
+      checks.push({ name: "App", state: "ok", detail: `Nome: ${str(app.name) || "—"}` });
+      checks.push(app.privacy_policy_url ? { name: "Política de privacidade", state: "ok", detail: str(app.privacy_policy_url) } : { name: "Política de privacidade", state: "erro", detail: `Cadastre ${origin}/privacidade em App settings → Basic.` });
+      checks.push(app.terms_of_service_url ? { name: "Termos de uso", state: "ok", detail: str(app.terms_of_service_url) } : { name: "Termos de uso", state: "aviso", detail: `Cadastre ${origin}/termos em App settings → Basic.` });
+      checks.push(domains.some((d) => host === d || host.endsWith(`.${d}`)) ? { name: "Domínio do app", state: "ok", detail: domains.join(", ") } : { name: "Domínio do app", state: "aviso", detail: `Adicione ${host} em App settings → Basic → App domains.` });
+    } else checks.push({ name: "Dados do app", state: "pendente", detail: "A Meta não devolveu os dados do app; confira manualmente política, termos e domínio." });
+  }
+  checks.push(
+    config
+      ? /^\d{6,}$/.test(config)
+        ? { name: "ID da configuração (config_id)", state: "ok", detail: `Login do Facebook para Empresas com a configuração ${config}.` }
+        : { name: "ID da configuração (config_id)", state: "erro", detail: "O ID da configuração deve ter só números (Facebook Login for Business → Configurations)." }
+      : platform === "instagram"
+        ? { name: "ID da configuração (config_id)", state: "erro", detail: "Defina META_LOGIN_CONFIG_ID (ou META_IG_CONFIG_ID). Sem ele o Instagram tenta o login direto do Instagram, que a Meta não oferece para apps novos." }
+        : { name: "ID da configuração (config_id)", state: "aviso", detail: "Sem META_LOGIN_CONFIG_ID o Facebook usa o login clássico com permissões. Apps novos devem usar a configuração do Login do Facebook para Empresas." },
+  );
+  checks.push({ name: "Permissões da configuração", state: "pendente", detail: `Marque somente: ${META_PERMISSIONS[platform].join(", ")}. Tipo de token: "User access token" (cada cliente entra com a própria conta).` });
+  checks.push({ name: "Exclusão de dados", state: "pendente", detail: `Data Deletion Request URL e Deauthorize callback URL: ${origin}/api/social/meta/deletion` });
+  return checks;
+}
+
+async function facebook(origin: string, f: Fetch): Promise<Diagnosis> {
+  const redirectUri = `${origin}/api/social/oauth/facebook`;
+  const variables = [v("META_APP_ID"), v("META_APP_SECRET"), v("META_LOGIN_CONFIG_ID", "META_FB_CONFIG_ID")];
+  const ok = Boolean(cred("META_APP_ID") && cred("META_APP_SECRET"));
+  const checks: Check[] = [...cleanedNote(variables), ...(await metaChecks("facebook", origin, f))];
+  return { platform: "facebook", label: "Facebook (Páginas)", enabled: listed("facebook") && ok, listed: listed("facebook"), variables, redirectUri, console: "https://developers.facebook.com/apps", checks };
 }
 
 async function instagram(origin: string, f: Fetch): Promise<Diagnosis> {
   const redirectUri = `${origin}/api/social/oauth/instagram`;
+  const mode = igMode();
+  if (mode !== "instagram") {
+    const variables = [v("META_APP_ID"), v("META_APP_SECRET"), v("META_IG_CONFIG_ID", "META_LOGIN_CONFIG_ID")];
+    const checks: Check[] = [...cleanedNote(variables), ...(await metaChecks("instagram", origin, f))];
+    checks.push({ name: "Contas aceitas", state: "pendente", detail: "Instagram profissional (criador ou empresa) vinculado a uma Página do Facebook que a pessoa administra." });
+    return { platform: "instagram", label: "Instagram (Login do Facebook para Empresas)", enabled: listed("instagram") && mode === "facebook", listed: listed("instagram"), variables, redirectUri, console: "https://developers.facebook.com/apps", checks };
+  }
+  // legacy: Instagram API with Instagram Login (apps created before the unified login)
   const variables = [v("INSTAGRAM_APP_ID"), v("INSTAGRAM_APP_SECRET")];
   const id = cred("INSTAGRAM_APP_ID");
   const secret = cred("INSTAGRAM_APP_SECRET");
   const checks: Check[] = cleanedNote(variables);
-  if (id && secret) {
-    const r = await f("https://api.instagram.com/oauth/access_token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "authorization_code", redirect_uri: redirectUri, code: FAKE_CODE }), cache: "no-store" });
-    const j = await json(r);
-    const msg = str(j?.error_message ?? (j?.error as Record<string, unknown>)?.message ?? j?.error);
-    checks.push(
-      /platform app|client_id|client secret|app secret|invalid client/i.test(msg)
-        ? { name: "App ID + App secret do Instagram", state: "erro", detail: `O Instagram recusou o app: ${msg}` }
-        : /redirect/i.test(msg)
-          ? { name: "URI de redirecionamento no Instagram", state: "erro", detail: `Cadastre exatamente ${redirectUri} (${msg})` }
-          : { name: "App ID + App secret do Instagram", state: /code/i.test(msg) ? "ok" : "pendente", detail: msg ? `Resposta do Instagram ao código de teste: ${msg}` : `HTTP ${r.status}` },
-    );
-  } else checks.push({ name: "Credenciais", state: "erro", detail: "Faltam INSTAGRAM_APP_ID e/ou INSTAGRAM_APP_SECRET (painel do Instagram dentro do app da Meta)." });
-  return { platform: "instagram", label: "Instagram", enabled: listed("instagram") && Boolean(id && secret), listed: listed("instagram"), variables, redirectUri, console: "https://developers.facebook.com/apps", checks };
+  checks.push({ name: "Modelo de login", state: "aviso", detail: "Usando o login direto do Instagram (modelo antigo). Para apps novos, defina META_LOGIN_CONFIG_ID e passe ao Login do Facebook para Empresas." });
+  const r = await f("https://api.instagram.com/oauth/access_token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "authorization_code", redirect_uri: redirectUri, code: FAKE_CODE }), cache: "no-store" });
+  const j = await json(r);
+  const msg = str(j?.error_message ?? (j?.error as Record<string, unknown>)?.message ?? j?.error);
+  checks.push(
+    /platform app|client_id|client secret|app secret|invalid client/i.test(msg)
+      ? { name: "App ID + App secret do Instagram", state: "erro", detail: `O Instagram recusou o app: ${msg}` }
+      : /redirect/i.test(msg)
+        ? { name: "URI de redirecionamento no Instagram", state: "erro", detail: `Cadastre exatamente ${redirectUri} (${msg})` }
+        : { name: "App ID + App secret do Instagram", state: /code/i.test(msg) ? "ok" : "pendente", detail: msg ? `Resposta do Instagram ao código de teste: ${msg}` : `HTTP ${r.status}` },
+  );
+  return { platform: "instagram", label: "Instagram (login antigo)", enabled: listed("instagram"), listed: listed("instagram"), variables, redirectUri, console: "https://developers.facebook.com/apps", checks };
 }
 
 async function linkedin(origin: string, f: Fetch): Promise<Diagnosis> {

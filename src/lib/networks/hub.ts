@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "crypto";
 import { db } from "../db";
+import { claim, release } from "./lock";
 import { env } from "../env";
 import * as zernio from "../zernio";
 import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy } from "../zernio";
@@ -154,7 +155,13 @@ async function sendTarget(uid: string, post: DirectPost, t: DirectTarget, input:
   const src: PublishInput = input ?? { caption: post.caption, title: post.title, perPlatform: post.perPlatform, videoRef: post.videoRef, mediaUrl: await signedMediaUrl(uid, post.videoRef), targets: [], scheduledFor: post.scheduledFor };
   if (!input && t.platform === "tiktok") src.pullUrl = await pullUrl(uid, post.videoRef, process.env.SOCIAL_OAUTH_ORIGIN ?? "");
   const ctx: PublishContext = { account, tokens, media: media(src, t.platform), ...textsFor(src, t.platform), scheduledFor: post.scheduledFor, tiktokPrivacy: post.tiktokPrivacy };
-  return t.pending && p.advance ? p.advance(ctx, t.pending) : p.publish(ctx);
+  try {
+    return await (t.pending && p.advance ? p.advance(ctx, t.pending) : p.publish(ctx));
+  } catch (e) {
+    // the network says the login is gone (expired, removed, password changed): ask the member to reconnect
+    if (e instanceof NetworkError && e.reconnect) await markReconnect(account).catch(() => {});
+    throw e;
+  }
 }
 
 export type HubPost = { _id: string; status: string; provider: "zernio" | "official"; targets: { platform: string; accountId: string }[] };
@@ -245,14 +252,26 @@ export async function advance(uid: string, ids?: string[], now = Date.now()) {
   let work = 0;
   for (const post of posts) {
     let changed = false;
-    for (const t of post.targets) {
+    for (const [i, t] of post.targets.entries()) {
       if (work >= 5) break;
       const due = t.state === "queued" && (!post.scheduledFor || Date.parse(post.scheduledFor) <= now);
       const polling = t.state === "processing" && t.pending;
       if (!due && !polling) continue;
+      // the cron and an open Agenda can both get here: one of them sends, the other skips
+      if (!(await claim("net-lock", `${post.id}:${i}`, 5 * 60_000))) continue;
+      // another run may have finished this target meanwhile
+      const latest = (await getPost(uid, post.id))?.targets[i];
+      if (latest && (latest.state !== t.state || latest.pending !== t.pending)) {
+        Object.assign(t, latest);
+        changed = true;
+        await release("net-lock", `${post.id}:${i}`);
+        continue;
+      }
       work++;
       Object.assign(t, { pending: undefined }, await sendTarget(uid, post, t, null).catch((e) => failed(e)));
       changed = true;
+      if (changed) await savePost(post);
+      await release("net-lock", `${post.id}:${i}`);
     }
     if (changed) await savePost(post);
   }

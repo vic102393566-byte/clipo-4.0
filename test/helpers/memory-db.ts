@@ -17,6 +17,13 @@ export function memoryDb(): Store & { reset(): void; dump(): Record<string, Reco
     async list<T>(col: string, limit = 500) {
       return Object.values(data[col] ?? {}).slice(0, limit).map((v) => structuredClone(v) as T);
     },
+    // atomic like the Postgres version: the check and the write happen in the same tick
+    async claim(col: string, id: string, ttlMs: number) {
+      const cur = data[col]?.[id] as { exp: number } | undefined;
+      if (cur && cur.exp > Date.now()) return false;
+      (data[col] ??= {})[id] = { exp: Date.now() + ttlMs };
+      return true;
+    },
     reset() {
       data = {};
     },

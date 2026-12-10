@@ -50,7 +50,28 @@ export async function saveDirect(uid: string, platform: DirectPlatform, who: Ide
   };
   await db.put("net-owner", key, { uid });
   await db.put(ACC(uid), id, acc);
+  // Meta's data deletion callback names the person by app-scoped id: keep which accounts came from them
+  const metaUser = (who.tokens?.metaUser ?? tokens.metaUser) as string | null | undefined;
+  if (metaUser) {
+    const idx = (await db.get<{ links: { uid: string; id: string }[] }>("meta-user", metaUser)) ?? { links: [] };
+    if (!idx.links.some((l) => l.uid === uid && l.id === id)) await db.put("meta-user", metaUser, { links: [...idx.links, { uid, id }] });
+  }
   return acc;
+}
+
+/** Meta asked to delete a person's data (they removed the app): forget every account and token that came from them. */
+export async function forgetMetaUser(metaUser: string): Promise<number> {
+  const idx = await db.get<{ links: { uid: string; id: string }[] }>("meta-user", metaUser);
+  let n = 0;
+  for (const l of idx?.links ?? []) {
+    const a = await getDirect(l.uid, l.id);
+    if (a) {
+      await removeDirect(a);
+      n++;
+    }
+  }
+  await db.del("meta-user", metaUser);
+  return n;
 }
 
 export const tokensOf = (a: DirectAccount) => unseal<Tokens>(a.sealed);

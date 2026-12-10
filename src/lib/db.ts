@@ -15,7 +15,10 @@ export interface Store {
   put<T>(col: string, id: string, data: T): Promise<void>;
   del(col: string, id: string): Promise<void>;
   list<T>(col: string, limit?: number): Promise<T[]>;
+  /** Takes a short lock: true for exactly one caller until it expires (prevents double sends). */
+  claim?(col: string, id: string, ttlMs: number): Promise<boolean>;
 }
+
 
 function postgresStore(url: string): Store {
   const sql = neon(url);
@@ -50,6 +53,17 @@ function postgresStore(url: string): Store {
       await init();
       const rows = (await sql`SELECT data FROM kv WHERE col = ${col} ORDER BY updated_at DESC LIMIT ${limit}`) as Row[];
       return rows.map((r) => r.data as T);
+    },
+    async claim(col: string, id: string, ttlMs: number) {
+      await init();
+      const now = Date.now();
+      // one statement: inserts the lock, or takes over an expired one; a live lock returns no row
+      const rows = (await sql`INSERT INTO kv (col, id, data, updated_at)
+        VALUES (${col}, ${id}, ${JSON.stringify({ exp: now + ttlMs })}::jsonb, now())
+        ON CONFLICT (col, id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()
+        WHERE (kv.data->>'exp')::bigint < ${now}
+        RETURNING id`) as unknown[];
+      return rows.length > 0;
     },
   };
 }

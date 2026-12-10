@@ -203,7 +203,8 @@ describe("diagnóstico das integrações (administrador)", () => {
     expect(by.tiktok.checks.find((c) => c.name === "TIKTOK_CLIENT_KEY")).toMatchObject({ state: "aviso" }); // trailing space noticed
     expect(by.facebook.checks[0]).toMatchObject({ state: "ok" });
     expect(by.linkedin.checks[0]).toMatchObject({ state: "ok" });
-    expect(by.instagram.checks[0]).toMatchObject({ state: "erro" }); // no credentials
+    // Instagram now rides on the Meta app: without the configuration id (Facebook Login for Business) it cannot connect
+    expect(by.instagram.checks.find((c) => c.name.startsWith("ID da configuração"))).toMatchObject({ state: "erro" });
     const text = JSON.stringify(d);
     for (const s of ["GOCSPX-segredo", "tt-segredo", "meta-segredo", "li-secret", "awtestclientkey01"]) expect(text).not.toContain(s);
   });

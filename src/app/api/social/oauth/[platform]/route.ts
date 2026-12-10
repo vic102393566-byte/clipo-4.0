@@ -59,6 +59,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ platform: strin
     return back(saved ? `conectado=${platform}` : `erro=nenhuma_conta&rede=${platform}`);
   } catch (e) {
     console.error("[oauth]", platform, e instanceof NetworkError ? `${e.code} ${e.detail ?? e.message}` : e);
-    return back(`erro=${e instanceof NetworkError && e.code === "scope" ? "permissao" : e instanceof NetworkError && e.code === "no_channel" ? "sem_canal" : "falha"}&rede=${platform}`);
+    const reason: Record<string, string> = { scope: "permissao", no_channel: "sem_canal", no_instagram: "sem_instagram", no_page: "sem_pagina" };
+    return back(`erro=${(e instanceof NetworkError && reason[e.code]) || "falha"}&rede=${platform}`);
   }
 }
