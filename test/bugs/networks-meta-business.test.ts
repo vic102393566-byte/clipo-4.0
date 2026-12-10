@@ -34,6 +34,7 @@ let expiredToken = false;
 let pages: Record<string, unknown>[] = [];
 let me = "asid_ana";
 let exchangeError: Record<string, unknown> | null = null;
+let permissions: { permission: string; status: string }[] | null = null;
 
 function fake() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -53,6 +54,7 @@ function fake() {
       return Response.json({ access_token: "SHORT_USER", token_type: "bearer" });
     }
     if (path.endsWith("/me")) return Response.json({ id: me });
+    if (path.endsWith("/me/permissions")) return permissions ? Response.json({ data: permissions }) : Response.json({ error: { message: "unsupported", code: 100 } }, { status: 400 });
     if (path.endsWith("/me/accounts")) return Response.json({ data: pages });
     if (expiredToken) return Response.json({ error: { message: "Error validating access token", type: "OAuthException", code: 190 } }, { status: 400 });
     if (path.endsWith("/17840000001/media")) return Response.json({ id: "cont1" });
@@ -103,6 +105,7 @@ beforeEach(async () => {
   pages = [igPage, plainPage];
   me = "asid_ana";
   exchangeError = null;
+  permissions = null;
   await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   await setMemberStatus("bia@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   vi.mocked(getSession).mockResolvedValue(ana);
@@ -371,5 +374,72 @@ describe("falha depois da autorização da Meta (retorno ao Clipo)", () => {
     expect(ok.headers.get("location")).toMatch(/conectado=instagram/);
     const again = await oauthRoute(new Request(`http://localhost/api/social/oauth/instagram?code=abc&state=${state}`), { params: Promise.resolve({ platform: "instagram" }) });
     expect(again.headers.get("location")).toMatch(/erro=sessao/);
+  });
+});
+
+describe("descoberta das Páginas e do Instagram vinculado (retorno da Meta)", () => {
+  const admin: Session = { uid: "dono@x.com", email: "dono@x.com", name: "Dono", role: "admin" };
+  const all = ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "public_profile"];
+  const grant = (...names: string[]) => names.map((permission) => ({ permission, status: "granted" }));
+  const asAdmin = async () => {
+    vi.mocked(getSession).mockResolvedValue(admin);
+    await setMemberStatus("dono@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+  };
+  const detail = (location: string) => new URL(location, "http://localhost").searchParams.get("detalhe") ?? "";
+
+  it("Página sem Instagram vinculado (o caso dos logs): o administrador vê as Páginas recebidas e as permissões", async () => {
+    await asAdmin();
+    permissions = grant(...all);
+    pages = [{ id: "pg9", name: "Clipo", access_token: "PT9", tasks: ["CREATE_CONTENT", "MANAGE"] }];
+    const { location } = await connectVia("instagram");
+    expect(location).toMatch(/erro=sem_instagram/);
+    expect(detail(location)).toContain("Páginas recebidas da Meta: 1 — Clipo (pg9, sem Instagram vinculado)");
+    expect(detail(location)).toContain("permissões concedidas: instagram_basic, instagram_content_publish");
+    expect(location).not.toContain("PT9");
+  });
+
+  it("Instagram ligado nas configurações da Página (connected_instagram_account) também é aceito", async () => {
+    pages = [{ id: "pg1", name: "Clipo", access_token: "PAGE_TOKEN_1", tasks: ["CREATE_CONTENT"], connected_instagram_account: { id: "17840000001", username: "clipo.app.4.0" } }];
+    const { location } = await connectVia("instagram");
+    expect(location).toMatch(/conectado=instagram/);
+    const [acc] = await db.list<{ id: string; username: string }>("net-accounts:ana@x.com");
+    expect(acc).toMatchObject({ id: "ig_17840000001", username: "clipo.app.4.0" });
+  });
+
+  it("permissão de publicar no Instagram não concedida: recusa com a lista do que falta", async () => {
+    await asAdmin();
+    permissions = [...grant("instagram_basic", "pages_show_list"), { permission: "instagram_content_publish", status: "declined" }];
+    const { location } = await connectVia("instagram");
+    expect(location).toMatch(/erro=permissao&rede=instagram/);
+    expect(detail(location)).toContain("faltam: instagram_content_publish");
+    expect(await db.list("net-accounts:dono@x.com")).toEqual([]);
+  });
+
+  it("Facebook: guarda a Página (ID, nome e foto), nunca o portfólio; o token é o da Página", async () => {
+    permissions = grant(...all);
+    pages = [{ id: "pg1", name: "Clipo", access_token: "PAGE_TOKEN_1", tasks: ["CREATE_CONTENT"], picture: { data: { url: "https://scontent.example/clipo.jpg" } }, followers_count: 3 }];
+    const { location } = await connectVia("facebook");
+    expect(location).toMatch(/conectado=facebook/);
+    const accs = await db.list<{ id: string; name: string; avatar: string; sealed: string }>("net-accounts:ana@x.com");
+    expect(accs.map((a) => [a.id, a.name, a.avatar])).toEqual([["fb_pg1", "Clipo", "https://scontent.example/clipo.jpg"]]);
+    expect(unseal<{ access: string; pageId: string }>(accs[0].sealed)).toMatchObject({ access: "PAGE_TOKEN_1", pageId: "pg1" });
+    const accounts = (await (await accountsRoute()).json()).accounts;
+    expect(accounts[0]).toMatchObject({ id: "fb_pg1", name: "Clipo", avatar: "https://scontent.example/clipo.jpg" });
+  });
+
+  it("Facebook sem pages_manage_posts: não conta como conectado", async () => {
+    permissions = grant("pages_show_list", "pages_read_engagement");
+    const { location } = await connectVia("facebook");
+    expect(location).toMatch(/erro=permissao&rede=facebook/);
+    expect(await db.list("net-accounts:ana@x.com")).toEqual([]);
+  });
+
+  it("Facebook com Página só de análise (sem criar conteúdo): não conta como conectado; o administrador vê o motivo", async () => {
+    await asAdmin();
+    pages = [{ id: "pg5", name: "Clipo", access_token: "PT5", tasks: ["ANALYZE"] }];
+    const { location } = await connectVia("facebook");
+    expect(location).toMatch(/erro=sem_pagina/);
+    expect(detail(location)).toContain("Clipo (pg5, tarefas: ANALYZE)");
+    expect(await db.list("net-accounts:dono@x.com")).toEqual([]);
   });
 });

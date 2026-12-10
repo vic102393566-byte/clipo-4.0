@@ -190,6 +190,11 @@ export function ConnectionsView() {
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{a.username ? `@${a.username.replace(/^@/, "")}` : a.name}</span>
+                        {a.platform === "facebook" && a.id.startsWith("fb_") && (
+                          <span className="block truncate text-[11px] text-ink-4" data-testid={`page-id-${a.id}`}>
+                            Página do Facebook · ID {a.id.slice(3)}
+                          </span>
+                        )}
                         <span className="block text-[11px] text-ink-4">
                           {a.followers !== null ? `${fmt.compact(a.followers)} seguidores` : "métricas chegam em algumas horas"}
                           {!a.healthy && " · precisa reconectar"}

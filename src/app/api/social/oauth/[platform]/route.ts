@@ -24,7 +24,7 @@ function adminCause(e: unknown) {
       if (err && typeof err === "object") cause = [err.message, err.type, err.code != null ? `código ${err.code}` : "", err.error_subcode ? `subcódigo ${err.error_subcode}` : ""].filter(Boolean).join(" · ");
     } catch {}
   }
-  return cause.replace(/(access_token|client_secret|fb_exchange_token|code)=[^&\s"]+/gi, "$1=…").slice(0, 200);
+  return cause.replace(/(access_token|client_secret|fb_exchange_token|code)=[^&\s"]+/gi, "$1=…").slice(0, 500);
 }
 
 /**

@@ -132,8 +132,32 @@ type Page = {
   tasks?: string[];
   followers_count?: number;
   picture?: { data?: { url?: string } };
-  instagram_business_account?: { id: string; username?: string; name?: string; profile_picture_url?: string; followers_count?: number };
+  instagram_business_account?: IgRef;
+  /** Instagram linked in the Page's settings (same professional account id); fallback when the field above is absent */
+  connected_instagram_account?: IgRef;
 };
+type IgRef = { id: string; username?: string; name?: string; profile_picture_url?: string; followers_count?: number };
+
+/** Permissions the person actually granted (null when Meta does not say: nothing is blocked then). */
+async function grants(t: Tokens, label: string): Promise<{ granted: Set<string>; declined: Set<string> } | null> {
+  const res = await getJson<{ data?: { permission: string; status: string }[] }>(`${FB}/${V()}/me/permissions?access_token=${encodeURIComponent(String(t.user ?? t.access))}`, label).catch(() => null);
+  if (!res?.data?.length) return null;
+  return {
+    granted: new Set(res.data.filter((p) => p.status === "granted").map((p) => p.permission)),
+    declined: new Set(res.data.filter((p) => p.status !== "granted").map((p) => p.permission)),
+  };
+}
+/** What publishing on each network cannot do without (pages_read_engagement is only needed for reading). */
+const REQUIRED = { instagram: ["instagram_basic", "instagram_content_publish", "pages_show_list"], facebook: ["pages_show_list", "pages_manage_posts"] } as const;
+const permsText = (g: { granted: Set<string>; declined: Set<string> } | null) =>
+  g ? `permissões concedidas: ${[...g.granted].join(", ") || "nenhuma"}${g.declined.size ? ` · recusadas: ${[...g.declined].join(", ")}` : ""}` : "permissões: a Meta não informou";
+/** Refuses a connection whose token lacks what publishing needs (only when Meta lists the permissions). */
+function requireGrants(platform: "instagram" | "facebook", g: Awaited<ReturnType<typeof grants>>, label: string) {
+  if (!g) return;
+  const missing = REQUIRED[platform].filter((p) => !g.granted.has(p));
+  if (missing.length)
+    throw new NetworkError(`O ${label} não recebeu as permissões necessárias para publicar. Conecte de novo e mantenha todas as permissões marcadas.`, 403, "scope", `faltam: ${missing.join(", ")} · ${permsText(g)}`);
+}
 
 /** Pages the person authorized, with their own tokens (all pages, following pagination; capped). */
 async function pagesOf(t: Tokens, label: string, fields: string): Promise<Page[]> {
@@ -214,18 +238,25 @@ export const instagram: NetworkProvider = {
 
   async identities(t) {
     if (t.via === "fb") {
-      const pages = await pagesOf(t, "Instagram", "id,name,access_token,tasks,instagram_business_account{id,username,name,profile_picture_url,followers_count}");
-      const linked = pages.filter((p) => p.instagram_business_account && p.access_token && canPost(p));
-      if (!linked.length)
+      const g = await grants(t, "Instagram");
+      requireGrants("instagram", g, "Instagram");
+      const pages = await pagesOf(t, "Instagram", "id,name,access_token,tasks,instagram_business_account{id,username,name,profile_picture_url,followers_count},connected_instagram_account{id,username,name,profile_picture_url,followers_count}");
+      const igOf = (p: Page) => p.instagram_business_account ?? p.connected_instagram_account;
+      const linked = pages.filter((p) => igOf(p) && p.access_token && canPost(p));
+      if (!linked.length) {
+        // for the owner: what Meta actually returned (Page names and ids, permissions), never a token
+        const seen = pages.map((p) => `${p.name} (${p.id}${igOf(p) ? ", Instagram sem permissão de publicar" : ", sem Instagram vinculado"})`).join("; ");
         throw new NetworkError(
           pages.length
-            ? "Nenhuma das Páginas autorizadas tem um Instagram profissional (criador ou empresa) vinculado. Vincule o Instagram à Página no Facebook e conecte de novo."
+            ? "Nenhuma das Páginas autorizadas tem um Instagram profissional (criador ou empresa) vinculado. No Facebook, abra a Página → Configurações → Contas vinculadas → Instagram e conecte a conta; depois conecte de novo aqui, marcando a Página e o Instagram."
             : "Nenhuma Página do Facebook foi autorizada. Na conexão, marque a Página ligada ao seu Instagram profissional.",
           400,
           "no_instagram",
+          `Páginas recebidas da Meta: ${pages.length}${seen ? ` — ${seen}` : ""} · ${permsText(g)}`,
         );
+      }
       return linked.map<Identity>((p) => {
-        const ig = p.instagram_business_account!;
+        const ig = igOf(p)!;
         return { externalId: ig.id, username: ig.username ?? "", name: ig.name ?? ig.username ?? "Instagram", avatar: ig.profile_picture_url ?? null, followers: ig.followers_count ?? null, tokens: pageTokens(t, p.id, p.access_token!) };
       });
     }
@@ -277,9 +308,18 @@ export const facebook: NetworkProvider = {
   exchange: ({ code, redirectUri }) => fbExchange(code, redirectUri, "Facebook"),
 
   async identities(t) {
+    const g = await grants(t, "Facebook");
+    requireGrants("facebook", g, "Facebook");
+    // only Pages (/me/accounts never lists a business portfolio), each with its own token and the right to publish
     const pages = await pagesOf(t, "Facebook", "id,name,access_token,tasks,followers_count,picture{url}");
-    const usable = pages.filter((p) => p.access_token && canPost(p));
-    if (!usable.length) throw new NetworkError("Nenhuma Página do Facebook com permissão de publicar foi autorizada.", 400, "no_page");
+    const usable = pages.filter((p) => p.id && p.access_token && canPost(p));
+    if (!usable.length)
+      throw new NetworkError(
+        "Nenhuma Página do Facebook com permissão de publicar foi autorizada. Conecte de novo e marque a Página na tela da Meta.",
+        400,
+        "no_page",
+        `Páginas recebidas da Meta: ${pages.length}${pages.length ? ` — ${pages.map((p) => `${p.name} (${p.id}, tarefas: ${p.tasks?.join("/") ?? "não informadas"})`).join("; ")}` : ""} · ${permsText(g)}`,
+      );
     // each Page carries its own token (long-lived, no expiry)
     return usable.map<Identity>((p) => ({ externalId: p.id, username: "", name: p.name, avatar: p.picture?.data?.url ?? null, followers: p.followers_count ?? null, tokens: pageTokens(t, p.id, p.access_token!) }));
   },
