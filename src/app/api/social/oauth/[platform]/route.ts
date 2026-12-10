@@ -11,6 +11,23 @@ import { accountLimit } from "@/lib/social-limits";
 export const maxDuration = 60;
 
 /**
+ * Short technical cause for administrators: the network's own error message and codes only.
+ * Never the request (which carries the app secret and the code) and never a token.
+ */
+function adminCause(e: unknown) {
+  const raw = e instanceof NetworkError ? (e.detail ?? e.message) : e instanceof Error ? e.message : "";
+  let cause = raw;
+  const json = raw.indexOf("{");
+  if (json >= 0) {
+    try {
+      const err = (JSON.parse(raw.slice(json)) as { error?: { message?: string; code?: number; error_subcode?: number; type?: string } | string; error_description?: string }).error;
+      if (err && typeof err === "object") cause = [err.message, err.type, err.code != null ? `código ${err.code}` : "", err.error_subcode ? `subcódigo ${err.error_subcode}` : ""].filter(Boolean).join(" · ");
+    } catch {}
+  }
+  return cause.replace(/(access_token|client_secret|fb_exchange_token|code)=[^&\s"]+/gi, "$1=…").slice(0, 200);
+}
+
+/**
  * The network sends the member back here after its official login.
  * Checks: signed single-use state, same member as the session, the plan's limit
  * (again, at the moment of saving) and that the account is not another member's.
@@ -59,7 +76,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ platform: strin
     return back(saved ? `conectado=${platform}` : `erro=nenhuma_conta&rede=${platform}`);
   } catch (e) {
     console.error("[oauth]", platform, e instanceof NetworkError ? `${e.code} ${e.detail ?? e.message}` : e);
-    const reason: Record<string, string> = { scope: "permissao", no_channel: "sem_canal", no_instagram: "sem_instagram", no_page: "sem_pagina" };
-    return back(`erro=${(e instanceof NetworkError && reason[e.code]) || "falha"}&rede=${platform}`);
+    const reason: Record<string, string> = { scope: "permissao", no_channel: "sem_canal", no_instagram: "sem_instagram", no_page: "sem_pagina", app_credentials: "credenciais_app", redirect_mismatch: "retorno", code_invalid: "sessao" };
+    const why = (e instanceof NetworkError && reason[e.code]) || "falha";
+    // the owner sees the network's own reason on screen; members only the Portuguese explanation
+    const extra = session.role === "admin" ? `&detalhe=${encodeURIComponent(adminCause(e))}` : "";
+    return back(`erro=${why}&rede=${platform}${extra}`);
   }
 }

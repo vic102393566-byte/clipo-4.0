@@ -9,7 +9,7 @@
 export type SocialErrorKind = "plano" | "autorizacao" | "configuracao" | "capacidade" | "cobranca" | "rede";
 
 const AUTH = new Set(["reconnect", "forbidden", "scope", "not_professional", "no_page", "access_token_invalid", "scope_not_authorized", "no_token"]);
-const CONFIG = new Set(["not_configured", "provider_auth", "no_key", "url_ownership_unverified", "unaudited_client_can_only_post_to_private_accounts", "privacy_level_option_mismatch"]);
+const CONFIG = new Set(["not_configured", "app_credentials", "redirect_mismatch", "provider_auth", "no_key", "url_ownership_unverified", "unaudited_client_can_only_post_to_private_accounts", "privacy_level_option_mismatch"]);
 const CAPACITY = new Set(["rate_limited", "quota", "spam_risk_too_many_posts", "reached_active_user_cap", "spam_risk_user_banned_from_posting"]);
 
 export function socialErrorKind(code: string | undefined, detail?: string): SocialErrorKind {

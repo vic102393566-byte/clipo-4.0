@@ -33,6 +33,7 @@ let longLived = true;
 let expiredToken = false;
 let pages: Record<string, unknown>[] = [];
 let me = "asid_ana";
+let exchangeError: Record<string, unknown> | null = null;
 
 function fake() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -48,6 +49,7 @@ function fake() {
     if (path.endsWith("/oauth/access_token")) {
       if (url.searchParams.get("grant_type") === "fb_exchange_token")
         return longLived ? Response.json({ access_token: "LONG_USER", expires_in: 5183944 }) : Response.json({ error: { message: "not allowed", code: 100 } }, { status: 400 });
+      if (exchangeError) return Response.json({ error: exchangeError }, { status: 400 });
       return Response.json({ access_token: "SHORT_USER", token_type: "bearer" });
     }
     if (path.endsWith("/me")) return Response.json({ id: me });
@@ -100,6 +102,7 @@ beforeEach(async () => {
   expiredToken = false;
   pages = [igPage, plainPage];
   me = "asid_ana";
+  exchangeError = null;
   await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   await setMemberStatus("bia@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   vi.mocked(getSession).mockResolvedValue(ana);
@@ -318,5 +321,55 @@ describe("deploy sem as variáveis da Meta (causa do \"Conexão indisponível\")
     delete process.env.META_APP_ID;
     const r = await oauthRoute(new Request("http://localhost/api/social/oauth/instagram?code=x&state=y"), { params: Promise.resolve({ platform: "instagram" }) });
     expect(r.headers.get("location")).toMatch(/erro=nao_configurado&rede=instagram/);
+  });
+});
+
+describe("falha depois da autorização da Meta (retorno ao Clipo)", () => {
+  const admin: Session = { uid: "dono@x.com", email: "dono@x.com", name: "Dono", role: "admin" };
+  const secretRefused = { message: "Error validating client secret.", type: "OAuthException", code: 1, fbtrace_id: "A2eaHqUV7j9zpKiGoxp8Jrq" };
+
+  it("chave secreta do app recusada (o erro real dos logs): motivo próprio; o administrador vê a causa, sem chaves nem códigos", async () => {
+    exchangeError = secretRefused;
+    vi.mocked(getSession).mockResolvedValue(admin);
+    await setMemberStatus("dono@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+    for (const platform of ["instagram", "facebook"]) {
+      const { location } = await connectVia(platform);
+      const q = new URL(location, "http://localhost").searchParams;
+      expect(q.get("erro")).toBe("credenciais_app");
+      expect(q.get("rede")).toBe(platform);
+      expect(q.get("detalhe")).toBe("Error validating client secret. · OAuthException · código 1");
+      expect(location).not.toContain(SECRET);
+      expect(location).not.toContain("abc"); // the authorization code
+    }
+    expect(await db.list("net-accounts:dono@x.com")).toEqual([]);
+  });
+
+  it("membro comum: só a explicação em português, sem o detalhe técnico", async () => {
+    exchangeError = secretRefused;
+    const { location } = await connectVia("instagram");
+    expect(location).toMatch(/erro=credenciais_app&rede=instagram$/);
+  });
+
+  it("redirect_uri diferente da cadastrada: motivo próprio", async () => {
+    exchangeError = { message: "Error validating verification code. Please make sure your redirect_uri is identical to the one you used in the OAuth dialog request", type: "OAuthException", code: 100, error_subcode: 36008 };
+    const { location } = await connectVia("facebook");
+    expect(location).toMatch(/erro=retorno&rede=facebook/);
+  });
+
+  it("código já usado ou vencido (voltar e recarregar a página): pede para conectar de novo", async () => {
+    exchangeError = { message: "This authorization code has been used.", type: "OAuthException", code: 100, error_subcode: 36009 };
+    const { location } = await connectVia("instagram");
+    expect(location).toMatch(/erro=sessao/);
+  });
+
+  it("o state não pode ser reaproveitado e não serve para outra rede", async () => {
+    const { url } = (await (await connectRoute(new Request("http://localhost/api/social/connect?platform=instagram"))).json()) as { url: string };
+    const state = encodeURIComponent(new URL(url).searchParams.get("state")!);
+    const other = await oauthRoute(new Request(`http://localhost/api/social/oauth/facebook?code=abc&state=${state}`), { params: Promise.resolve({ platform: "facebook" }) });
+    expect(other.headers.get("location")).toMatch(/erro=sessao/);
+    const ok = await oauthRoute(new Request(`http://localhost/api/social/oauth/instagram?code=abc&state=${state}`), { params: Promise.resolve({ platform: "instagram" }) });
+    expect(ok.headers.get("location")).toMatch(/conectado=instagram/);
+    const again = await oauthRoute(new Request(`http://localhost/api/social/oauth/instagram?code=abc&state=${state}`), { params: Promise.resolve({ platform: "instagram" }) });
+    expect(again.headers.get("location")).toMatch(/erro=sessao/);
   });
 });

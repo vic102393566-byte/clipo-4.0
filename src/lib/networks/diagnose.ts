@@ -112,7 +112,14 @@ async function metaChecks(platform: "facebook" | "instagram", origin: string, f:
   const r = await f(`https://graph.facebook.com/${V}/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "client_credentials" })}`, { cache: "no-store" });
   const j = await json(r);
   const appToken = str(j?.access_token);
-  checks.push(appToken ? { name: "App ID + App secret", state: "ok", detail: "A Meta reconheceu o app." } : { name: "App ID + App secret", state: "erro", detail: `A Meta recusou o app: ${str((j?.error as Record<string, unknown>)?.message) || r.status}` });
+  const refused = str((j?.error as Record<string, unknown>)?.message);
+  checks.push(
+    appToken
+      ? { name: "App ID + App secret", state: "ok", detail: "A Meta reconheceu o par App ID + chave secreta." }
+      : /client secret|app secret/i.test(refused)
+        ? { name: "App ID + App secret", state: "erro", detail: `A Meta recusou a chave secreta para este App ID (${refused}). Copie "Chave secreta do aplicativo" em Configurações do app → Básico do mesmo app cujo ID está em META_APP_ID. Não use a chave secreta do Instagram (caso de uso do Instagram) nem o "Token do cliente". Depois, faça um novo deploy da Preview.` }
+        : { name: "App ID + App secret", state: "erro", detail: `A Meta recusou o app: ${refused || r.status}` },
+  );
   if (appToken) {
     const app = await f(`https://graph.facebook.com/${V}/${id}?fields=name,privacy_policy_url,terms_of_service_url,app_domains&access_token=${encodeURIComponent(appToken)}`, { cache: "no-store" })
       .then(json)

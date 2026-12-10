@@ -59,6 +59,14 @@ async function metaFailure(r: Response, label: string): Promise<NetworkError> {
   } catch {}
   const detail = `${label} HTTP ${r.status} · ${text.slice(0, 400)}`;
   const code = Number(err.code);
+  const msg = err.message ?? "";
+  // Clipo's own setup (owner fixes it in Vercel / the Meta panel), not the member's account
+  if (/client[ _]secret|app secret/i.test(msg) || code === 101)
+    return new NetworkError("A integração do Clipo com a Meta está com a chave do app recusada pela Meta. O administrador precisa corrigir a configuração.", 503, "app_credentials", detail);
+  if (code === 191 || /redirect_uri/i.test(msg))
+    return new NetworkError("O endereço de retorno do Clipo não está autorizado no app da Meta. O administrador precisa corrigir a configuração.", 503, "redirect_mismatch", detail);
+  if (code === 100 && (err.error_subcode === 36007 || err.error_subcode === 36009 || /verification code|authorization code|code has (been used|expired)/i.test(msg)))
+    return new NetworkError("A autorização da Meta expirou ou já foi usada. Conecte de novo.", 400, "code_invalid", detail);
   if (code === 190 || code === 102 || code === 458 || code === 460 || code === 463)
     return new NetworkError(`A autorização do ${label} expirou ou foi removida. Reconecte a conta em Conexões.`, 401, "reconnect", detail, true);
   if (code === 10 || code === 200 || code === 3 || (code >= 200 && code < 300))

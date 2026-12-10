@@ -66,9 +66,15 @@ export function ConnectionsView() {
         nenhuma_conta: `Nenhuma conta do ${net} foi encontrada nessa autorização.`,
         sessao: "A conexão expirou ou foi aberta em outra sessão. Tente de novo.",
         indisponivel: "Essa conexão não está disponível no momento.",
+        credenciais_app: `A Meta recusou a chave do app do Clipo ao concluir a conexão com ${net}. O administrador precisa conferir a chave secreta do app (Configurações do app → Básico) na Vercel.`,
+        retorno: `O endereço de retorno do Clipo não está cadastrado no app da Meta (${net}). O administrador precisa cadastrá-lo nas URIs de redirecionamento.`,
+        falha: `A conexão com ${net} foi autorizada, mas o Clipo não conseguiu concluí-la. Tente de novo em alguns minutos.`,
         nao_configurado: `A conexão oficial com ${net} ainda não está configurada nesta versão do Clipo. O administrador precisa concluir a configuração.`,
       };
-      toast({ title: "Não foi possível conectar", body: why[err] ?? "Tente de novo em alguns minutos.", tone: "error" });
+      // only administrators receive "detalhe" (the network's own reason, without tokens or keys)
+      const detail = search.get("detalhe");
+      const body = why[err] ?? "Tente de novo em alguns minutos.";
+      toast({ title: "Não foi possível conectar", body: detail ? `${body} Detalhe técnico: ${detail}` : body, tone: "error" });
       router.replace("/conexoes");
       return;
     }
