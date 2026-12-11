@@ -101,6 +101,26 @@ export function maskBrDate(v: string) {
   return [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join("/");
 }
 
+/**
+ * Typing help for the 24 h time field. Digits only, with the colon placed as they arrive
+ * ("1830" → "18:30"); a separator the person typed ("9:05", "18h30") is respected, so deleting,
+ * replacing or pasting one digit never wipes the others.
+ */
+export function maskTime(v: string, prev = "") {
+  // Backspace right after the colon removes the colon only; the mask would put it back and the
+  // field would look frozen, so the hour digit before it goes instead ("18:30" → "1:30")
+  const colon = prev.indexOf(":");
+  if (colon > 0 && colon < prev.length - 1 && !/[:hH.]/.test(v) && v === prev.slice(0, colon) + prev.slice(colon + 1)) v = `${prev.slice(0, colon - 1)}:${prev.slice(colon + 1)}`;
+  const sep = /[:hH.]/.exec(v);
+  if (sep) {
+    const h = v.slice(0, sep.index).replace(/\D/g, "").slice(-2);
+    const m = v.slice(sep.index + 1).replace(/\D/g, "").slice(0, 2);
+    return `${h}:${m}`;
+  }
+  const d = v.replace(/\D/g, "").slice(0, 4);
+  return d.length <= 2 ? d : `${d.slice(0, 2)}:${d.slice(2)}`;
+}
+
 /** At least one minute ahead (the server refuses the past). */
 export const isFutureEnough = (d: Date | null, now = Date.now()) => !!d && d.getTime() >= now + 60_000;
 

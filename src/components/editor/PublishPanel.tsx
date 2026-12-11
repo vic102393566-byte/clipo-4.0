@@ -10,7 +10,7 @@ import { buildTimeline } from "@/engine/timing";
 import type { Clip, Project } from "@/engine/types";
 import { COPY_PLATFORMS, LIMITS, type CopyPlatform, type PostCopy } from "@/lib/post-copy";
 import { languageLabel } from "@/engine/language";
-import { agendaHref, brDate, brDateTime, brTime, DEFAULT_TZ, describeWhen, fromFields, isFutureEnough, maskBrDate, parseBrDate, parseTime, quickSlots, zoneLabel } from "@/lib/schedule";
+import { agendaHref, brDate, brDateTime, brTime, DEFAULT_TZ, describeWhen, fromFields, isFutureEnough, maskBrDate, maskTime, parseBrDate, parseTime, quickSlots, zoneLabel } from "@/lib/schedule";
 import { useTimeZone } from "@/lib/useTimeZone";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +82,8 @@ export function PublishPanel({
   const slots = quickSlots(new Date(), tz);
   const whenDate = fromFields(date, time, tz);
   const dateBad = date.length >= 10 && !parseBrDate(date);
-  const timeBad = time.length >= 4 && !parseTime(time);
+  // judged when complete ("18:30" or "9:05"), not while the minutes are still being typed
+  const timeBad = (time.length >= 5 || /:\d{2}$/.test(time)) && !parseTime(time);
   const [privacy, setPrivacy] = useState<string>("");
   const [busy, setBusy] = useState<"ai" | "send" | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -414,7 +415,7 @@ export function PublishPanel({
                 placeholder="HH:MM"
                 maxLength={5}
                 value={time}
-                onChange={(e) => setTime(e.target.value.replace(/[^dh:]/gi, "").slice(0, 5))}
+                onChange={(e) => setTime(maskTime(e.target.value, time))}
                 onBlur={() => {
                   const t = parseTime(time);
                   if (t) setTime(`${String(t.h).padStart(2, "0")}:${String(t.mi).padStart(2, "0")}`);

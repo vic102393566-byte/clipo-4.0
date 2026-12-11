@@ -9,6 +9,7 @@ import {
   fromZoned,
   isFutureEnough,
   maskBrDate,
+  maskTime,
   monthFromParam,
   parseBrDate,
   parseInstant,
@@ -139,5 +140,52 @@ describe("Ver na agenda", () => {
     expect(monthFromParam("2027-13")).toBeNull();
     expect(monthFromParam("x")).toBeNull();
     expect(monthFromParam(null)).toBeNull();
+  });
+});
+
+describe("campo de horário (24 h, HH:MM): digitar, apagar, substituir e colar", () => {
+  // types each character at the end, as a person would, feeding the previous value back
+  const type = (chars: string, from = "") => [...chars].reduce((v, ch) => maskTime(v + ch, v), from);
+
+  it("digitando os quatro números, os dois-pontos aparecem sozinhos", () => {
+    expect(type("1")).toBe("1");
+    expect(type("18")).toBe("18");
+    expect(type("183")).toBe("18:3");
+    expect(type("1830")).toBe("18:30");
+    expect(type("18305")).toBe("18:30"); // never more than HH:MM
+  });
+
+  it("apagar um dígito apaga só ele (o bug apagava os quatro)", () => {
+    expect(maskTime("18:3", "18:30")).toBe("18:3"); // Backspace at the end
+    expect(maskTime("18:", "18:3")).toBe("18:");
+    expect(maskTime("18", "18:")).toBe("18");
+    expect(maskTime("1:30", "18:30")).toBe("1:30"); // the 8 deleted in the middle
+    expect(maskTime("18:0", "18:30")).toBe("18:0"); // the 3 deleted
+  });
+
+  it("Backspace logo depois dos dois-pontos apaga o dígito da hora, sem travar", () => {
+    expect(maskTime("1830", "18:30")).toBe("1:30");
+    expect(parseTime(maskTime("1830", "18:30"))).toEqual({ h: 1, mi: 30 });
+  });
+
+  it("substituir um dígito e digitar de novo", () => {
+    expect(maskTime("19:30", "18:30")).toBe("19:30");
+    expect(type("5", "18:3")).toBe("18:35");
+    expect(maskTime("0", "18:30")).toBe("0"); // everything selected and replaced
+  });
+
+  it("colar em vários formatos", () => {
+    expect(maskTime("1830")).toBe("18:30");
+    expect(maskTime("18:30")).toBe("18:30");
+    expect(maskTime(" 18h30 ")).toBe("18:30");
+    expect(maskTime("9:05")).toBe("9:05");
+    expect(maskTime("18.30")).toBe("18:30");
+    expect(maskTime("abc")).toBe("");
+  });
+
+  it("o resultado continua no fuso e no formato brasileiro", () => {
+    expect(parseTime(maskTime("2359"))).toEqual({ h: 23, mi: 59 });
+    expect(parseTime(maskTime("2400"))).toBeNull();
+    expect(fromFields("24/12/2026", maskTime("1830"), "America/Sao_Paulo")?.toISOString()).toBe("2026-12-24T21:30:00.000Z");
   });
 });
