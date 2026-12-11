@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Instrument_Sans, Instrument_Serif, Spline_Sans_Mono } from "next/font/google";
 import "./globals.css";
+import { PwaRegister } from "@/components/pwa/InstallApp";
 
 const display = Bricolage_Grotesque({
   subsets: ["latin", "latin-ext"],
@@ -40,6 +41,8 @@ export const metadata: Metadata = {
   applicationName: "Clipo",
   appleWebApp: { capable: true, title: "Clipo", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  // the manifest is linked by Next from src/app/manifest.ts; this is the legacy Apple/Android hint
+  other: { "mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
@@ -64,7 +67,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <PwaRegister />
+      </body>
     </html>
   );
 }

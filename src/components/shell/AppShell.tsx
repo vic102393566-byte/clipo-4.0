@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useDragControls } from "motion/react";
 import {
   DotsThreeOutline,
   FilmStrip,
@@ -27,6 +27,7 @@ import type { Role } from "@/lib/jwt";
 import { cn } from "@/lib/utils";
 import { NAV, isActive } from "./nav";
 import { openTour, WelcomeTour } from "./WelcomeTour";
+import { InstallButton } from "@/components/pwa/InstallApp";
 import { hours, timeLeft, useUsage, videoLeft, type Usage } from "./useUsage";
 
 export type ShellUser = { name: string; email: string; avatar?: string; role: Role; cloud?: boolean };
@@ -61,6 +62,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
+  const sheetDrag = useDragControls();
   const [menuOpen, setMenuOpen] = useState(false);
   const immersive = pathname.startsWith("/studio");
   // members get their projects mirrored to the cloud when storage is configured; the demo stays on the device
@@ -159,6 +161,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             <button type="button" onClick={openTour} className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" data-testid="open-tour">
               <Question className="size-[18px]" /> Como usar o Clipo
             </button>
+            <InstallButton className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" />
             <UsageCard />
             <div className="relative flex items-center gap-3 rounded-2xl p-1.5">
               <button type="button" onClick={() => setMenuOpen((o) => !o)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left" aria-expanded={menuOpen} aria-label="Menu da conta">
@@ -200,8 +203,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         </aside>
 
         {/* ---------- tablet rail ---------- */}
-        <aside className="sticky top-0 hidden h-dvh flex-col items-center gap-2 border-r border-line bg-bg-2 py-4 md:flex lg:hidden">
-          <Link href="/dashboard" className="mb-3" aria-label="Clipo — início">
+        {/* scrolls when it does not fit (phone held sideways, split screen on tablets) */}
+        <aside className="sticky top-0 hidden h-dvh flex-col items-center gap-2 overflow-y-auto overscroll-contain border-r border-line bg-bg-2 py-4 [scrollbar-width:none] md:flex lg:hidden [&>*]:shrink-0" aria-label="Menu">
+          <Link href="/dashboard" className="mb-3 shrink-0" aria-label="Clipo — início">
             <LogoMark size={32} />
           </Link>
           <Link href="/criar" className="btn btn-primary btn-icon mb-3" aria-label="Novo projeto">
@@ -231,10 +235,16 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             <button type="button" onClick={openTour} className="btn btn-soft btn-icon" aria-label="Como usar o Clipo" title="Como usar o Clipo">
               <Question className="size-4" />
             </button>
+            <InstallButton compact className="btn btn-soft btn-icon" />
             <button type="button" onClick={toggle} className="btn btn-soft btn-icon" aria-label="Alternar tema">
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
-            <Avatar name={user.name} src={user.avatar} size={36} />
+            <button type="button" onClick={logout} className="btn btn-soft btn-icon" aria-label="Sair" title="Sair">
+              <SignOut className="size-4" />
+            </button>
+            <span className="shrink-0" title={user.email}>
+              <Avatar name={user.name} src={user.avatar} size={36} />
+            </span>
           </div>
         </aside>
 
@@ -308,19 +318,28 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               onClick={() => setMoreOpen(false)}
             />
             <motion.div
-              className="fixed inset-x-0 bottom-0 z-[61] rounded-t-[28px] border-t border-line-2 bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mais opções"
+              // small phones and landscape: the sheet never grows past the screen and scrolls inside
+              className="fixed inset-x-0 bottom-0 z-[61] max-h-[calc(100dvh-0.75rem)] overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-line-2 bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 380, damping: 36 }}
               drag="y"
+              dragListener={false}
+              dragControls={sheetDrag}
               dragConstraints={{ top: 0, bottom: 0 }}
               dragElastic={{ top: 0, bottom: 0.6 }}
               onDragEnd={(_, info) => {
                 if (info.offset.y > 80) setMoreOpen(false);
               }}
             >
-              <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-line-3" />
+              {/* drag the handle down to close; the rest of the sheet scrolls normally */}
+              <div className="-mx-5 -mt-5 mb-1 cursor-grab touch-none px-5 pb-3 pt-5" onPointerDown={(e) => sheetDrag.start(e)}>
+                <div className="mx-auto h-1.5 w-10 rounded-full bg-line-3" />
+              </div>
               <div className="mb-4 flex items-center gap-3">
                 <Avatar name={user.name} src={user.avatar} size={44} />
                 <div className="min-w-0 flex-1">
@@ -362,6 +381,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               >
                 <Question className="size-4" /> Como usar o Clipo
               </button>
+              <InstallButton className="btn btn-soft mt-2 w-full" />
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button type="button" onClick={toggle} className="btn btn-soft">
                   {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />} Tema {theme === "dark" ? "claro" : "escuro"}
