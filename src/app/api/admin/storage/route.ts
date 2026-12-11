@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { headObject, r2Config } from "@/lib/r2";
 import { getSession } from "@/lib/session";
-import { countOps, storageReport, sweepExpired } from "@/lib/storage";
+import { countOps, idleTrialStorage, storageReport, sweepExpired } from "@/lib/storage";
 
 /**
  * Storage monitor for administrators: bytes stored and reserved against the
@@ -13,6 +13,8 @@ export async function GET(req: Request) {
   const session = await getSession();
   if (!session || session.role !== "admin") return NextResponse.json({ error: "Apenas administradores" }, { status: 403 });
   const report = await storageReport();
+  // space held by trials that ended over a week ago (read only; nothing is deleted automatically)
+  const idleTrials = await idleTrialStorage().catch(() => null);
   let check: { ok: boolean; error?: string } | undefined;
   if (new URL(req.url).searchParams.get("check")) {
     const cfg = r2Config();
@@ -27,7 +29,7 @@ export async function GET(req: Request) {
       }
     }
   }
-  return NextResponse.json({ ...report, check }, { headers: { "cache-control": "no-store" } });
+  return NextResponse.json({ ...report, idleTrials, check }, { headers: { "cache-control": "no-store" } });
 }
 
 /** Admin-triggered cleanup of abandoned uploads (same as the daily job). */

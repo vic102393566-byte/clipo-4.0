@@ -247,3 +247,26 @@ async function maybeAlert(total: number) {
   await db.put(OPS, o.month, o);
   console.warn(`[clipo] armazenamento R2 em ${Math.round(share * 100)}% do limite de segurança`);
 }
+
+/**
+ * Space still held by free trials that ended more than a week ago (members who did not subscribe).
+ * Read only: nothing is deleted automatically, the administrator decides (see the admin panel).
+ */
+export async function idleTrialStorage(now = Date.now(), graceMs = 7 * 86_400_000) {
+  const { getMember, getUser } = await import("./members");
+  const { trialState } = await import("./trial");
+  const objects = await db.list<StoredObject>(OBJ, BIG);
+  const byUid = new Map<string, number>();
+  for (const o of objects) byUid.set(o.uid, (byUid.get(o.uid) ?? 0) + (o.size || 0));
+  let members = 0;
+  let bytes = 0;
+  for (const [uid, size] of byUid) {
+    const user = await getUser(uid).catch(() => null);
+    const m = await getMember(user?.email ?? uid).catch(() => null);
+    const t = trialState(m, now);
+    if (!t?.expired || now - Date.parse(t.endsAt) < graceMs) continue;
+    members++;
+    bytes += size;
+  }
+  return { members, bytes };
+}

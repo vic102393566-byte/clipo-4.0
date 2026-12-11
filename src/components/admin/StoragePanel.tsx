@@ -13,6 +13,7 @@ type Report = {
   level: string;
   ops: { month: string; classA: number; classB: number; classAShare: number; classBShare: number; level: string; note: string };
   check?: { ok: boolean; error?: string };
+  idleTrials?: { members: number; bytes: number } | null;
 };
 
 const gb = (b: number) => `${(b / 1024 ** 3).toFixed(2)} GB`;
@@ -68,6 +69,11 @@ export function StoragePanel() {
             </p>
             <p className="text-xs text-ink-4">{r.ops.note}</p>
           </div>
+          {r.idleTrials && r.idleTrials.members > 0 && (
+            <p className="text-xs text-ink-3 sm:col-span-3" data-testid="idle-trials">
+              {gb(r.idleTrials.bytes)} ainda ocupados por {r.idleTrials.members} {r.idleTrials.members === 1 ? "teste grátis encerrado" : "testes grátis encerrados"} há mais de 7 dias, sem assinatura. Nada é apagado automaticamente.
+            </p>
+          )}
           {r.check && (
             <p className={`sm:col-span-3 ${r.check.ok ? "text-emerald-500" : "text-red-500"}`}>
               {r.check.ok ? "Conexão com o R2 funcionando." : `Conexão com o R2 falhou: ${r.check.error}`}

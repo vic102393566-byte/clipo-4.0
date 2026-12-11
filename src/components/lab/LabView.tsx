@@ -94,7 +94,10 @@ function LiveLab() {
             Cada post publicado pelo Clipo guarda o tipo de gancho, a duração e o estilo de legenda. Aqui eles são comparados com a sua própria mediana na mesma rede — com os números reais das redes.
           </p>
           <p className="mt-3 text-xs text-ink-4">
-            <span className="font-semibold text-mint">Métricas reais</span> vêm das redes (via Zernio). Barras com menos de 3 posts são indicativas, não conclusões. A nota dos cortes é uma estimativa do Clipo e não entra aqui.
+            <span className="font-semibold text-mint">Métricas reais</span> vêm das redes. Barras com menos de 3 posts são indicativas, não conclusões. A nota dos cortes é uma estimativa do Clipo e não entra aqui.
+          </p>
+          <p className="mt-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs text-ink-3" data-testid="lab-beta-note">
+            <span className="font-semibold text-ink-2">Beta:</span> as publicações feitas pelas integrações oficiais (YouTube, Instagram e Facebook) ainda não trazem métricas para o Laboratório. A leitura dessas métricas está em desenvolvimento; até lá, os gráficos aparecem só para contas com métricas disponíveis.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
