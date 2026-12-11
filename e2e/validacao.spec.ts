@@ -78,3 +78,35 @@ test.describe("retorno da Cakto depois da compra", () => {
     await expect(page.getByText("Enviamos um código de 6 dígitos")).toBeVisible();
   });
 });
+
+test.describe("tutorial de boas-vindas", () => {
+  test("aparece no primeiro acesso, avança, volta, pula, não reaparece e reabre pelo botão", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+    await signIn(ctx, ADMIN, "admin");
+    const page = await ctx.newPage();
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    const tour = page.getByTestId("welcome-tour");
+    await expect(tour).toBeVisible();
+    await expect(tour.getByText("1 de 8")).toBeVisible();
+    await expect(tour.getByRole("heading", { name: "Crie um projeto e envie seu vídeo" })).toBeVisible();
+    await tour.getByRole("button", { name: "Avançar" }).click();
+    await expect(tour.getByRole("heading", { name: "Gere cortes inteligentes" })).toBeVisible();
+    await tour.getByRole("button", { name: "Voltar" }).click();
+    await expect(tour.getByText("1 de 8")).toBeVisible();
+    await tour.getByRole("button", { name: "Pular" }).click();
+    await expect(tour).toBeHidden();
+
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("welcome-tour")).toHaveCount(0);
+
+    await page.getByTestId("open-tour").click();
+    await expect(tour).toBeVisible();
+    for (let i = 0; i < 7; i++) await tour.getByRole("button", { name: "Avançar" }).click();
+    await expect(tour.getByRole("heading", { name: "Teste grátis de 24 horas" })).toBeVisible();
+    await expect(tour.getByText(/2 horas de vídeo/)).toBeVisible();
+    await tour.getByRole("button", { name: "Começar a usar" }).click();
+    await expect(tour).toBeHidden();
+    await ctx.close();
+  });
+});

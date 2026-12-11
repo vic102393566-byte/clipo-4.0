@@ -22,7 +22,6 @@ import {
 } from "@phosphor-icons/react";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { useProjects } from "@/components/projects/useProjects";
-import { Tour } from "./Tour";
 import { LineChart } from "@/components/charts/LineChart";
 import { RelBars } from "@/components/charts/RelBars";
 import { Sparkline } from "@/components/charts/Sparkline";
@@ -172,7 +171,6 @@ function DashboardInner({ firstName }: { firstName: string }) {
       </motion.div>
 
       <RecentProjects />
-      <Tour />
 
       {/* KPI row */}
       <motion.section variants={stagger} className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label="Indicadores">
@@ -596,7 +594,6 @@ function LiveDashboard({ firstName }: { firstName: string }) {
         <Checklist connected={connected} />
       </motion.div>
       <RecentProjects />
-      <Tour />
       <ClipoStats />
 
       {state.status === "loading" && (

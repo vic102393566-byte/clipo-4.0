@@ -11,6 +11,7 @@ import {
   House,
   Moon,
   Plus,
+  Question,
   SignOut,
   SquaresFour,
   Sun,
@@ -25,6 +26,7 @@ import { setCloudEnabled } from "@/engine/cloud";
 import type { Role } from "@/lib/jwt";
 import { cn } from "@/lib/utils";
 import { NAV, isActive } from "./nav";
+import { openTour, WelcomeTour } from "./WelcomeTour";
 import { hours, timeLeft, useUsage, videoLeft, type Usage } from "./useUsage";
 
 export type ShellUser = { name: string; email: string; avatar?: string; role: Role; cloud?: boolean };
@@ -154,6 +156,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           </nav>
 
           <div className="space-y-3 border-t border-line p-4">
+            <button type="button" onClick={openTour} className="flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" data-testid="open-tour">
+              <Question className="size-[18px]" /> Como usar o Clipo
+            </button>
             <UsageCard />
             <div className="relative flex items-center gap-3 rounded-2xl p-1.5">
               <button type="button" onClick={() => setMenuOpen((o) => !o)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left" aria-expanded={menuOpen} aria-label="Menu da conta">
@@ -223,6 +228,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             );
           })}
           <div className="mt-auto flex flex-col items-center gap-2">
+            <button type="button" onClick={openTour} className="btn btn-soft btn-icon" aria-label="Como usar o Clipo" title="Como usar o Clipo">
+              <Question className="size-4" />
+            </button>
             <button type="button" onClick={toggle} className="btn btn-soft btn-icon" aria-label="Alternar tema">
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
@@ -344,7 +352,17 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                     );
                   })}
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  openTour();
+                }}
+                className="btn btn-soft mt-4 w-full"
+              >
+                <Question className="size-4" /> Como usar o Clipo
+              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <button type="button" onClick={toggle} className="btn btn-soft">
                   {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />} Tema {theme === "dark" ? "claro" : "escuro"}
                 </button>
@@ -356,6 +374,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           </>
         )}
       </AnimatePresence>
+      <WelcomeTour email={user.email} />
     </ToastProvider>
   );
 }
