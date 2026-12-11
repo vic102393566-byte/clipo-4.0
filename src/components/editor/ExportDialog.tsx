@@ -9,6 +9,7 @@ import { CheckCircle, CloudCheck, CloudArrowUp, DownloadSimple, Export, ShareNet
 import type { CaptionFont } from "@/engine/captions";
 import { cloudEnabled, resolveCloudUrl, uploadToCloud } from "@/engine/cloud";
 import { exportClip, fileNameFor, type ExportQuality } from "@/engine/export";
+import { keepScreenOn } from "@/lib/device";
 import { renderIsCurrent, renderSignature } from "@/engine/renderCache";
 import { getFile } from "@/engine/store";
 import type { Clip, Project } from "@/engine/types";
@@ -46,6 +47,9 @@ export function ExportDialog({
   const [eta, setEta] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; blob: Blob } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // the screen stays on while the video is generated: on phones a locked screen or another app pauses
+  // the page and the export stops
+  useEffect(() => (state === "running" ? keepScreenOn() : undefined), [state]);
   const [cloud, setCloud] = useState<{ status: "off" | "uploading" | "done" | "error"; progress: number; url?: string; error?: string }>({ status: "off", progress: 0 });
   const abortRef = useRef<AbortController | null>(null);
   const started = useRef(0);
@@ -235,6 +239,7 @@ export function ExportDialog({
                   <motion.div className="h-full rounded-full bg-gradient-to-r from-accent to-butter" animate={{ width: `${Math.max(3, progress * 100)}%` }} />
                 </div>
                 <p className="mt-2 text-xs text-ink-4">{eta !== null ? `cerca de ${Math.ceil(eta)} s restantes` : "calculando…"}</p>
+                <p className="mt-1 text-xs text-ink-4">No celular, mantenha o Clipo aberto na tela até terminar.</p>
                 <button type="button" onClick={() => abortRef.current?.abort()} className="btn btn-ghost btn-sm mt-5">
                   Cancelar
                 </button>

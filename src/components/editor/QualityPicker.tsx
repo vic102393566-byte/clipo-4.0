@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { deviceMemoryGb } from "@/lib/device";
 import { Lock } from "@phosphor-icons/react";
 import { useUsage } from "@/components/shell/useUsage";
 import { canExportAt } from "@/engine/export";
@@ -41,7 +42,8 @@ export function useQualityOptions(project: Project, clip: Clip) {
   }, [clip.edits.format]);
 
   const options = useMemo<QualityOption[]>(() => {
-    const mem = typeof navigator !== "undefined" ? ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) : 8;
+    // Safari does not report memory: iPhone/iPad count as low-memory for 4K (the tab would be closed)
+    const mem = typeof navigator !== "undefined" ? deviceMemoryGb(navigator as Navigator & { deviceMemory?: number }) : 8;
     return QUALITIES.map((q) => {
       let reason: string | null = null;
       if (qualityRank(q) > qualityRank(max)) reason = `Disponível no plano ${PLAN_FOR[q]}`;

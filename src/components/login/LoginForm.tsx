@@ -2,6 +2,7 @@
 
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { preconnect } from "react-dom";
 import { ArrowRight, Sparkle, WarningCircle, WhatsappLogo } from "@phosphor-icons/react";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,8 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
   const [loading, setLoading] = useState<null | "email" | "code" | "google" | "demo">(null);
   const [error, setError] = useState<string | null>(notice ?? null);
   const [googleReady, setGoogleReady] = useState(false);
+  // full-screen "Entrando…" while the browser opens the app (a cold server can take a few seconds)
+  const [entering, setEntering] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
   const trialRef = useRef(false);
   useEffect(() => {
@@ -55,6 +58,7 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
 
   const finish = useCallback(
     (redirect: string) => {
+      setEntering(true);
       window.location.assign(safeNextPath(next, redirect));
     },
     [next],
@@ -66,11 +70,18 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
       setLoading("google");
       setError(null);
       setGoogleTrial(null);
+      // a lost or very slow connection must not leave "Verificando sua conta…" forever
       const r = await fetch(trialRef.current ? "/api/trial/google" : "/api/auth/google", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ credential: resp.credential }),
-      });
+        signal: AbortSignal.timeout(30_000),
+      }).catch(() => null);
+      if (!r) {
+        setError("A conexão demorou demais para responder. Verifique a internet e toque em “Continuar com o Google” de novo.");
+        setLoading(null);
+        return;
+      }
       const data = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string; status?: string | null; email?: string };
       if (data.ok && data.redirect) return finish(data.redirect);
       const noSubscription = r.status === 403 && data.status === null;
@@ -117,6 +128,12 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
   useEffect(() => {
     if (window.google) renderGoogle();
   }, [renderGoogle]);
+
+  // the Google button and sign-in window load faster with the connection already open
+  if (googleClientId) {
+    preconnect("https://accounts.google.com");
+    preconnect("https://www.gstatic.com");
+  }
 
   async function requestCode(e?: React.FormEvent) {
     e?.preventDefault();
@@ -175,6 +192,15 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
 
   return (
     <div className="w-full">
+      {entering && (
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-bg px-6 text-center" role="status" aria-live="polite" data-testid="login-entering">
+          <div>
+            <span className="mx-auto block size-10 animate-spin rounded-full border-4 border-line-2 border-t-accent" />
+            <p className="mt-4 font-semibold">Entrando no Clipo…</p>
+            <p className="mt-1 text-sm text-ink-3">Na primeira vez do dia, isso pode levar alguns segundos. Não feche esta tela.</p>
+          </div>
+        </div>
+      )}
       {googleClientId ? (
         <>
           <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={renderGoogle} />
