@@ -549,6 +549,9 @@ function LiveDashboard({ firstName }: { firstName: string }) {
   const state = useSocialAnalytics(period);
   const data = state.status === "ready" ? state.data : null;
   const connected = (data?.accounts.length ?? 0) > 0;
+  // accounts connected through the official integrations (YouTube, Instagram, Facebook...) do not read
+  // metrics yet: only the aggregator ones do. Say so instead of showing zeros as if they were real.
+  const official = (data?.accounts ?? []).filter((a) => (a as { provider?: string }).provider === "official").length;
 
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
@@ -622,6 +625,14 @@ function LiveDashboard({ firstName }: { firstName: string }) {
           <Link href="/conexoes" className="btn btn-primary">
             <PlugsConnected className="size-4" /> Conectar redes
           </Link>
+        </motion.div>
+      )}
+      {data && official > 0 && (
+        <motion.div variants={rise} className="mt-6 rounded-2xl border border-line bg-surface-2 p-4 text-sm text-ink-2" data-testid="official-metrics-note">
+          <span className="font-semibold">Beta:</span>{" "}
+          {official === data.accounts.length
+            ? "suas contas foram conectadas pela integração oficial, que ainda não traz métricas para o painel. A publicação e o agendamento funcionam normalmente; os números aparecem aqui quando a leitura de métricas for liberada."
+            : `${official} ${official === 1 ? "conta conectada" : "contas conectadas"} pela integração oficial ainda não ${official === 1 ? "traz" : "trazem"} métricas: os números abaixo são só das demais contas.`}
         </motion.div>
       )}
       {data && connected && <LiveBody data={data} period={period} />}
