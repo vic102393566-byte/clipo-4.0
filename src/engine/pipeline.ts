@@ -11,6 +11,7 @@ import { expectedLanguage, languageLabel, languageNotice, needsTranslation, tran
 import { translateProject } from "./translate";
 import { extractAudio, keepAudioTrack, listAudioTracks, poster, probe } from "./media";
 import { defaultEdits } from "./presets";
+import { keepsOriginal, originalCandidate, originalEdits } from "./editModes";
 import { totalOf } from "./scoring";
 import { getProject, persistStorage, saveFile, saveProject } from "./store";
 import { transcribeLocally } from "./localTranscribe";
@@ -168,8 +169,15 @@ export async function processVideo(
     project.fillers = [...new Set([...detectFillers(project.words), ...detectStutters(project.words)])].sort((a, b) => a - b);
     project.retakes = settings.removeRetakes ? detectRetakes(sentences(project.words)) : [];
     const hasWords = project.words.length > 0;
-    let candidates: (Candidate & { hookLine?: string })[] =
-      settings.wholeVideo && hasWords
+    // everything that cuts or adds is off: the original, whole (engine/editModes.ts)
+    const original = keepsOriginal(settings);
+    if (original) {
+      project.retakes = [];
+      project.notices = [...(project.notices ?? []), "Cortes, silêncios, legendas e efeitos desligados: o vídeo foi mantido inteiro, com a duração original."];
+    }
+    let candidates: (Candidate & { hookLine?: string })[] = original
+      ? [originalCandidate(info.duration, project.name, project.words)]
+      : settings.wholeVideo && hasWords
         ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage })
         : hasWords
           ? findClips({
@@ -188,11 +196,11 @@ export async function processVideo(
 
     // a video shorter than the category's minimum (or with no span of the right length) still
     // gets clips: the whole speech, split on sentences, instead of an empty project
-    if (!candidates.length && hasWords)
+    if (!original && !candidates.length && hasWords)
       candidates = splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage });
 
     // the AI reads every candidate and scores it; the rules keep pace and duration honest
-    if (settings.useAI && hasWords) {
+    if (settings.useAI && hasWords && !original) {
       onProgress({ stage: "hooks", progress: 0.45, detail: "a IA está lendo cada corte" });
       const ai = await reviewWithAI(candidates, project.detectedLanguage ?? undefined).catch((e) => {
         console.warn("AI review failed", e);
@@ -204,14 +212,15 @@ export async function processVideo(
       }
     }
     // a manual number is a ceiling; "Automático" (0) keeps only the clips that hold up on their own
-    if (!settings.wholeVideo) candidates = selectClips(candidates, settings.maxClips, info.duration);
+    if (!settings.wholeVideo && !original) candidates = selectClips(candidates, settings.maxClips, info.duration);
 
     // automatic music only over a clean voice: never a second track over the original's music/game/crowd,
     // and not when the speech is too dense to tell (the creator can still pick a track)
     const background = backgroundOf(project.energy, project.words);
     const bed = background !== "clean";
     project.clips = candidates.map((c, i) => {
-      const edits = defaultEdits({ ...settings }, c.hookLine || c.title);
+      const made = defaultEdits({ ...settings }, c.hookLine || c.title);
+      const edits = original ? originalEdits(made) : made;
       // new projects: pause cuts never go through a word (older projects keep their timeline)
       edits.speechGuard = true;
       // music or a band under this stretch of speech: only long pauses go, so the bed does not skip at every cut
