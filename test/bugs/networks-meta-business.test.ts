@@ -6,7 +6,8 @@ vi.mock("@/lib/env", async () => ({ env: (await import("../helpers/env")).testEn
 vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn() }));
 
 import { GET as cronSocial } from "@/app/api/cron/social/route";
-import { GET as accountsRoute } from "@/app/api/social/accounts/route";
+import { DELETE as disconnectRoute, GET as accountsRoute } from "@/app/api/social/accounts/route";
+import { DELETE as deletePostRoute, GET as postsRoute } from "@/app/api/social/posts/route";
 import { GET as connectRoute } from "@/app/api/social/connect/route";
 import { GET as deletionStatus, POST as deletionRoute } from "@/app/api/social/meta/deletion/route";
 import { GET as oauthRoute } from "@/app/api/social/oauth/[platform]/route";
@@ -35,6 +36,8 @@ let pages: Record<string, unknown>[] = [];
 let me = "asid_ana";
 let exchangeError: Record<string, unknown> | null = null;
 let permissions: { permission: string; status: string }[] | null = null;
+let mediaRefusals = 0;
+let workerUp = true;
 
 function fake() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -44,6 +47,7 @@ function fake() {
     calls.push({ method: req.method, url, headers: req.headers, body });
     const h = url.hostname;
     const path = url.pathname;
+    if (h === "agendador.example") return workerUp && path === "/agendar" && req.headers.get("authorization") === "Bearer c" ? Response.json({ ok: true }) : new Response("fora", { status: 503 });
     if (h === "zernio.com" && url.pathname.includes("/connect/")) return Response.json({ error: "Payment method required" }, { status: 402 });
     if (h === "zernio.com") return Response.json({ accounts: [], profiles: [{ _id: "zp1", name: "x" }], profile: { _id: "zp1" }, authUrl: "https://zernio.com/auth" });
     if (h !== "graph.facebook.com" && h !== "rupload.facebook.com") return Response.json({}, { status: 404 });
@@ -57,7 +61,13 @@ function fake() {
     if (path.endsWith("/me/permissions")) return permissions ? Response.json({ data: permissions }) : Response.json({ error: { message: "unsupported", code: 100 } }, { status: 400 });
     if (path.endsWith("/me/accounts")) return Response.json({ data: pages });
     if (expiredToken) return Response.json({ error: { message: "Error validating access token", type: "OAuthException", code: 190 } }, { status: 400 });
-    if (path.endsWith("/17840000001/media")) return Response.json({ id: "cont1" });
+    if (/\/1784\w+\/media$/.test(path)) {
+      if (mediaRefusals > 0) {
+        mediaRefusals--;
+        return Response.json({ error: { message: "Application request limit reached", type: "OAuthException", code: 4 } }, { status: 400 });
+      }
+      return Response.json({ id: "cont1" });
+    }
     if (path.endsWith("/cont1")) return Response.json({ status_code: igStatus });
     if (path.endsWith("/media_publish")) return Response.json({ id: "media9" });
     if (path.endsWith("/media9")) return Response.json({ permalink: "https://www.instagram.com/reel/xyz/" });
@@ -106,6 +116,8 @@ beforeEach(async () => {
   me = "asid_ana";
   exchangeError = null;
   permissions = null;
+  mediaRefusals = 0;
+  workerUp = true;
   await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   await setMemberStatus("bia@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   vi.mocked(getSession).mockResolvedValue(ana);
@@ -113,7 +125,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const k of ["SOCIAL_DIRECT", "META_APP_ID", "META_APP_SECRET", "META_LOGIN_CONFIG_ID", "META_IG_CONFIG_ID", "INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET", "SOCIAL_SCHEDULER", "CRON_SECRET"]) delete process.env[k];
+  for (const k of ["SOCIAL_SCHEDULER_URL", "SOCIAL_DIRECT", "META_APP_ID", "META_APP_SECRET", "META_LOGIN_CONFIG_ID", "META_IG_CONFIG_ID", "INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET", "SOCIAL_SCHEDULER", "CRON_SECRET"]) delete process.env[k];
 });
 
 describe("Instagram pelo Login do Facebook para Empresas (config_id)", () => {
@@ -441,5 +453,229 @@ describe("descoberta das Páginas e do Instagram vinculado (retorno da Meta)", (
     expect(location).toMatch(/erro=sem_pagina/);
     expect(detail(location)).toContain("Clipo (pg5, tarefas: ANALYZE)");
     expect(await db.list("net-accounts:dono@x.com")).toEqual([]);
+  });
+});
+
+describe("agendamento automático (navegador fechado)", () => {
+  const cron = (auth = "Bearer c") => cronSocial(new Request("http://localhost/api/cron/social", { headers: { authorization: auth } }));
+  const count = (suffix: string) => calls.filter((c) => c.url.pathname.endsWith(suffix)).length;
+  const ig = [{ platform: "instagram", accountId: "ig_17840000001" }];
+  const at = (ms: number) => vi.spyOn(Date, "now").mockReturnValue(ms);
+  const T0 = Date.parse("2026-12-24T12:00:00Z");
+
+  beforeEach(() => {
+    process.env.CRON_SECRET = "c";
+    delete process.env.SOCIAL_SCHEDULER;
+  });
+
+  it("sem agendador funcionando, o Clipo não aceita um horário que ninguém vai cumprir (o administrador vê o motivo)", async () => {
+    await connectVia("instagram");
+    vi.mocked(getSession).mockResolvedValue({ uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "admin" });
+    const r = await publish(ig, { scheduledFor: new Date(Date.now() + 3600_000).toISOString() });
+    const j = await r.json();
+    expect(r.status).toBe(400);
+    expect(j.error).toMatch(/agendamento automático no Instagram ainda não está ativo/);
+    expect(j.detail).toMatch(/Cloudflare Worker/);
+  });
+
+  it("chamada sem o segredo não liga o agendador", async () => {
+    expect((await cron("Bearer errado")).status).toBe(401);
+    await connectVia("instagram");
+    expect((await publish(ig, { scheduledFor: new Date(Date.now() + 3600_000).toISOString() })).status).toBe(400);
+  });
+
+  it("o agendador externo liga o agendamento; na hora marcada (no fuso de Brasília) publica uma vez só, sem ninguém com o Clipo aberto", async () => {
+    at(T0);
+    await connectVia("instagram");
+    expect((await cron()).status).toBe(200); // the Worker beat
+    const r = await publish(ig, { scheduledFor: "2026-12-24T18:30:00-03:00" });
+    expect(r.status).toBe(200);
+    const [post] = await db.list<{ scheduledFor: string }>("net-posts:ana@x.com");
+    expect(post.scheduledFor).toBe("2026-12-24T21:30:00.000Z");
+    at(Date.parse("2026-12-24T21:25:00Z"));
+    await cron();
+    expect(count("/media_publish")).toBe(0); // not yet
+    at(Date.parse("2026-12-24T21:30:30Z"));
+    await Promise.all([cron(), cron()]);
+    await cron();
+    expect(count("/17840000001/media")).toBe(1);
+    expect(count("/media_publish")).toBe(1);
+  });
+
+  it("se o agendador parar por mais de 30 minutos, o agendamento volta a ser recusado", async () => {
+    at(T0);
+    await connectVia("instagram");
+    await cron();
+    at(T0 + 31 * 60_000);
+    expect((await publish(ig, { scheduledFor: new Date(T0 + 3 * 3600_000).toISOString() })).status).toBe(400);
+  });
+
+  it("SOCIAL_SCHEDULER=0 desliga mesmo com o agendador chamando", async () => {
+    process.env.SOCIAL_SCHEDULER = "0";
+    await connectVia("instagram");
+    await cron();
+    expect((await publish(ig, { scheduledFor: new Date(Date.now() + 3600_000).toISOString() })).status).toBe(400);
+  });
+
+  it("limite temporário da Meta: tenta de novo sozinho mais tarde, sem publicar duas vezes", async () => {
+    at(T0);
+    await connectVia("instagram");
+    await cron();
+    await publish(ig, { scheduledFor: new Date(T0 + 3600_000).toISOString() });
+    mediaRefusals = 1;
+    at(T0 + 3600_000 + 1000);
+    await cron();
+    let [post] = await db.list<{ targets: { state: string; attempts?: number; retryAt?: string; error?: string }[] }>("net-posts:ana@x.com");
+    expect(post.targets[0]).toMatchObject({ state: "queued", attempts: 1 });
+    expect(post.targets[0].error).toMatch(/Nova tentativa automática em 10 minutos/);
+    at(T0 + 3600_000 + 5 * 60_000);
+    await cron();
+    expect(count("/media_publish")).toBe(0); // waits for retryAt
+    at(T0 + 3600_000 + 11 * 60_000);
+    await cron();
+    await cron();
+    [post] = await db.list("net-posts:ana@x.com");
+    expect(post.targets[0].state).toBe("published");
+    expect(count("/media_publish")).toBe(1);
+  });
+
+  it("post atrasado mais de 6 horas (agendador parado) não sai de surpresa: falha com explicação", async () => {
+    at(T0);
+    await connectVia("instagram");
+    await cron();
+    await publish(ig, { scheduledFor: new Date(T0 + 3600_000).toISOString() });
+    at(T0 + 3600_000 + 7 * 3600_000);
+    await cron();
+    expect(count("/17840000001/media")).toBe(0);
+    const [post] = await db.list<{ targets: { state: string; error?: string }[] }>("net-posts:ana@x.com");
+    expect(post.targets[0]).toMatchObject({ state: "failed" });
+    expect(post.targets[0].error).toMatch(/agendador do Clipo estava parado/);
+  });
+
+  it("Facebook agenda direto no Facebook (sem depender do agendador), com o horário certo", async () => {
+    await connectVia("facebook");
+    const when = new Date(Date.now() + 2 * 3600_000);
+    expect((await publish([{ platform: "facebook", accountId: "fb_pg1" }], { scheduledFor: when.toISOString() })).status).toBe(200);
+    const finish = calls.find((c) => c.url.pathname.endsWith("/video_reels") && new URLSearchParams(c.body).get("upload_phase") === "finish")!;
+    const q = new URLSearchParams(finish.body);
+    expect(q.get("video_state")).toBe("SCHEDULED");
+    expect(q.get("scheduled_publish_time")).toBe(String(Math.floor(when.getTime() / 1000)));
+    const [post] = await db.list<{ targets: { state: string }[] }>("net-posts:ana@x.com");
+    expect(post.targets[0].state).toBe("scheduled");
+  });
+});
+
+describe("agendamento com o Worker gratuito da Cloudflare", () => {
+  const ig = [{ platform: "instagram", accountId: "ig_17840000001" }];
+  const cron = () => cronSocial(new Request("http://localhost/api/cron/social", { headers: { authorization: "Bearer c" } }));
+  beforeEach(() => {
+    process.env.CRON_SECRET = "c";
+    process.env.SOCIAL_SCHEDULER_URL = "https://agendador.example/";
+    delete process.env.SOCIAL_SCHEDULER;
+  });
+
+  it("o Clipo avisa o horário ao Worker e só aceita o agendamento depois da confirmação", async () => {
+    await connectVia("instagram");
+    const when = new Date(Date.now() + 3 * 3600_000).toISOString();
+    expect((await publish(ig, { scheduledFor: when })).status).toBe(200);
+    const reg = calls.find((c) => c.url.hostname === "agendador.example")!;
+    expect(reg.url.pathname).toBe("/agendar");
+    expect(JSON.parse(reg.body)).toEqual({ at: when });
+    expect(reg.body).not.toMatch(/token|caption|Legenda/i); // only a time leaves the Clipo
+  });
+
+  it("Worker fora do ar: o agendamento é recusado (nunca fica um post sem quem o envie)", async () => {
+    workerUp = false;
+    await connectVia("instagram");
+    const r = await publish(ig, { scheduledFor: new Date(Date.now() + 3600_000).toISOString() });
+    expect(r.status).toBe(400);
+    expect(await db.list("net-posts:ana@x.com")).toEqual([]);
+  });
+
+  it("a resposta do cron diz ao Worker quando voltar; sem nada pendente, nenhum horário", async () => {
+    const T = Date.parse("2026-12-24T12:00:00Z");
+    vi.spyOn(Date, "now").mockReturnValue(T);
+    await connectVia("instagram");
+    await publish(ig, { scheduledFor: "2026-12-24T18:30:00-03:00" });
+    expect((await (await cron()).json()).next).toBe("2026-12-24T21:30:00.000Z");
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-24T21:30:10Z"));
+    const j = await (await cron()).json();
+    expect(j).toMatchObject({ due: 1, next: null });
+    expect(calls.filter((c) => c.url.pathname.endsWith("/media_publish"))).toHaveLength(1);
+  });
+
+  it("publicar agora não depende do agendador", async () => {
+    workerUp = false;
+    await connectVia("instagram");
+    expect((await publish(ig)).status).toBe(200);
+  });
+});
+
+describe("vários clientes: cada um só vê e usa as próprias contas", () => {
+  const anaPage = { id: "pgA", name: "Loja da Ana", access_token: "TOKEN_ANA", tasks: ["CREATE_CONTENT"], instagram_business_account: { id: "1784000000A", username: "ana.loja" } };
+  const biaPage = { id: "pgB", name: "Estúdio da Bia", access_token: "TOKEN_BIA", tasks: ["CREATE_CONTENT"], instagram_business_account: { id: "1784000000B", username: "bia.estudio" } };
+  const as = (who: Session, page: typeof anaPage, asid: string) => {
+    vi.mocked(getSession).mockResolvedValue(who);
+    pages = [page];
+    me = asid;
+  };
+
+  beforeEach(async () => {
+    as(ana, anaPage, "asid_ana");
+    await connectVia("instagram");
+    await connectVia("facebook");
+    as(bia, biaPage, "asid_bia");
+    await connectVia("instagram");
+    await connectVia("facebook");
+  });
+
+  it("cada cliente tem as próprias contas e os próprios tokens, guardados separados e criptografados", async () => {
+    const a = await db.list<{ id: string; sealed: string }>("net-accounts:ana@x.com");
+    const b = await db.list<{ id: string; sealed: string }>("net-accounts:bia@x.com");
+    expect(a.map((x) => x.id).sort()).toEqual(["fb_pgA", "ig_1784000000A"]);
+    expect(b.map((x) => x.id).sort()).toEqual(["fb_pgB", "ig_1784000000B"]);
+    expect(a.map((x) => unseal<{ access: string }>(x.sealed).access)).toEqual(["TOKEN_ANA", "TOKEN_ANA"]);
+    expect(b.map((x) => unseal<{ access: string }>(x.sealed).access)).toEqual(["TOKEN_BIA", "TOKEN_BIA"]);
+  });
+
+  it("a lista de contas de um cliente nunca mostra as do outro", async () => {
+    const ids = (await (await accountsRoute()).json()).accounts.map((x: { id: string }) => x.id).sort();
+    expect(ids).toEqual(["fb_pgB", "ig_1784000000B"]); // session: Bia
+  });
+
+  it("um cliente não publica nem agenda na conta do outro (nenhuma chamada à Meta)", async () => {
+    calls = [];
+    expect((await publish([{ platform: "instagram", accountId: "ig_1784000000A" }])).status).toBe(400);
+    expect((await publish([{ platform: "facebook", accountId: "fb_pgA" }], { scheduledFor: new Date(Date.now() + 2 * 3600_000).toISOString() })).status).toBe(400);
+    expect(calls.filter((c) => c.url.hostname.endsWith("facebook.com"))).toHaveLength(0);
+  });
+
+  it("mesmo misturando contas, só as próprias recebem o post, com o próprio token", async () => {
+    calls = [];
+    expect((await publish([{ platform: "instagram", accountId: "ig_1784000000B" }, { platform: "instagram", accountId: "ig_1784000000A" }])).status).toBe(200);
+    const created = calls.filter((c) => c.url.pathname.includes("/media") && !c.url.pathname.endsWith("_publish"));
+    expect(created.every((c) => !c.url.pathname.includes("1784000000A") && !c.body.includes("TOKEN_ANA"))).toBe(true);
+  });
+
+  it("um cliente não vê, não cancela e não desconecta o que é do outro", async () => {
+    as(ana, anaPage, "asid_ana");
+    await publish([{ platform: "facebook", accountId: "fb_pgA" }], { scheduledFor: new Date(Date.now() + 2 * 3600_000).toISOString() });
+    const [anaPost] = await db.list<{ id: string }>("net-posts:ana@x.com");
+    vi.mocked(getSession).mockResolvedValue(bia);
+    const seen = await (await postsRoute()).json();
+    expect(JSON.stringify(seen)).not.toContain(anaPost.id);
+    expect((await deletePostRoute(new Request(`http://localhost/api/social/posts?id=${anaPost.id}`, { method: "DELETE" }))).status).toBe(404);
+    expect((await disconnectRoute(new Request("http://localhost/api/social/accounts?id=fb_pgA", { method: "DELETE" }))).status).toBe(404);
+    expect((await db.list("net-accounts:ana@x.com")).length).toBe(2);
+    expect((await db.list("net-posts:ana@x.com")).length).toBe(1);
+  });
+
+  it("o pedido de exclusão de dados de um cliente apaga só as contas dele", async () => {
+    const f = new FormData();
+    const payload = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: "asid_bia" })).toString("base64url");
+    f.set("signed_request", `${createHmac("sha256", SECRET).update(payload).digest("base64url")}.${payload}`);
+    await deletionRoute(new Request("http://localhost/api/social/meta/deletion", { method: "POST", body: f }));
+    expect(await db.list("net-accounts:bia@x.com")).toEqual([]);
+    expect((await db.list("net-accounts:ana@x.com")).length).toBe(2);
   });
 });
