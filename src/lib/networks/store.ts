@@ -97,7 +97,7 @@ export async function removeDirect(a: DirectAccount) {
 
 /* ---------- publications ---------- */
 
-export type DirectTarget = { platform: DirectPlatform; accountId: string } & TargetResult;
+export type DirectTarget = { platform: DirectPlatform; accountId: string; /** sends tried (retries of temporary refusals) */ attempts?: number; /** next automatic try */ retryAt?: string } & TargetResult;
 
 export type DirectPost = {
   id: string; // "np_…"
@@ -117,10 +117,18 @@ export type DirectPost = {
 export const getPost = (uid: string, id: string) => db.get<DirectPost>(POSTS(uid), id);
 export const listDirectPosts = (uid: string, limit = 200) => db.list<DirectPost>(POSTS(uid), limit);
 
+/** When this post next needs the scheduler: its time, a retry, or a poll of what is processing. */
+export function nextWork(p: DirectPost, now = Date.now()) {
+  const times = p.targets.flatMap((t) =>
+    t.state === "processing" ? [now + 60_000] : t.state === "queued" ? [Date.parse(t.retryAt ?? p.scheduledFor ?? p.createdAt)] : [],
+  );
+  return new Date(Math.min(...times.filter((x) => Number.isFinite(x)), now + 365 * 86_400_000)).toISOString();
+}
+
 export async function savePost(p: DirectPost) {
   await db.put(POSTS(p.uid), p.id, p);
   const open = p.targets.some((t) => t.state === "queued" || t.state === "processing");
-  if (open) await db.put("net-due", p.id, { id: p.id, uid: p.uid, at: p.scheduledFor ?? p.createdAt });
+  if (open) await db.put("net-due", p.id, { id: p.id, uid: p.uid, at: nextWork(p) });
   else await db.del("net-due", p.id);
 }
 

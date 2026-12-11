@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 type Check = { name: string; state: "ok" | "erro" | "aviso" | "pendente"; detail: string };
 type Report = { platform: string; label: string; enabled: boolean; listed: boolean; variables: { name: string; present: boolean; cleaned: boolean; length: number }[]; redirectUri: string; console: string; checks: Check[] };
-type Result = { origin: string; originFromEnv: boolean; commit?: string | null; branch?: string | null; socialDirect: string[]; tokenKey: boolean; scheduler: boolean; reports: Report[] };
+type Result = { origin: string; originFromEnv: boolean; cronSecret?: boolean; lastBeat?: string | null; schedulerMode?: string; commit?: string | null; branch?: string | null; socialDirect: string[]; tokenKey: boolean; scheduler: boolean; reports: Report[] };
 
 const ICON = {
   ok: <CheckCircle weight="fill" className="size-4 shrink-0 text-mint" />,
@@ -47,7 +47,7 @@ export function IntegrationsCheck() {
         <div className="mt-4 space-y-4 text-sm">
           <p className="text-xs text-ink-3">
             Domínio usado nos retornos: <span className="font-mono">{r.origin}</span> {r.originFromEnv ? "(SOCIAL_OAUTH_ORIGIN)" : "(domínio desta página; defina SOCIAL_OAUTH_ORIGIN)"} · SOCIAL_DIRECT:{" "}
-            <span className="font-mono">{r.socialDirect.join(",") || "vazio"}</span> · SOCIAL_TOKEN_KEY: {r.tokenKey ? "definida" : "não definida"} · agendador: {r.scheduler ? "ligado" : "desligado"}
+            <span className="font-mono">{r.socialDirect.join(",") || "vazio"}</span> · SOCIAL_TOKEN_KEY: {r.tokenKey ? "definida" : "não definida"} · agendador: {r.scheduler ? "ligado" : "desligado"} ({r.schedulerMode ?? "?"}; CRON_SECRET: {r.cronSecret ? "definida" : "não definida"}; última chamada: {r.lastBeat ? new Date(r.lastBeat).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "nenhuma"})
             {r.commit ? <> · versão em execução: <span className="font-mono">{r.branch ? `${r.branch}@` : ""}{r.commit}</span> (variáveis salvas depois deste deploy só valem após um novo deploy)</> : null}
           </p>
           {r.reports.map((p) => (

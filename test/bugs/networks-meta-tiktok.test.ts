@@ -147,7 +147,7 @@ describe("Instagram oficial (Instagram Login, conta profissional)", () => {
     const when = new Date(Date.now() + 3600_000).toISOString();
     const no = await publish([{ platform: "instagram", accountId: "ig_17841" }], { scheduledFor: when });
     expect(no.status).toBe(400);
-    expect((await no.json()).error).toMatch(/agendamento direto no Instagram ainda não está ativo/);
+    expect((await no.json()).error).toMatch(/agendamento automático no Instagram ainda não está ativo/);
     process.env.SOCIAL_SCHEDULER = "1";
     calls = [];
     expect((await publish([{ platform: "instagram", accountId: "ig_17841" }], { scheduledFor: when })).status).toBe(200);

@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "crypto";
 import { db } from "../db";
 import { claim, release } from "./lock";
+import { scheduleQueued, schedulerReady } from "./scheduler";
 import { env } from "../env";
 import * as zernio from "../zernio";
 import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy } from "../zernio";
@@ -59,8 +60,14 @@ export function directProblem(platform: DirectPlatform, other?: unknown) {
   );
 }
 
-/** Scheduled sends for networks without native scheduling need the frequent cron (SOCIAL_SCHEDULER=1). */
-export const schedulerOn = () => process.env.SOCIAL_SCHEDULER === "1";
+/** Scheduled sends for networks without native scheduling need the frequent external cron (./scheduler.ts). */
+export { schedulerReady };
+
+/** A post scheduled for a network the Clipo queue sends is not sent if it is this late (the scheduler stopped). */
+export const LATE_MS = 6 * 3600_000;
+/** Only errors where the network surely did nothing are retried (a retry must never publish twice). */
+const RETRY_CODES = new Set(["rate_limited"]);
+const RETRY_WAIT_MIN = [10, 30, 60];
 
 /** Some way of publishing exists here. */
 export const socialAvailable = () => Boolean(env.zernioKey) || DIRECT_PLATFORMS.some(directEnabled);
@@ -212,10 +219,17 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   const viaZernio = targets.filter((t) => !platformOfId(t.accountId));
 
   const when = input.scheduledFor ? new Date(input.scheduledFor) : null;
+  // queue networks: the external scheduler must have confirmed it will call at that time
+  const queueReady = when && direct.some((t) => providerFor(t.platform as DirectPlatform)?.scheduling === "queue") ? await scheduleQueued(when) : true;
   for (const t of direct) {
     const p = providerFor(t.platform as DirectPlatform)!;
-    if (when && p.scheduling === "queue" && !schedulerOn())
-      throw new NetworkError(`O agendamento direto no ${p.label} ainda não está ativo. Publique agora ou agende pelo ${p.label}.`, 400, "schedule_unavailable");
+    if (when && p.scheduling === "queue" && !queueReady)
+      throw new NetworkError(
+        `O agendamento automático no ${p.label} ainda não está ativo no Clipo. Publique agora ou agende pelo app do ${p.label}.`,
+        400,
+        "schedule_unavailable",
+        "O agendador não confirmou o horário: SOCIAL_SCHEDULER_URL (Cloudflare Worker) ausente ou sem resposta, CRON_SECRET diferente do Worker, ou SOCIAL_SCHEDULER=0. Veja docs/agendador-cloudflare.md.",
+      );
     if (when && p.maxScheduleDays && when.getTime() > Date.now() + p.maxScheduleDays * 86_400_000)
       throw new NetworkError(`O ${p.label} aceita agendar até ${p.maxScheduleDays} dias à frente.`, 400, "schedule_range");
   }
@@ -255,6 +269,17 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   return out;
 }
 
+/** A temporary refusal the network made before doing anything is tried again later; anything else fails. */
+function retryOrFail(e: unknown, t: DirectTarget, now: number): TargetResult & { attempts?: number; retryAt?: string } {
+  const attempts = (t.attempts ?? 0) + 1;
+  if (e instanceof NetworkError && RETRY_CODES.has(e.code) && attempts <= RETRY_WAIT_MIN.length) {
+    const at = new Date(now + RETRY_WAIT_MIN[attempts - 1] * 60_000);
+    console.error("[networks] envio adiado", e.code, e.detail ?? e.message);
+    return { state: "queued", attempts, retryAt: at.toISOString(), error: `${e.message} Nova tentativa automática em ${RETRY_WAIT_MIN[attempts - 1]} minutos.` };
+  }
+  return { ...failed(e), attempts };
+}
+
 const failed = (e: unknown): TargetResult => {
   if (e instanceof NetworkError) {
     console.error("[networks] envio falhou", e.code, e.detail ?? e.message);
@@ -281,7 +306,7 @@ export async function advance(uid: string, ids?: string[], now = Date.now()) {
     let changed = false;
     for (const [i, t] of post.targets.entries()) {
       if (work >= 5) break;
-      const due = t.state === "queued" && (!post.scheduledFor || Date.parse(post.scheduledFor) <= now);
+      const due = t.state === "queued" && (!post.scheduledFor || Date.parse(post.scheduledFor) <= now) && (!t.retryAt || Date.parse(t.retryAt) <= now);
       const polling = t.state === "processing" && t.pending;
       if (!due && !polling) continue;
       // the cron and an open Agenda can both get here: one of them sends, the other skips
@@ -295,7 +320,10 @@ export async function advance(uid: string, ids?: string[], now = Date.now()) {
         continue;
       }
       work++;
-      Object.assign(t, { pending: undefined }, await sendTarget(uid, post, t, null).catch((e) => failed(e)));
+      if (t.state === "queued" && !t.attempts && post.scheduledFor && now - Date.parse(post.scheduledFor) > LATE_MS) {
+        // never published hours late without anyone knowing: the member decides again
+        Object.assign(t, { state: "failed", error: "Não foi enviado no horário marcado porque o agendador do Clipo estava parado. Publique de novo ou agende outro horário." });
+      } else Object.assign(t, { pending: undefined, retryAt: undefined }, await sendTarget(uid, post, t, null).catch((e) => retryOrFail(e, t, now)));
       changed = true;
       if (changed) await savePost(post);
       await release("net-lock", `${post.id}:${i}`);

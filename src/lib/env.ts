@@ -39,11 +39,13 @@ function officialStatus() {
   const row = (id: string, creds: boolean) => ({ enabled: on.has(id) && creds, credentials: creds });
   return {
     youtube: row("youtube", Boolean((process.env.YOUTUBE_CLIENT_ID || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) && (process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET))),
-    instagram: row("instagram", has("INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET")),
+    // current model: the Meta app + an Instagram login configuration; legacy: the Instagram Login app
+    instagram: row("instagram", has("INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET") || (has("META_APP_ID", "META_APP_SECRET") && (has("META_IG_CONFIG_ID") || has("META_LOGIN_CONFIG_ID")))),
     facebook: row("facebook", has("META_APP_ID", "META_APP_SECRET")),
     tiktok: row("tiktok", has("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")),
     linkedin: row("linkedin", has("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET")),
-    scheduler: process.env.SOCIAL_SCHEDULER === "1" && has("CRON_SECRET"),
+    // the real state (heartbeat of the external cron) is in Admin → diagnóstico
+    scheduler: has("CRON_SECRET") && process.env.SOCIAL_SCHEDULER !== "0",
   };
 }
 

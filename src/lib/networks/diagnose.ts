@@ -4,6 +4,7 @@ import { YOUTUBE_SCOPES } from "./providers/youtube";
 import { clientKeyProblem } from "./providers/tiktok";
 import { LINKEDIN_SCOPES, linkedinVersion } from "./providers/linkedin";
 import { igMode, META_PERMISSIONS, metaConfig } from "./providers/meta";
+import { lastBeat, schedulerMode, schedulerReady } from "./scheduler";
 import { DIRECT_PLATFORMS, type DirectPlatform } from "./types";
 
 // Administrator diagnosis of the official integrations. Only harmless calls:
@@ -222,7 +223,10 @@ export async function diagnose(requestOrigin: string, f: Fetch = fetch) {
     branch: process.env.VERCEL_GIT_COMMIT_REF ?? null,
     socialDirect: (process.env.SOCIAL_DIRECT ?? "").split(/[,;\s]+/).filter(Boolean),
     tokenKey: Boolean(process.env.SOCIAL_TOKEN_KEY),
-    scheduler: process.env.SOCIAL_SCHEDULER === "1" && Boolean(process.env.CRON_SECRET),
+    scheduler: await schedulerReady(),
+    cronSecret: Boolean(process.env.CRON_SECRET),
+    schedulerMode: schedulerMode(),
+    lastBeat: await lastBeat().then((t) => (t ? new Date(t).toISOString() : null)).catch(() => null),
     reports,
   };
 }

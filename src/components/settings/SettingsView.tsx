@@ -181,7 +181,7 @@ export function SettingsView({ user, status, webhookUrl, store }: Props) {
                     ["Facebook oficial (Páginas)", status.official.facebook.enabled, status.official.facebook.credentials ? "credenciais presentes · ative em SOCIAL_DIRECT" : "Facebook Login · sem credenciais"],
                     ["TikTok oficial", status.official.tiktok.enabled, status.official.tiktok.credentials ? "credenciais presentes · ative em SOCIAL_DIRECT" : "Content Posting API · sem credenciais"],
                     ["LinkedIn oficial (perfil)", status.official.linkedin.enabled, status.official.linkedin.credentials ? "credenciais presentes · ative em SOCIAL_DIRECT" : "Share on LinkedIn · sem credenciais"],
-                    ["Agendamento próprio (Instagram/TikTok/LinkedIn)", status.official.scheduler, "cron frequente + CRON_SECRET"],
+                    ["Agendamento próprio (Instagram/TikTok/LinkedIn)", status.official.scheduler, "CRON_SECRET + agendador a cada 5 min (Cloudflare Worker, gratuito)"],
                     ["Narração e trilhas com IA", status.voice, "ElevenLabs"],
                     ["E-mails", status.email, "Resend"],
                   ].map(([label, on, detail]) => (

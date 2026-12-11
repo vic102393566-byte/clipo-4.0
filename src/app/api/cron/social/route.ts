@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { advance } from "@/lib/networks/hub";
+import { beat } from "@/lib/networks/scheduler";
 import { dueList } from "@/lib/networks/store";
 
 export const maxDuration = 300;
@@ -13,13 +14,21 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const now = Date.now();
-  const due = (await dueList()).filter((d) => Date.parse(d.at) <= now + 60_000);
+  // heartbeat: scheduling on queue networks is offered while this keeps arriving (lib/networks/scheduler.ts)
+  await beat(now);
+  // oldest first; nothing due costs one small read
+  const due = (await dueList()).filter((d) => Date.parse(d.at) <= now + 60_000).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const byUser = new Map<string, string[]>();
   for (const d of due) byUser.set(d.uid, [...(byUser.get(d.uid) ?? []), d.id]);
   let users = 0;
   for (const [uid, ids] of byUser) {
+    // stay well inside the function's time limit; the rest goes in the next call (5 min later)
+    if (Date.now() - now > 45_000) break;
     await advance(uid, ids, now).catch((e) => console.error("[cron social]", e));
     users++;
   }
-  return NextResponse.json({ due: due.length, users });
+  // the Worker only calls again at this time (or in 2 h): the database sleeps in between
+  const left = (await dueList()).map((d) => Date.parse(d.at)).filter((x) => Number.isFinite(x));
+  const next = left.length ? new Date(Math.max(Date.now() + 60_000, Math.min(...left))).toISOString() : null;
+  return NextResponse.json({ due: due.length, users, pending: byUser.size - users, next });
 }
