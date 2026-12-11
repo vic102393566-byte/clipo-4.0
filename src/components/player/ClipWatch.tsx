@@ -1,5 +1,6 @@
 "use client";
 
+import { userMessage } from "@/lib/user-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowsIn, ArrowsOut, Pause, Play, SpeakerHigh, SpeakerSlash, X } from "@phosphor-icons/react";
@@ -215,7 +216,7 @@ function RenderedPlayer({ refUrl, onClose }: { refUrl: string; onClose: () => vo
     let alive = true;
     resolveCloudUrl(refUrl)
       .then((u) => alive && setSrc(u))
-      .catch((e: Error) => alive && setError(e.message));
+      .catch((e: Error) => alive && setError(userMessage(e, "Não foi possível abrir o vídeo.")));
     return () => {
       alive = false;
     };

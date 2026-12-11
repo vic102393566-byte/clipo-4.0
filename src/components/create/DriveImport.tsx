@@ -1,5 +1,6 @@
 "use client";
 
+import { userMessage } from "@/lib/user-error";
 import { useState } from "react";
 import { GoogleDriveLogo } from "@phosphor-icons/react";
 
@@ -101,7 +102,7 @@ export function DriveImport({ disabled, onImport }: { disabled?: boolean; onImpo
             const picked = await pickDriveVideo();
             if (picked) await onImport(picked);
           } catch (e) {
-            setError(e instanceof Error ? e.message : "Não foi possível abrir o Google Drive.");
+            setError(userMessage(e, "Não foi possível abrir o Google Drive."));
           } finally {
             setBusy(false);
           }

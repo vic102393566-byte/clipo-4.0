@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Política de privacidade"
-      updated="9 de dezembro de 2026"
+      updated="11 de dezembro de 2026"
       sections={[
         {
           h: "Dados que coletamos",
@@ -15,6 +15,7 @@ export default function PrivacyPage() {
             "Nome, e-mail e foto de perfil (quando você entra com o Google), status da assinatura recebido da plataforma de pagamento e métricas públicas das redes que você conectar.",
             "Seus vídeos ficam armazenados no seu próprio aparelho. Trechos de áudio são enviados temporariamente para transcrição e não são guardados.",
             "Os cortes que você exporta para publicar ficam num armazenamento privado na nuvem do Clipo. As redes recebem o vídeo por um link temporário, que expira em poucas horas.",
+            "Estatísticas anônimas de uso, para melhorar o motor de edição: estilos usados, cortes aprovados ou rejeitados, tipos de ajuste manual, erros de processamento e as avaliações 👍/👎 que você escolher dar. Elas não contêm vídeos, áudios, transcrições, textos, nomes de arquivo nem identificação sua, ficam guardadas por até 180 dias e podem ser desligadas em Configurações → Fuso e avisos. Não usamos seus vídeos, áudios ou transcrições para treinar sistemas sem o seu consentimento específico.",
           ],
         },
         {

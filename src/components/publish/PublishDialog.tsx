@@ -1,5 +1,8 @@
 "use client";
 
+import { errorEvent } from "@/lib/feedback";
+import { sendFeedback } from "@/lib/feedback-client";
+import { userMessage } from "@/lib/user-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -105,7 +108,8 @@ function Dialog({
       setState({ kind: "ready", render: r });
     } catch (e) {
       if ((e as Error).name === "AbortError" || ac.signal.aborted) return;
-      setState({ kind: "error", message: e instanceof Error ? e.message : "Não foi possível preparar o vídeo." });
+      setState({ kind: "error", message: userMessage(e, "Não foi possível preparar o vídeo.") });
+      sendFeedback(errorEvent("publish", e));
     }
   }, [snapshot, quality]);
 

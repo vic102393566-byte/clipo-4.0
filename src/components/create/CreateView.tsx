@@ -1,5 +1,8 @@
 "use client";
 
+import { errorEvent } from "@/lib/feedback";
+import { sendFeedback } from "@/lib/feedback-client";
+import { userMessage } from "@/lib/user-error";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -246,7 +249,8 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
       notify("ready", "Seus cortes estão prontos", `${project.clips.length} cortes de “${project.name}”`, `/projetos/${project.id}`);
       setTimeout(() => router.push(`/projetos/${project.id}`), 700);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Algo deu errado ao processar o vídeo.");
+      setError(userMessage(e, "Algo deu errado ao processar o vídeo."));
+      sendFeedback(errorEvent("process", e));
       setProgress(null);
     }
   }
@@ -735,7 +739,8 @@ function LinkImport({ onFile, onError }: { onFile: (f: File, cloudUrl?: string) 
       onFile(new File([blob], j.name ?? "video.mp4", { type: j.contentType ?? blob.type ?? "video/mp4" }), j.url);
       setValue("");
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Falha ao importar.");
+      onError(userMessage(e, "Falha ao importar."));
+      sendFeedback(errorEvent("import", e));
     } finally {
       setState({ phase: "idle", progress: 0 });
     }
@@ -815,7 +820,7 @@ function ReferenceCard({ settings, setSettings, ai }: { settings: ProjectSetting
       void fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ brand: { editPreset: s.preset, captionStyle: s.captionStyle, styleOverrides: overrides, styleNote: note } }) }).catch(() => {});
       setState({ phase: "idle", progress: 0 });
     } catch (e) {
-      setState({ phase: "idle", progress: 0, error: e instanceof Error ? e.message : "Falha ao analisar." });
+      setState({ phase: "idle", progress: 0, error: userMessage(e, "Falha ao analisar.") });
     }
   }
 

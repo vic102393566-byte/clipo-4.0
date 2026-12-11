@@ -1,5 +1,6 @@
 "use client";
 
+import { feedbackEnabled, setFeedbackEnabled } from "@/lib/feedback-client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Bell, Camera, CheckCircle, Circle, Copy, Key, MagicWand, Palette, UserCircle } from "@phosphor-icons/react";
@@ -200,6 +201,7 @@ export function SettingsView({ user, status, webhookUrl, store }: Props) {
             <>
               <TimeZonePanel demo={demo} />
               <Notifications />
+              <ImprovePanel />
             </>
           )}
         </motion.div>
@@ -227,6 +229,36 @@ const ZONES = [
 ];
 
 /** Time zone used to schedule posts and show dates (America/Sao_Paulo by default). */
+/** Anonymous statistics that help improve the editing engine (lib/feedback.ts); on by default, opt-out here. */
+function ImprovePanel() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    void Promise.resolve().then(() => setOn(feedbackEnabled()));
+  }, []);
+  return (
+    <Panel title="Ajudar a melhorar o Clipo" sub="Estatísticas anônimas de uso, sem conteúdo dos seus vídeos">
+      <button
+        type="button"
+        onClick={() => {
+          setFeedbackEnabled(!on);
+          setOn(!on);
+        }}
+        className="flex w-full items-center gap-3 py-2 text-left"
+        aria-pressed={on}
+        data-testid="feedback-toggle"
+      >
+        <span className="flex-1">
+          <span className="block text-sm font-medium">Enviar estatísticas anônimas</span>
+          <span className="block text-xs text-ink-4">
+            Estilos usados, cortes aprovados ou rejeitados, tipos de ajuste manual e erros de processamento. Nunca enviamos vídeos, áudios, transcrições, legendas, títulos, nomes de arquivo nem seu e-mail. Nada disso treina o Clipo automaticamente. As avaliações com 👍 e 👎 nos cortes são sempre opcionais.
+          </span>
+        </span>
+        <span className="toggle" data-on={on} />
+      </button>
+    </Panel>
+  );
+}
+
 function TimeZonePanel({ demo }: { demo: boolean }) {
   const [tz, save] = useTimeZone();
   const toast = useToast();

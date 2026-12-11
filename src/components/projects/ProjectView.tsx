@@ -1,5 +1,7 @@
 "use client";
 
+import { clipContext } from "@/lib/feedback";
+import { sendFeedback } from "@/lib/feedback-client";
 import { nowMs } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -312,7 +314,11 @@ export function ProjectView({ id }: { id: string }) {
               if (!confirm(`Excluir definitivamente ${ids.length} ${ids.length === 1 ? "corte rejeitado" : "cortes rejeitados"}? Isso não pode ser desfeito.`)) return;
               let blocked = 0;
               update((p) => {
-                for (const id of ids) if (!deleteClip(p, id).ok) blocked++;
+                for (const id of ids) {
+                  const c = p.clips.find((x) => x.id === id);
+                  if (!deleteClip(p, id).ok) blocked++;
+                  else if (c) sendFeedback({ t: "review", v: "deleted", ...clipContext(p, c) });
+                }
               });
               toast({ title: "Rejeitados excluídos", body: blocked ? `${blocked} corte(s) com publicação agendada foram mantidos.` : undefined, tone: "info" });
             }}
@@ -346,14 +352,17 @@ export function ProjectView({ id }: { id: string }) {
                 onApprove={() => {
                   const was = reviewOf(clip);
                   updateClip(clip.id, (c) => void toggleApprove(c));
+                  sendFeedback({ t: "review", v: was === "approved" ? "pending" : "approved", ...clipContext(project, clip) });
                   if (was !== "approved") toast({ title: "Corte aprovado", body: "Ele vai para a fila de exportação e agenda." });
                 }}
                 onReject={() => {
                   updateClip(clip.id, (c) => void setReview(c, "rejected"));
+                  sendFeedback({ t: "review", v: "rejected", ...clipContext(project, clip) });
                   toast({ title: "Corte rejeitado", body: "Ele foi para a aba Rejeitados. Lá você pode recuperar ou excluir.", tone: "info" });
                 }}
                 onRecover={() => {
                   updateClip(clip.id, (c) => void setReview(c, "pending"));
+                  sendFeedback({ t: "review", v: "pending", ...clipContext(project, clip) });
                   toast({ title: "Corte recuperado", body: "Ele voltou para a revisão.", tone: "info" });
                 }}
                 onDelete={() => {
@@ -365,14 +374,18 @@ export function ProjectView({ id }: { id: string }) {
                   });
                   if (error) toast({ title: "Não foi possível excluir", body: error, tone: "error" });
                   else {
+                    sendFeedback({ t: "review", v: "deleted", ...clipContext(project, clip) });
                     // its rendered file leaves the cloud too (frees the member's space)
                     void deleteCloudFile(clip.exportUrl);
                     toast({ title: "Corte excluído", tone: "info" });
                   }
                 }}
                 onFeedback={(f) => {
-                  updateClip(clip.id, (c) => void (c.feedback = c.feedback === f ? undefined : f));
-                  toast({ title: "Obrigado pelo feedback", body: "O Clipo usa isso para afinar os próximos cortes.", tone: "info" });
+                  const off = clip.feedback === f;
+                  updateClip(clip.id, (c) => void (c.feedback = off ? undefined : f));
+                  // voluntary and anonymous: only the rating and the cut's style/mode/duration range
+                  sendFeedback({ t: "rating", v: off ? "none" : f, ...clipContext(project, clip) });
+                  if (!off) toast({ title: "Obrigado pela avaliação", body: "Ela é registrada de forma anônima e ajuda a melhorar o motor de edição do Clipo.", tone: "info" });
                 }}
                 onRendered={(r) => {
                   // the file it replaces is deleted unless a scheduled post still points at it

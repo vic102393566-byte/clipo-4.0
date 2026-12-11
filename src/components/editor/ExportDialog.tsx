@@ -1,5 +1,8 @@
 "use client";
 
+import { adjustments, clipContext, errorEvent } from "@/lib/feedback";
+import { sendFeedback } from "@/lib/feedback-client";
+import { userMessage } from "@/lib/user-error";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle, CloudCheck, CloudArrowUp, DownloadSimple, Export, ShareNetwork, WarningCircle, X } from "@phosphor-icons/react";
@@ -93,7 +96,7 @@ export function ExportDialog({
       setCloud({ status: "done", progress: 1, url });
       onDone(url, sigRef.current ? { sig: sigRef.current, quality } : undefined);
     } catch (err) {
-      setCloud({ status: "error", progress: 0, error: err instanceof Error ? err.message : undefined });
+      setCloud({ status: "error", progress: 0, error: err instanceof Error ? userMessage(err, "Não foi possível salvar na nuvem.") : undefined });
     }
   }
 
@@ -129,6 +132,8 @@ export function ExportDialog({
       setResult({ blob, url: URL.createObjectURL(blob) });
       setState("done");
       notify("export", "Exportação concluída", clip.title);
+      // anonymous: style, mode and which kinds of manual adjustment (never the content)
+      sendFeedback({ t: "export", q: quality, adj: adjustments(clip), ...clipContext(project, clip) });
       onDone();
       void saveToCloud(blob);
     } catch (e) {
@@ -136,7 +141,8 @@ export function ExportDialog({
         setState("idle");
         return;
       }
-      setError(e instanceof Error ? e.message : "Falha ao exportar.");
+      setError(userMessage(e, "Falha ao exportar."));
+      sendFeedback(errorEvent("export", e));
       setState("error");
     }
   }

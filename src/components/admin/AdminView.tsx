@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { FeedbackPanel } from "./FeedbackPanel";
 import { IntegrationsCheck } from "./IntegrationsCheck";
 import { SocialPanel } from "./SocialPanel";
 import { StoragePanel } from "./StoragePanel";
@@ -93,6 +94,7 @@ export function AdminView() {
       <StoragePanel />
       <IntegrationsCheck />
       <SocialPanel />
+      <FeedbackPanel />
 
       <section className="card mt-4 p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold">
