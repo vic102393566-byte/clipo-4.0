@@ -4,6 +4,7 @@ import { connectUrl, directEnabled, listAccounts } from "@/lib/networks/hub";
 import { isSocialPlatform } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 import { contas } from "@/lib/plans";
+import { networkStatus } from "@/lib/network-status";
 
 /** Returns the network's official login page for this member (within the plan's account limit). */
 export async function GET(req: Request) {
@@ -19,6 +20,10 @@ export async function GET(req: Request) {
     // the same account (with the plan full, this was blocked). A different account authorized there ends up
     // past the limit and does not publish.
     const reconnect = accounts.some((a) => a.platform === platform && a.healthy === false);
+    // Beta: networks without a working integration are never offered (an expired account can still renew)
+    const status = networkStatus(platform, { direct: directEnabled(platform), admin: g.session.role === "admin" });
+    if (!status.connectable && !(reconnect && status.stage === "review"))
+      return NextResponse.json({ error: status.note, code: "unavailable", kind: "rede", stage: status.stage }, { status: 409 });
     const slot = reconnect ? { ok: true as const, at: undefined } : await reserveConnection(g.session.uid, accounts.length, limit, platform);
     if (!slot.ok)
       return NextResponse.json(

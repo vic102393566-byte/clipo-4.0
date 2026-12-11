@@ -679,3 +679,34 @@ describe("vários clientes: cada um só vê e usa as próprias contas", () => {
     expect((await db.list("net-accounts:ana@x.com")).length).toBe(2);
   });
 });
+
+describe("Beta: estado real de cada rede na página Conexões", () => {
+  const connect = (platform: string) => connectRoute(new Request(`http://localhost/api/social/connect?platform=${platform}`));
+
+  it("a página recebe o estado de cada rede: YouTube testado, Meta em Beta, TikTok aguardando, outras em breve", async () => {
+    const { networks } = await (await accountsRoute()).json();
+    expect(networks.youtube).toMatchObject({ stage: "tested", connectable: true });
+    expect(networks.instagram).toMatchObject({ stage: "beta", connectable: true });
+    expect(networks.instagram.note).toMatch(/Aprovação comercial da Meta e validação com usuários externos pendentes/);
+    expect(networks.facebook.stage).toBe("beta");
+    expect(networks.tiktok.stage).toBe("review");
+    for (const p of ["twitter", "threads", "pinterest"]) expect(networks[p]).toMatchObject({ stage: "soon", connectable: false });
+    expect(networks.kwai).toMatchObject({ stage: "unavailable", connectable: false });
+  });
+
+  it("redes indisponíveis não abrem login nenhum nem reservam vaga do plano", async () => {
+    calls = [];
+    for (const p of ["twitter", "threads", "pinterest", "linkedin"]) {
+      const r = await connect(p);
+      expect(r.status).toBe(409);
+      expect((await r.json()).code).toBe("unavailable");
+    }
+    expect(calls.filter((c) => c.url.hostname === "zernio.com")).toHaveLength(0);
+    expect(await db.get("social-pending", "ana@x.com")).toBeNull();
+  });
+
+  it("Instagram e Facebook continuam conectando normalmente", async () => {
+    expect((await connect("instagram")).status).toBe(200);
+    expect((await connect("facebook")).status).toBe(200);
+  });
+});

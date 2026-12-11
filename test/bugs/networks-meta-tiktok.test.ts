@@ -205,6 +205,16 @@ describe("Facebook oficial (Páginas)", () => {
 });
 
 describe("TikOk oficial (Content Posting API, Direct Post)".replace("TikOk", "TikTok"), () => {
+  // the official TikTok app awaits approval: only administrators connect it (lib/network-status.ts)
+  beforeEach(() => vi.mocked(getSession).mockResolvedValue({ ...ana, role: "admin" }));
+
+  it("membro comum não conecta enquanto o TikTok não aprova o app (nada é reservado)", async () => {
+    vi.mocked(getSession).mockResolvedValue(ana);
+    const r = await connectRoute(new Request("http://localhost/api/social/connect?platform=tiktok"));
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatch(/Aguardando a aprovação do TikTok/);
+  });
+
   it("conecta com os escopos de publicação", async () => {
     const { authorize, location } = await connectVia("tiktok");
     expect(authorize.origin + authorize.pathname).toBe("https://www.tiktok.com/v2/auth/authorize/");

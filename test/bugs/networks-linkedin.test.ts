@@ -137,6 +137,9 @@ describe("LinkedIn oficial (perfil do membro)", () => {
 });
 
 describe("credenciais coladas com espaço, quebra de linha ou aspas", () => {
+  // the TikTok cases connect as administrator (the official app awaits approval)
+  beforeEach(() => vi.mocked(getSession).mockResolvedValue({ ...ana, role: "admin" }));
+
   it("são limpas antes de ir para a rede", () => {
     expect(cleanCredential(" awabc123def456\n")).toBe("awabc123def456");
     expect(cleanCredential('"awabc123def456"')).toBe("awabc123def456");

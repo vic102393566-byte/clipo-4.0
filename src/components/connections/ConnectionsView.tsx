@@ -9,20 +9,31 @@ import { BrandLogo, brandOf, PLATFORM_NAMES } from "@/components/ui/BrandLogo";
 import { useToast } from "@/components/ui/Toast";
 import { cn, fmt } from "@/lib/utils";
 import { KIND_TITLE, type SocialErrorKind } from "@/lib/social-errors";
+import { networkStatus, type NetworkStage, type NetworkStatus } from "@/lib/network-status";
 
 type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; followers: number | null; healthy: boolean };
 
-const NETS: { id: string; what: string; publish: boolean }[] = [
-  { id: "tiktok", what: "Publica vídeos e lê views, curtidas e seguidores", publish: true },
-  { id: "instagram", what: "Publica Reels (conta profissional) e lê alcance e salvos", publish: true },
-  { id: "youtube", what: "Publica Shorts e vídeos e lê inscritos e views", publish: true },
-  { id: "facebook", what: "Publica Reels da sua página e lê alcance", publish: true },
-  { id: "linkedin", what: "Publica vídeos nativos e lê impressões", publish: true },
-  { id: "twitter", what: "Publica vídeos no X e lê impressões", publish: true },
-  { id: "threads", what: "Publica vídeos no Threads", publish: true },
-  { id: "pinterest", what: "Publica Idea Pins em vídeo", publish: true },
-  { id: "kwai", what: "Sem API pública — exporte o corte e poste pelo app do Kwai", publish: false },
+// order: what works first; the state of each one comes from the server (lib/network-status.ts)
+const NETS: { id: string; what: string }[] = [
+  { id: "youtube", what: "Publica e agenda Shorts e vídeos" },
+  { id: "instagram", what: "Publica e agenda Reels (conta profissional)" },
+  { id: "facebook", what: "Publica e agenda Reels da sua Página" },
+  { id: "tiktok", what: "Publica vídeos" },
+  { id: "linkedin", what: "Publica vídeos nativos" },
+  { id: "twitter", what: "Publica vídeos no X" },
+  { id: "threads", what: "Publica vídeos no Threads" },
+  { id: "pinterest", what: "Publica Pins em vídeo" },
+  { id: "kwai", what: "Sem API pública de publicação" },
 ];
+
+const STAGE_TONE: Record<NetworkStage, string> = {
+  tested: "bg-mint-soft text-mint",
+  beta: "bg-accent-soft text-accent",
+  review: "bg-butter/15 text-ink-2",
+  untested: "bg-butter/15 text-ink-2",
+  soon: "bg-surface-3 text-ink-3",
+  unavailable: "bg-surface-3 text-ink-4",
+};
 
 export function ConnectionsView() {
   const toast = useToast();
@@ -30,18 +41,18 @@ export function ConnectionsView() {
   const search = useSearchParams();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   type Usage = { limit?: number | null; plan?: string; used?: number; remaining?: number | null; overLimit?: string[] };
-  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string } & Usage) | null>(null);
+  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string; networks?: Record<string, NetworkStatus> } & Usage) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/social/accounts", { cache: "no-store" }).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string } & Usage) | null;
+    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string; networks?: Record<string, NetworkStatus> } & Usage) | null;
     if (!r?.ok) {
       setState({ configured: true, demo: false, error: j?.error ?? "Não consegui falar com as redes agora." });
       setAccounts([]);
       return;
     }
-    setState({ configured: !!j?.configured, demo: !!j?.demo, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [] });
+    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [] });
     setAccounts(j?.accounts ?? []);
   }, []);
 
@@ -114,6 +125,8 @@ export function ConnectionsView() {
   const locked = state?.demo || state?.configured === false;
   const over = new Set(state?.overLimit ?? []);
   const full = state?.limit != null && state.remaining === 0;
+  // until the server answers, the public state (no deployment details) is shown and nothing can be clicked
+  const statusOf = (id: string) => state?.networks?.[id] ?? networkStatus(id, { direct: true, admin: false });
 
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
@@ -125,7 +138,14 @@ export function ConnectionsView() {
         </p>
       </header>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div className="mt-5 flex gap-3 rounded-2xl border border-line bg-surface-2 p-4 text-sm" data-testid="beta-notice">
+        <span className="h-fit shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent">Beta</span>
+        <p className="text-ink-2">
+          O Clipo está em fase Beta. Cada rede abaixo mostra o estado real da integração: algumas ainda aguardam aprovação das plataformas ou validação com mais usuários. Se algo não funcionar como esperado, o corte pode ser exportado e publicado pelo app da rede.
+        </p>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <Stat
           icon={<CheckCircle weight="fill" className="size-5 text-mint" />}
           label={state?.limit ? `Contas conectadas · plano ${state.plan}` : "Contas conectadas"}
@@ -158,6 +178,7 @@ export function ConnectionsView() {
       <ul className="mt-6 grid gap-3 md:grid-cols-2">
         {NETS.map((n, i) => {
           const list = byNet(n.id);
+          const st = statusOf(n.id);
           return (
             <motion.li key={n.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} className="card p-4">
               <div className="flex items-center gap-4">
@@ -166,16 +187,22 @@ export function ConnectionsView() {
                   <p className="flex items-center gap-2 font-semibold">
                     {PLATFORM_NAMES[n.id]}
                     {list.length > 0 && <span className="rounded-full bg-mint-soft px-1.5 py-px text-[10px] font-bold uppercase text-mint">conectado</span>}
+                    <span className={cn("rounded-full px-1.5 py-px text-[10px] font-bold uppercase", STAGE_TONE[st.stage])} data-testid={`stage-${n.id}`}>
+                      {st.label}
+                    </span>
                   </p>
                   <p className="text-xs text-ink-3">{n.what}</p>
+                  <p className="mt-0.5 text-[11px] text-ink-4">{st.note}</p>
                 </div>
-                {n.publish ? (
+                {st.connectable ? (
                   <button type="button" disabled={locked || accounts === null || busy !== null || full} title={full ? "Limite de contas do seu plano atingido" : undefined} onClick={() => connect(n.id)} className={cn("btn btn-sm shrink-0", list.length ? "btn-ghost" : "btn-primary")}>
                     {busy === n.id ? "Abrindo…" : list.length ? "Adicionar outra" : "Conectar"}
                     {busy !== n.id && <ArrowSquareOut className="size-4" />}
                   </button>
                 ) : (
-                  <span className="chip shrink-0 text-[11px]">exportar e postar</span>
+                  <span className="chip shrink-0 text-[11px]" data-testid={`unavailable-${n.id}`}>
+                    {st.stage === "review" ? "aguardando aprovação" : st.stage === "soon" ? "em breve" : "exportar e postar"}
+                  </span>
                 )}
               </div>
               {list.length > 0 && (
@@ -202,7 +229,7 @@ export function ConnectionsView() {
                         </span>
                       </span>
                       {!a.healthy && <WarningCircle weight="fill" className="size-4 text-butter" />}
-                      {!a.healthy && n.publish && (
+                      {!a.healthy && (st.connectable || st.stage === "review") && (
                         // renews the same account: allowed even with the plan full
                         <button type="button" onClick={() => connect(n.id)} disabled={busy !== null || locked} className="btn btn-primary btn-sm" data-testid={`reconnect-${a.id}`}>
                           {busy === n.id ? "Abrindo…" : "Reconectar"}
