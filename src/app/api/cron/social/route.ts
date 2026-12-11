@@ -12,7 +12,11 @@ export const maxDuration = 300;
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    // never logs the header itself
+    console.warn("[cron social] recusado:", !secret ? "CRON_SECRET ausente neste deploy" : req.headers.get("authorization") ? "segredo diferente" : "sem cabeçalho de autorização");
+    return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  }
   const now = Date.now();
   // heartbeat: scheduling on queue networks is offered while this keeps arriving (lib/networks/scheduler.ts)
   await beat(now);
@@ -30,5 +34,6 @@ export async function GET(req: Request) {
   // the Worker only calls again at this time (or in 2 h): the database sleeps in between
   const left = (await dueList()).map((d) => Date.parse(d.at)).filter((x) => Number.isFinite(x));
   const next = left.length ? new Date(Math.max(Date.now() + 60_000, Math.min(...left))).toISOString() : null;
+  console.log("[cron social] ok", JSON.stringify({ due: due.length, users, pending: byUser.size - users, next }));
   return NextResponse.json({ due: due.length, users, pending: byUser.size - users, next });
 }
