@@ -1,0 +1,20 @@
+# Para publicar pela linha de comando (npx wrangler deploy). Pelo painel, veja docs/agendador-cloudflare.md.
+name = "clipo-agendador"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+CLIPO_URL = "https://clipo-4-0.vercel.app"
+
+# crie com: npx wrangler kv namespace create AGENDA   e cole o id abaixo
+[[kv_namespaces]]
+binding = "AGENDA"
+id = "COLE_AQUI_O_ID_DO_NAMESPACE"
+
+# acorda a cada 5 minutos; só chama o Clipo quando há post vencendo (ou a cada 2 h)
+[triggers]
+crons = ["*/5 * * * *"]
+
+# segredos (não ficam neste arquivo):
+#   npx wrangler secret put CRON_SECRET
+#   npx wrangler secret put VERCEL_BYPASS   (opcional, só para Preview protegida)
