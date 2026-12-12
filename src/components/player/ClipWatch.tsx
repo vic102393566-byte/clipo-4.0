@@ -70,6 +70,15 @@ function Watch({ onClose, project, clip, fileUrl, fonts, renderedUrl, startFulls
     if (startFullscreen) void Promise.resolve().then(toggleFull);
   }, [startFullscreen, toggleFull]);
 
+  // the players handle Esc themselves; the "not on this device" notice needs it too
+  const noPlayer = !fileUrl && !renderedUrl;
+  useEffect(() => {
+    if (!noPlayer) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [noPlayer, onClose]);
+
   // no page scroll behind the player
   useEffect(() => {
     const prev = document.body.style.overflow;
