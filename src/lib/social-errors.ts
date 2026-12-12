@@ -15,7 +15,7 @@ const CAPACITY = new Set(["rate_limited", "quota", "spam_risk_too_many_posts", "
 export function socialErrorKind(code: string | undefined, detail?: string): SocialErrorKind {
   if (!code) return "rede";
   if (code === "limit") return "plano";
-  if (code === "provider_capacity") return /payment|card|billing|workspace_billing_required|PAYMENT_REQUIRED/i.test(detail ?? "") ? "cobranca" : "capacidade";
+  if (code === "provider_capacity") return /payment|card|billing|workspace_billing_required|PAYMENT_REQUIRED|free_tier_exceeded|profile_over_limit/i.test(detail ?? "") ? "cobranca" : "capacidade";
   if (AUTH.has(code)) return "autorizacao";
   if (CONFIG.has(code)) return "configuracao";
   if (CAPACITY.has(code)) return "capacidade";
@@ -28,6 +28,6 @@ export const KIND_TITLE: Record<SocialErrorKind, string> = {
   autorizacao: "A rede pediu nova autorização",
   configuracao: "Integração ainda não configurada no Clipo",
   capacidade: "Limite temporário de envios ou conexões",
-  cobranca: "Limite temporário da integração do Clipo",
+  cobranca: "Vagas da integração parceira do Clipo esgotadas (não é o seu plano)",
   rede: "Não foi possível conectar",
 };

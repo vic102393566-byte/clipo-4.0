@@ -84,10 +84,34 @@ const toAccount = (a: DirectAccount): SocialAccount & { provider: "official" } =
   provider: "official",
 });
 
+/**
+ * The member's Zernio accounts. When the integration does not answer (its account limit, billing, an
+ * outage), the last list seen for this member is used: the official networks (YouTube…) never depend
+ * on the other provider being up, and the plan count stays right.
+ */
+async function zernioAccounts(uid: string): Promise<{ accounts: SocialAccount[]; partial: boolean }> {
+  if (!env.zernioKey) return { accounts: [], partial: false };
+  try {
+    const accounts = await zernio.listAccounts(uid);
+    await db.put("social-zcache", uid, { uid, accounts, at: Date.now() }).catch(() => undefined);
+    return { accounts, partial: false };
+  } catch (e) {
+    console.error("[social] lista do Zernio indisponível, usando a última conhecida", e instanceof zernio.ZernioError ? `${e.code} ${e.detail ?? ""}` : String(e));
+    const cached = await db.get<{ accounts: SocialAccount[] }>("social-zcache", uid).catch(() => null);
+    return { accounts: cached?.accounts ?? [], partial: true };
+  }
+}
+
 /** Every account of the member (Zernio + official), in connection order (the plan keeps the first ones). */
 export async function listAccounts(uid: string): Promise<SocialAccount[]> {
-  const [viaZernio, direct] = await Promise.all([env.zernioKey ? zernio.listAccounts(uid) : Promise.resolve([] as SocialAccount[]), listDirect(uid)]);
-  return [...viaZernio, ...direct.map(toAccount)].sort((a, b) => (a.connectedAt ?? "").localeCompare(b.connectedAt ?? "") || a.id.localeCompare(b.id));
+  return (await listAccountsDetailed(uid)).accounts;
+}
+
+/** Same as listAccounts, saying whether the Zernio part came from the last known list. */
+export async function listAccountsDetailed(uid: string): Promise<{ accounts: SocialAccount[]; partial: boolean }> {
+  const [viaZernio, direct] = await Promise.all([zernioAccounts(uid), listDirect(uid)]);
+  const accounts = [...viaZernio.accounts, ...direct.map(toAccount)].sort((a, b) => (a.connectedAt ?? "").localeCompare(b.connectedAt ?? "") || a.id.localeCompare(b.id));
+  return { accounts, partial: viaZernio.partial };
 }
 
 export async function ownAccount(uid: string, id: string) {
@@ -351,6 +375,23 @@ export async function listPosts(uid: string, limit = 50): Promise<SocialPost[]> 
   await advance(uid).catch((e) => console.error("[networks] advance", e));
   const [viaZernio, direct] = await Promise.all([env.zernioKey ? zernio.listPosts(uid, limit) : Promise.resolve([] as SocialPost[]), listDirectPosts(uid, limit)]);
   return [...viaZernio, ...direct.map(toSocialPost)];
+}
+
+/** For the agenda: the official posts are listed even when Zernio does not answer (partial = Zernio part missing). */
+export async function listPostsDetailed(uid: string, limit = 50): Promise<{ posts: SocialPost[]; partial: boolean }> {
+  await advance(uid).catch((e) => console.error("[networks] advance", e));
+  let partial = false;
+  const [viaZernio, direct] = await Promise.all([
+    env.zernioKey
+      ? zernio.listPosts(uid, limit).catch((e: unknown) => {
+          console.error("[social] posts do Zernio indisponíveis", e instanceof zernio.ZernioError ? `${e.code} ${e.detail ?? ""}` : String(e));
+          partial = true;
+          return [] as SocialPost[];
+        })
+      : Promise.resolve([] as SocialPost[]),
+    listDirectPosts(uid, limit),
+  ]);
+  return { posts: [...viaZernio, ...direct.map(toSocialPost)], partial };
 }
 
 export async function deletePost(uid: string, id: string) {

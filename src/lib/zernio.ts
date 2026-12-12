@@ -30,6 +30,21 @@ export class ZernioError extends Error {
 export const PROVIDER_CAPACITY_MSG =
   "Não foi possível conectar uma nova rede agora por uma limitação temporária do Clipo — não é o limite do seu plano. Nossa equipe já foi avisada; tente de novo mais tarde. As contas já conectadas continuam funcionando.";
 
+/**
+ * One message per real cause on Clipo's integration account (never the member's plan). The integration
+ * partner's free tier is one pool for the whole Clipo workspace (2 connected accounts), shared by every
+ * member: when it is used up, its networks cannot take new connections until the owner adds capacity.
+ */
+export const PROVIDER_MESSAGES = {
+  free_tier_exceeded:
+    "As vagas da integração parceira que o Clipo usa para esta rede estão esgotadas no momento. Isso é um limite da conta do Clipo — não é o limite do seu plano, e nenhuma vaga sua foi usada. Redes com integração oficial (como o YouTube) continuam disponíveis, e as contas já conectadas seguem funcionando.",
+  profile_over_limit:
+    "A integração parceira do Clipo atingiu o limite de perfis da conta do Clipo — não é o limite do seu plano. Redes com integração oficial (como o YouTube) continuam disponíveis.",
+  twitter_passthrough: "Essa rede exige um plano pago da integração parceira, que o Clipo ainda não contratou. Ela fica indisponível por enquanto; as outras redes continuam funcionando.",
+  enterprise_required: "Essa rede exige um plano da integração parceira que o Clipo ainda não contratou. Ela fica indisponível por enquanto; as outras redes continuam funcionando.",
+  billing: PROVIDER_CAPACITY_MSG,
+} as const;
+
 // 402 reasons that mean "Clipo's workspace needs billing/capacity", never something the member can fix
 const PROVIDER_BILLING_REASONS = new Set(["free_tier_exceeded", "workspace_billing_required", "enterprise_required", "twitter_passthrough"]);
 
@@ -38,12 +53,23 @@ type ErrorBody = { error?: unknown; message?: unknown; code?: unknown; reason?: 
 /** Translates an error response of the integration into Portuguese for the member (raw text kept as detail). */
 export function translateZernioError(status: number, data: ErrorBody): ZernioError {
   const raw = [data?.error, data?.message].find((v) => typeof v === "string") as string | undefined;
-  const detail = [`HTTP ${status}`, typeof data?.code === "string" ? data.code : "", typeof data?.reason === "string" ? data.reason : "", raw ?? ""].filter(Boolean).join(" · ").slice(0, 400);
+  const detail = [`HTTP ${status}`, typeof data?.code === "string" ? data.code : data?.error && typeof data.error === "object" && typeof (data.error as { code?: unknown }).code === "string" ? String((data.error as { code: string }).code) : "", typeof data?.reason === "string" ? data.reason : "", raw ?? ""].filter(Boolean).join(" · ").slice(0, 400);
   const reason = typeof data?.reason === "string" ? data.reason : "";
   const text = (raw ?? "").toLowerCase();
-  if (status === 402 || data?.code === "PAYMENT_REQUIRED" || PROVIDER_BILLING_REASONS.has(reason) || /payment method|add a card|billing/.test(text)) {
+  // v2 errors nest the reason (error.details.paymentReason)
+  const v2 = data?.error && typeof data.error === "object" ? (data.error as { code?: unknown; message?: unknown; details?: { paymentReason?: unknown } }) : null;
+  const nested = typeof v2?.details?.paymentReason === "string" ? v2.details.paymentReason : undefined;
+  const v2text = typeof v2?.message === "string" ? v2.message.toLowerCase() : "";
+  const isProfileLimit = data?.code === "profile_over_limit" || v2?.code === "profile_over_limit" || /profile limit|profile_over_limit/.test(`${text} ${v2text}`);
+  const why = reason || nested || (isProfileLimit ? "profile_over_limit" : "");
+  if (why === "profile_over_limit") {
+    console.error("[zernio] limite de perfis da conta do Clipo", detail);
+    return new ZernioError(PROVIDER_MESSAGES.profile_over_limit, 503, "provider_capacity", detail);
+  }
+  if (status === 402 || data?.code === "PAYMENT_REQUIRED" || PROVIDER_BILLING_REASONS.has(why) || /payment method|add a card|billing/.test(text)) {
     console.error("[zernio] capacidade/cobrança da integração", detail);
-    return new ZernioError(PROVIDER_CAPACITY_MSG, 503, "provider_capacity", detail);
+    const msg = why in PROVIDER_MESSAGES ? PROVIDER_MESSAGES[why as keyof typeof PROVIDER_MESSAGES] : PROVIDER_MESSAGES.billing;
+    return new ZernioError(msg, 503, "provider_capacity", detail);
   }
   if (status === 401) {
     console.error("[zernio] credencial da integração recusada", detail);
@@ -83,7 +109,7 @@ const oldest = (list: Profile[]) => [...list].sort((a, b) => (a._id < b._id ? -1
 // the accounts would end up split across duplicates
 const pendingProfiles = new Map<string, Promise<string>>();
 
-/** The member's private Zernio profile (created on first use). */
+/** The member's private Zernio profile, created when needed: only to connect a network through Zernio. */
 export function profileFor(uid: string): Promise<string> {
   const pending = pendingProfiles.get(uid);
   if (pending) return pending;
@@ -92,11 +118,32 @@ export function profileFor(uid: string): Promise<string> {
   return p;
 }
 
-async function resolveProfile(uid: string): Promise<string> {
-  const cached = await db.get<{ profileId: string }>("social", uid);
+type ProfileDoc = { profileId: string | null; uid: string; checkedAt?: number };
+const externalIdOf = (uid: string) => `clipo_${userFolder(uid)}`;
+const profilesOf = async (ext: string) => (await z<{ profiles: Profile[] }>(`/profiles?externalId=${encodeURIComponent(ext)}`)).profiles?.filter((p) => p.externalId === ext) ?? [];
+/** A member without a profile is looked up again after this (a profile made on another instance shows up). */
+export const NO_PROFILE_RECHECK_MS = 10 * 60_000;
+
+/**
+ * The member's profile only if it already exists: never creates one. Opening the dashboard, the agenda
+ * or Connections must not use the integration's shared workspace (one profile per visitor used to be
+ * created there, trial members included, until the workspace hit its limit and new members could not
+ * connect anything — not even YouTube, which goes through the official integration).
+ */
+export async function existingProfile(uid: string): Promise<string | null> {
+  const cached = await db.get<ProfileDoc>("social", uid);
   if (cached?.profileId) return cached.profileId;
-  const ext = `clipo_${userFolder(uid)}`;
-  const mine = async () => (await z<{ profiles: Profile[] }>(`/profiles?externalId=${encodeURIComponent(ext)}`)).profiles?.filter((p) => p.externalId === ext) ?? [];
+  if (cached?.checkedAt && Date.now() - cached.checkedAt < NO_PROFILE_RECHECK_MS) return null;
+  const found = oldest(await profilesOf(externalIdOf(uid)))?._id ?? null;
+  await db.put("social", uid, found ? { profileId: found, uid } : { profileId: null, uid, checkedAt: Date.now() });
+  return found;
+}
+
+async function resolveProfile(uid: string): Promise<string> {
+  const cached = await db.get<ProfileDoc>("social", uid);
+  if (cached?.profileId) return cached.profileId;
+  const ext = externalIdOf(uid);
+  const mine = () => profilesOf(ext);
   let id = oldest(await mine())?._id;
   if (!id) {
     const created = await z<{ profile: Profile }>("/profiles", { json: { name: `Clipo ${ext.slice(6, 14)}`, externalId: ext } });
@@ -143,7 +190,8 @@ function toAccount(a: RawAccount): SocialAccount {
 }
 
 export async function listAccounts(uid: string) {
-  const profileId = await profileFor(uid);
+  const profileId = await existingProfile(uid);
+  if (!profileId) return [];
   const res = await z<{ accounts: RawAccount[] }>(`/accounts?profileId=${profileId}`);
   // accounts connected only for ads (enabled === false) cannot publish
   return (res.accounts ?? [])
@@ -320,7 +368,8 @@ function toPost(p: Record<string, unknown>): SocialPost {
 }
 
 export async function listPosts(uid: string, limit = 50) {
-  const profileId = await profileFor(uid);
+  const profileId = await existingProfile(uid);
+  if (!profileId) return [];
   const res = await z<{ posts: Record<string, unknown>[] }>(`/posts?profileId=${profileId}&limit=${limit}`);
   return (res.posts ?? []).map(toPost);
 }
@@ -331,6 +380,15 @@ export async function deletePost(uid: string, postId: string) {
   await z(`/posts/${postId}`, { method: "DELETE" });
 }
 
+/** No metrics (a member without accounts on Zernio). */
+export const EMPTY_DASHBOARD: Dashboard = {
+  totals: { impressions: 0, reach: 0, likes: 0, comments: 0, shares: 0, saves: 0, views: 0, engagementRate: 0 },
+  followers: { current: 0, gained: 0, byAccount: [] },
+  daily: [],
+  topPosts: [],
+  recentPosts: [],
+};
+
 export type Dashboard = {
   totals: { impressions: number; reach: number; likes: number; comments: number; shares: number; saves: number; views: number; engagementRate: number };
   followers: { current: number; gained: number; byAccount: { accountId?: string; platform?: string; current?: number; gained?: number }[] };
@@ -339,8 +397,9 @@ export type Dashboard = {
   recentPosts: Record<string, unknown>[];
 };
 
-export async function dashboard(uid: string, days = 30) {
-  const profileId = await profileFor(uid);
+export async function dashboard(uid: string, days = 30): Promise<Dashboard> {
+  const profileId = await existingProfile(uid);
+  if (!profileId) return EMPTY_DASHBOARD;
   const to = new Date();
   const from = new Date(Date.now() - (days - 1) * 86_400_000);
   const d = (x: Date) => x.toISOString().slice(0, 10);
@@ -361,7 +420,8 @@ export type PostMetrics = {
 };
 
 export async function postAnalytics(uid: string): Promise<PostMetrics[]> {
-  const profileId = await profileFor(uid);
+  const profileId = await existingProfile(uid);
+  if (!profileId) return [];
   const res = await z<{ posts: Record<string, unknown>[] }>(`/analytics?profileId=${profileId}&limit=100`);
   return (res.posts ?? []).map((p) => {
     const a = (p.analytics ?? p.metrics ?? {}) as Record<string, unknown>;

@@ -40,7 +40,7 @@ export function ConnectionsView() {
   const router = useRouter();
   const search = useSearchParams();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  type Usage = { limit?: number | null; plan?: string; used?: number; remaining?: number | null; overLimit?: string[] };
+  type Usage = { limit?: number | null; plan?: string; used?: number; remaining?: number | null; overLimit?: string[]; partial?: boolean };
   const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string; networks?: Record<string, NetworkStatus> } & Usage) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -52,7 +52,7 @@ export function ConnectionsView() {
       setAccounts([]);
       return;
     }
-    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [] });
+    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [], partial: !!j?.partial });
     setAccounts(j?.accounts ?? []);
   }, []);
 
@@ -155,6 +155,11 @@ export function ConnectionsView() {
         <Stat icon={<LockKey weight="fill" className="size-5 text-butter" />} label="Acesso" value="só publicar e ler métricas" />
       </div>
 
+      {state?.partial && (
+        <Notice tone="warn">
+          A integração parceira do Clipo não respondeu agora: as contas ligadas a ela aparecem como estavam na última verificação. As redes com integração oficial (como o YouTube) funcionam normalmente.
+        </Notice>
+      )}
       {state?.demo && (
         <Notice tone="info">
           Esta é a conta de demonstração. Para conectar suas redes de verdade, entre com a conta de assinante.{" "}

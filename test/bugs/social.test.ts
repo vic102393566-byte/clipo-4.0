@@ -60,6 +60,8 @@ const publishReq = (extra: Record<string, unknown> = {}) =>
 
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
+  // members who already have accounts on Zernio have a profile there (reading no longer creates one)
+  await db.put("social", "ana@x.com", { profileId: "prof", uid: "ana@x.com" });
   env.zernioKey = "zk_test";
   await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   vi.mocked(getSession).mockResolvedValue(ana);
@@ -143,7 +145,7 @@ describe("agendamento e publicação (Zernio simulado)", () => {
   });
 
   it("requisições paralelas na primeira visita criam um único perfil no Zernio", async () => {
-    await Promise.all([profileFor("ana@x.com"), profileFor("ana@x.com"), profileFor("ana@x.com")]);
+    await Promise.all([profileFor("nova@x.com"), profileFor("nova@x.com"), profileFor("nova@x.com")]);
     expect(calls.filter((c) => c.method === "POST" && c.path === "/profiles")).toHaveLength(1);
   });
 

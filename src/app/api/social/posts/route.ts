@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { aggregateStatus, friendlyError, normalizeStatus } from "@/lib/publish-status";
-import { deletePost, listPosts } from "@/lib/networks/hub";
+import { deletePost, listPostsDetailed } from "@/lib/networks/hub";
 import { NetworkError } from "@/lib/networks/types";
 import { ZernioError, type ClipoPost, type SocialPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
@@ -34,9 +34,11 @@ export async function GET() {
   let remote: SocialPost[] = [];
   let warning: string | null = null;
   try {
-    remote = await listPosts(g.session.uid, 100);
+    const got = await listPostsDetailed(g.session.uid, 100);
+    remote = got.posts;
+    // the calendar still shows what Clipo scheduled (and every official post), flagged as not confirmed
+    if (got.partial) warning = "Não consegui confirmar o status com as redes agora. Os agendamentos abaixo são os registrados pelo Clipo.";
   } catch (err) {
-    // the calendar still shows what Clipo scheduled, flagged as not confirmed
     if (!local.length) return socialError(err);
     warning = "Não consegui confirmar o status com as redes agora. Os agendamentos abaixo são os registrados pelo Clipo.";
   }

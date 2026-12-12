@@ -88,6 +88,9 @@ const publish = (extra: Record<string, unknown>) =>
 
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
+  // members who already have accounts on Zernio have a profile there (reading no longer creates one)
+  await db.put("social", "ana@x.com", { profileId: "prof", uid: "ana@x.com" });
+  await db.put("social", "bia@x.com", { profileId: "prof_1", uid: "bia@x.com" });
   process.env.AUTH_SECRET = "segredo-de-teste-com-tamanho-suficiente-123";
   process.env.SOCIAL_DIRECT = "youtube";
   process.env.YOUTUBE_CLIENT_ID = "cliente.apps.googleusercontent.com";

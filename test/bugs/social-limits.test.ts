@@ -15,7 +15,7 @@ import { setMemberStatus } from "@/lib/members";
 import { getSession } from "@/lib/session";
 import { buildAudit, type Owner } from "@/lib/social-audit";
 import { PENDING_TTL_MS } from "@/lib/social-limits";
-import { translateZernioError } from "@/lib/zernio";
+import { profileFor, translateZernioError } from "@/lib/zernio";
 import { zernioMonthlyUsd } from "@/lib/zernio-pricing";
 
 const ana: Session = { uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member" };
@@ -78,10 +78,8 @@ function fakeZernio() {
   });
 }
 
-const profileOf = async (s: Session) => {
-  await accountsRoute(); // creates the member's profile
-  return (await db.get<{ profileId: string }>("social", s.uid))!.profileId;
-};
+// the member's Zernio profile (made when they connect a network through Zernio; reading never creates it)
+const profileOf = (s: Session) => profileFor(s.uid);
 const addAccount = (profileId: string, platform: string, n: number) =>
   accounts.push({ _id: `acc_${profileId}_${platform}_${n}`, platform, username: `${platform}${n}`, profileId, createdAt: `2026-12-0${n}T10:00:00.000Z` });
 const connect = (platform = "tiktok") => connectRoute(new Request(`http://localhost/api/social/connect?platform=${platform}`));

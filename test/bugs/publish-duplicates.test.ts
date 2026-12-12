@@ -64,6 +64,8 @@ const req = (extra: Record<string, unknown> = {}) =>
 
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
+  // members who already have accounts on Zernio have a profile there (reading no longer creates one)
+  await db.put("social", "ana@x.com", { profileId: "prof", uid: "ana@x.com" });
   env.zernioKey = "zk_test";
   remoteStatus = "scheduled";
   remoteError = null;

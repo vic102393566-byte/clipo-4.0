@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { accountLimit, allowedIds, distinctAccounts, pendingConnections, usageOf } from "@/lib/social-limits";
-import { directEnabled, disconnect, listAccounts, socialAvailable } from "@/lib/networks/hub";
+import { directEnabled, disconnect, listAccountsDetailed, socialAvailable } from "@/lib/networks/hub";
 import { NETWORK_ORDER, networkStatus } from "@/lib/network-status";
 import type { Session } from "@/lib/jwt";
 
@@ -14,12 +14,12 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   if (session.role === "demo" || !socialAvailable()) return NextResponse.json({ configured: socialAvailable(), demo: session.role === "demo", accounts: [], networks: networks(session) });
   try {
-    const [accounts, { limit, plan }] = await Promise.all([listAccounts(session.uid), accountLimit(session)]);
+    const [{ accounts, partial }, { limit, plan }] = await Promise.all([listAccountsDetailed(session.uid), accountLimit(session)]);
     const distinct = distinctAccounts(accounts);
     const pending = (await pendingConnections(session.uid, distinct.length).catch(() => [])).length;
     const usage = usageOf(distinct.map((a) => a.id), limit, pending);
     const allowed = allowedIds(accounts, limit);
-    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session) });
+    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial });
   } catch (err) {
     return socialError(err, session);
   }
