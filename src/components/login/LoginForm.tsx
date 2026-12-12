@@ -32,6 +32,8 @@ type Props = {
   /** Arrived from the Cakto checkout right after paying: no trial offers, and a missing subscription means "not confirmed yet". */
   purchase?: boolean;
   initialEmail?: string;
+  /** Opened from "Criar conta": start in free-trial mode. */
+  initialTrial?: boolean;
 };
 
 // The Cakto webhook usually lands a few seconds after the redirect: say so instead of "no subscription".
@@ -39,11 +41,11 @@ export function pendingPurchaseMessage(email?: string) {
   return `Ainda não recebemos da Cakto a confirmação do pagamento${email ? ` para ${email}` : ""}. Ela costuma chegar em até 1 minuto. Confira se é o mesmo e-mail da compra e tente de novo em instantes.`;
 }
 
-export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice, purchase = false, initialEmail }: Props) {
+export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice, purchase = false, initialEmail, initialTrial = false }: Props) {
   const [email, setEmail] = useState(initialEmail ?? "");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
-  const [trial, setTrial] = useState(false);
+  const [trial, setTrial] = useState(initialTrial && !purchase);
   const [googleTrial, setGoogleTrial] = useState<string | null>(null);
   const [loading, setLoading] = useState<null | "email" | "code" | "google" | "demo">(null);
   const [error, setError] = useState<string | null>(notice ?? null);

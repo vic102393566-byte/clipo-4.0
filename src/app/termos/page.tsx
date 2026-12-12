@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/LegalPage";
 
-export const metadata: Metadata = { title: "Termos de uso" };
+export const metadata: Metadata = { title: "Termos de uso", alternates: { canonical: "/termos" } };
 
 export default function TermsPage() {
   return (
     <LegalPage
       title="Termos de uso"
-      updated="16 de novembro de 2026"
+      updated="12 de dezembro de 2026"
       sections={[
         {
           h: "1. O serviço",
@@ -32,7 +32,19 @@ export default function TermsPage() {
         },
         {
           h: "4. Integrações",
-          p: ["Ao conectar uma rede social, você autoriza o Clipo a ler métricas públicas e, quando solicitado, publicar em seu nome. Você pode desconectar a qualquer momento."],
+          p: [
+            "Ao conectar uma rede social, você autoriza o Clipo a ler os dados da conta descritos na Política de privacidade (https://clipo-4-0.vercel.app/privacidade) e, quando você pedir, publicar em seu nome. Você pode desconectar a qualquer momento.",
+            "YouTube: o Clipo usa os Serviços de API do YouTube. Ao usar o Clipo para conectar seu canal ou publicar no YouTube, você concorda em cumprir os Termos de Serviço do YouTube (https://www.youtube.com/t/terms). A Política de Privacidade do Google (https://policies.google.com/privacy) também se aplica aos dados tratados pelo Google.",
+            "Você continua responsável pelo que é publicado e por respeitar as regras de cada rede (por exemplo, direitos autorais e a indicação de conteúdo para crianças no YouTube).",
+          ],
+        },
+        {
+          h: "5. Teste grátis",
+          p: ["O teste grátis dura 24 horas, não pede cartão e pode ser usado uma vez por pessoa e por aparelho. Ao final, o acesso continua apenas com uma assinatura."],
+        },
+        {
+          h: "6. Privacidade e contato",
+          p: ["O tratamento dos seus dados está descrito na Política de privacidade (https://clipo-4-0.vercel.app/privacidade). Dúvidas, suporte e pedidos sobre estes termos: suporte@clipo.app."],
         },
       ]}
     />

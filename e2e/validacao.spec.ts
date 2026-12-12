@@ -264,3 +264,58 @@ test.describe("aplicativo instalável (PWA)", () => {
     await ctx.close();
   });
 });
+
+// Public pages (what visitors and Google's OAuth review see): no login, every screen size.
+const PUBLIC = ["/", "/privacidade", "/termos", "/assinar", "/login", "/login?teste=1"];
+
+test.describe("páginas públicas (verificação do Google)", () => {
+  for (const vp of VIEWPORTS) {
+    test(`abrem sem login e cabem na tela no ${vp.name}`, async ({ browser }, info) => {
+      test.setTimeout(120_000);
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: vp.mobile ?? false, hasTouch: vp.mobile ?? false, ...(vp.ua ? { userAgent: vp.ua } : {}) });
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      for (const path of PUBLIC) {
+        const res = await page.goto(path, { waitUntil: "networkidle" });
+        expect(res?.status(), `${path} responde`).toBe(200);
+        expect(new URL(page.url()).pathname, `${path} não redireciona para o login`).toBe(path.split("?")[0]);
+        await page.waitForTimeout(300);
+        expect(await page.evaluate(() => window.innerWidth), `${path}: página mais larga que a tela no ${vp.name}`).toBe(vp.width);
+        expect((await page.evaluate(() => document.documentElement.scrollWidth)) - vp.width, `${path} rola para o lado no ${vp.name}`).toBeLessThanOrEqual(1);
+        expect(await page.evaluate(widest), `${path}: conteúdo mais largo que a tela no ${vp.name}`).toBeLessThanOrEqual(1);
+        await page.screenshot({ path: info.outputPath(`publica-${vp.name}${path.replace(/[/?=]/g, "-")}.png`), fullPage: true });
+      }
+      expect(errors).toEqual([]);
+      await ctx.close();
+    });
+  }
+
+  test("a página inicial explica o uso do Google e tem todos os links exigidos", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Um vídeo bruto");
+    for (const href of ["/login", "/login?teste=1", "/termos", "/privacidade", "/assinar"]) await expect(page.locator(`a[href="${href}"]`).first()).toBeAttached();
+    await expect(page.locator('a[href^="mailto:suporte@"], a[href^="https://wa.me/"]').first()).toBeAttached();
+    await expect(page.getByRole("heading", { name: "Como o Clipo usa sua Conta Google e o YouTube" })).toBeVisible();
+    await expect(page.getByText("youtube.upload", { exact: true })).toBeVisible();
+    await expect(page.getByText("youtube.readonly", { exact: true })).toBeVisible();
+    await expect(page.getByText(/requisitos de Uso Limitado/).first()).toBeVisible();
+    await page.goto("/privacidade");
+    await expect(page.locator('a[href="https://developers.google.com/terms/api-services-user-data-policy"]').first()).toBeVisible();
+    await expect(page.locator('a[href="https://security.google.com/settings/security/permissions"]')).toBeVisible();
+    await expect(page.locator('a[href="https://www.youtube.com/t/terms"]')).toBeVisible();
+    await expect(page.getByText(/including the Limited Use requirements/)).toBeVisible();
+    await page.goto("/termos");
+    await expect(page.locator('a[href="https://www.youtube.com/t/terms"]')).toBeVisible();
+  });
+
+  test("Criar conta abre o teste grátis; quem já entrou vai direto para o painel", async ({ page, context }) => {
+    await page.goto("/login?teste=1");
+    await expect(page.getByRole("button", { name: "Começar teste grátis" })).toBeVisible();
+    await page.goto("/login?compra=1&teste=1");
+    await expect(page.getByRole("button", { name: "Começar teste grátis" })).toHaveCount(0);
+    await signIn(context, ADMIN, "admin");
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+});

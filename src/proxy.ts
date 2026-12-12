@@ -35,7 +35,7 @@ export async function proxy(req: NextRequest) {
 
   if (token && !session) {
     // stale or revoked cookie: drop it so /login never bounces back to /dashboard
-    const res = isProtected || pathname === "/" ? toLogin(req, pathname, verdict && !verdict.ok ? "acesso" : undefined) : NextResponse.next();
+    const res = isProtected ? toLogin(req, pathname, verdict && !verdict.ok ? "acesso" : undefined) : NextResponse.next();
     res.cookies.delete(SESSION_COOKIE);
     return res;
   }
@@ -43,7 +43,6 @@ export async function proxy(req: NextRequest) {
   if ((pathname === "/login" || pathname === "/") && session) {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
-  if (pathname === "/" && !session) return toLogin(req, pathname);
   return NextResponse.next();
 }
 

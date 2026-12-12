@@ -9,7 +9,7 @@ export default function PublicPlansPage() {
   return (
     <main className="min-h-dvh px-4 py-6 sm:px-8">
       <header className="mx-auto flex max-w-[1180px] items-center justify-between">
-        <Link href="/login">
+        <Link href="/" aria-label="Clipo, página inicial">
           <Logo />
         </Link>
         <Link href="/login" className="btn btn-ghost btn-sm">

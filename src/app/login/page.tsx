@@ -8,7 +8,7 @@ import { safeNextPath } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; motivo?: string; compra?: string; email?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; motivo?: string; compra?: string; email?: string; teste?: string }> }) {
   const params = await searchParams;
   const motivo = params.motivo;
   // ?next= is attacker-controlled: keep only same-site paths
@@ -20,10 +20,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const plansUrl = "/assinar";
   // the Cakto "after purchase" redirect lands here: /login?compra=1 (optionally &email=)
   const purchase = params.compra !== undefined;
+  // "Criar conta" on the home page: opens straight on the free trial (never right after a purchase)
+  const startTrial = !purchase && params.teste !== undefined;
   const purchaseEmail = typeof params.email === "string" && /^[^@s]{1,64}@[^@s]{1,190}.[^@s]{2,}$/.test(params.email.trim()) ? params.email.trim().toLowerCase() : undefined;
 
   return (
-    <main className="relative grid min-h-dvh lg:grid-cols-[1.08fr_1fr]">
+    <main className="relative grid min-h-dvh overflow-x-clip lg:grid-cols-[1.08fr_1fr]">
       {/* left: the product, moving */}
       <section className="relative hidden overflow-hidden border-r border-line bg-bg-2 lg:block">
         <ClipWall />
@@ -41,7 +43,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <section className="relative flex min-h-dvh flex-col px-5 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-10">
         <div className="pointer-events-none absolute right-[-20%] top-[-10%] size-[520px] rounded-full bg-[radial-gradient(circle,var(--accent-soft)_0%,transparent_65%)] blur-2xl" />
         <header className="relative flex items-center justify-between">
-          <Logo />
+          <Link href="/" aria-label="Clipo, página inicial">
+            <Logo />
+          </Link>
           <Link href={plansUrl} className="text-sm text-ink-3 transition-colors hover:text-ink">
             Ainda não assina? <span className="font-semibold text-ink underline decoration-accent decoration-2 underline-offset-4">Ver planos</span>
           </Link>
@@ -83,6 +87,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               notice={notice}
               purchase={purchase}
               initialEmail={purchaseEmail}
+              initialTrial={startTrial}
             />
           </div>
         </div>
