@@ -1,19 +1,25 @@
 # Barra flutuante da Vercel (Vercel Toolbar)
 
 **De onde vem:** não está no código do Clipo (o projeto não usa `@vercel/toolbar`). A própria Vercel
-injeta a barra nas prévias, e só para quem está logado na equipe da Vercel naquele navegador.
-Clientes que não são membros da equipe nunca a veem. Ela aparecia na conta de teste paga porque o
-navegador estava logado na Vercel.
+injeta a barra nas prévias para:
 
-**Como desligar para todo mundo (manual, uma vez):**
+- quem está logado na equipe da Vercel naquele navegador;
+- **quem abre a prévia por um link de compartilhamento da Vercel** (é assim que testadores de fora
+  passam pela proteção da prévia). Por isso ela aparecia para clientes de teste, em qualquer tipo de
+  conta e até na tela de login.
 
-1. Vercel → projeto **clipo-4-0** → **Settings** → **Environment Variables**.
-2. **Add New** → Key `VERCEL_PREVIEW_FEEDBACK_ENABLED`, Value `0`.
-3. Environments: marque **Preview** (e **Production**, se quiser) → **Save**.
-4. Gere uma nova prévia (novo push ou **Redeploy**): a variável só vale para builds novos.
+**Como está desligada (três camadas, desde 12/12/2026):**
 
-Alternativa por pessoa: na própria barra, menu (⋯) → **Preferences** → desligar **Show Toolbar**,
-ou `Ctrl`/`⌘` + `.` para escondê-la naquela sessão.
+1. Projeto **clipo-4-0** → **Settings** → **General** → **Vercel Toolbar**: Preview e Production
+   **desligados** (`enablePreviewFeedback = false`, `enableProductionFeedback = false`).
+2. Variável `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` em **Preview** e **Production**
+   (Settings → Environment Variables).
+3. Cabeçalho `x-vercel-skip-toolbar: 1` em todas as páginas e ambientes (`next.config.ts`).
 
-Não é preciso mexer em **Deployment Protection**: a proteção da prévia continua ligada.
-Em produção o Clipo também envia o cabeçalho `x-vercel-skip-toolbar: 1` (veja `next.config.ts`).
+Variáveis e cabeçalhos só valem para builds novos: depois de mudar algo, gere uma nova prévia.
+
+**O que continua igual:** a proteção da prévia (Vercel Authentication) segue ligada; nenhuma credencial
+foi alterada; o tutorial de boas-vindas do Clipo não tem relação com a barra e continua no lugar.
+
+**Para ligar de novo (só para a equipe, em uma prévia de teste):** apague a variável ou mude para `1`
+naquela branch e reative o item 1.
