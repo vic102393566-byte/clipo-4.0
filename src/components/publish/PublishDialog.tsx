@@ -140,6 +140,12 @@ function Dialog({
   }
 
   const busy = state.kind === "preparing";
+  // Esc closes, except while the video is being prepared (closing then would stop it)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
 
   return (
     <motion.div className="fixed inset-0 z-[85] grid place-items-end bg-black/60 backdrop-blur-sm sm:place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

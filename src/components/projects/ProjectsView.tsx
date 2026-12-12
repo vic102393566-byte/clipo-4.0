@@ -24,7 +24,7 @@ export function ProjectsView() {
       </header>
 
       {projects === null ? (
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="skeleton aspect-[4/3] rounded-[22px]" />
           ))}
@@ -45,12 +45,12 @@ export function ProjectsView() {
           initial="hidden"
           animate="show"
           variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05 } } }}
-          className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
           <motion.li variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }}>
             <Link
               href="/criar"
-              className="flex h-full min-h-[240px] flex-col items-center justify-center gap-3 rounded-[22px] border-2 border-dashed border-line-3 text-ink-3 transition-colors hover:border-accent hover:text-ink"
+              className="flex h-full min-h-[180px] flex-col sm:min-h-[240px] items-center justify-center gap-3 rounded-[22px] border-2 border-dashed border-line-3 text-ink-3 transition-colors hover:border-accent hover:text-ink"
             >
               <span className="grid size-12 place-items-center rounded-2xl bg-accent text-accent-ink">
                 <Plus weight="bold" className="size-6" />
@@ -61,7 +61,7 @@ export function ProjectsView() {
           {projects.map((p) => {
             const approved = p.clips.filter((c) => c.status === "approved" || c.status === "exported" || c.status === "scheduled").length;
             return (
-              <motion.li key={p.id} variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }} className="group relative">
+              <motion.li key={p.id} variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }} className="group relative min-w-0">
                 <Link href={`/projetos/${p.id}`} className="card card-hover block overflow-hidden">
                   <div className="relative aspect-video bg-surface-2">
                     {p.thumb ? (
@@ -89,8 +89,8 @@ export function ProjectsView() {
                   </div>
                   <div className="p-4">
                     <p className="truncate font-semibold">{p.name}</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
-                      <Scissors className="size-3.5" /> {p.clips.length} cortes · {approved} aprovados ·{" "}
+                    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-3">
+                      <Scissors className="size-3.5 shrink-0" /> {p.clips.length} cortes · {approved} aprovados ·{" "}
                       {new Date(p.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
                     </p>
                   </div>
@@ -101,7 +101,7 @@ export function ProjectsView() {
                   onClick={() => {
                     if (confirm(`Excluir "${p.name}"? Os cortes deste projeto serão apagados do seu aparelho.`)) void deleteProject(p.id);
                   }}
-                  className="btn btn-soft btn-icon btn-sm absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                  className="btn btn-soft btn-icon btn-sm absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
                 >
                   <Trash className="size-4" />
                 </button>

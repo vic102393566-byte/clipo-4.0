@@ -350,7 +350,7 @@ export function CreateView({ transcription, provider, ai = false, aiProvider }: 
                       </div>
                       <p className="mt-5 text-xl font-semibold tracking-[-0.02em]">Arraste seu vídeo bruto aqui</p>
                       <p className="mt-1 text-sm text-ink-3">MP4, MOV ou WebM · de 15 segundos a 2 horas</p>
-                      <button type="button" onClick={() => inputRef.current?.click()} className="btn btn-primary btn-lg mt-6">
+                      <button type="button" onClick={() => inputRef.current?.click()} className="btn btn-primary btn-lg mt-6 max-w-full">
                         <FileVideo weight="fill" className="size-5" /> Escolher vídeo
                       </button>
                       <input ref={inputRef} type="file" accept="video/*,.mov,.mkv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />

@@ -333,7 +333,7 @@ export function ProjectView({ id }: { id: string }) {
       ) : (
         <motion.ul
           layout
-          className="mt-6 grid grid-cols-2 gap-x-4 gap-y-7 md:grid-cols-3 xl:grid-cols-5"
+          className="mt-6 grid grid-cols-1 gap-x-3 gap-y-7 min-[340px]:grid-cols-2 sm:gap-x-4 md:grid-cols-3 xl:grid-cols-5"
           initial="hidden"
           animate="show"
           variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }}
@@ -657,10 +657,11 @@ function ClipCard({
       layout
       variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }}
       exit={{ opacity: 0, scale: 0.94 }}
-      className="group/card min-w-0"
+      // one per row: the whole video fits on the screen (width follows the screen height for 9:16)
+      className="group/card mx-auto w-full min-w-0 max-w-[min(300px,calc((100dvh-12rem)*9/16))] min-[340px]:max-w-none"
     >
       <div
-        className={cn("relative overflow-hidden rounded-[20px] bg-surface-2 ring-1 ring-line transition-shadow", ratio, hovered && "ring-2 ring-accent/60")}
+        className={cn("@container relative overflow-hidden rounded-[20px] bg-surface-2 ring-1 ring-line transition-shadow", ratio, hovered && "ring-2 ring-accent/60")}
         onPointerEnter={(e) => e.pointerType === "mouse" && onHover(true)}
         onPointerLeave={() => onHover(false)}
       >
@@ -711,40 +712,41 @@ function ClipCard({
             onHover(false);
             setWatching(true);
           }}
-          className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full bg-black/55 py-2 pl-3 pr-4 text-sm font-semibold text-white backdrop-blur transition-opacity hover:bg-black/70 md:opacity-0 md:group-hover/card:opacity-100 md:focus-visible:opacity-100"
+          className="absolute left-1/2 top-1/2 flex min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-black/55 px-3 py-2 text-sm font-semibold text-white @[9rem]:pr-4 backdrop-blur transition-opacity hover:bg-black/70 md:opacity-0 md:group-hover/card:opacity-100 md:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
           aria-label={`Assistir ${clip.title}`}
         >
-          <Play weight="fill" className="size-4" /> Assistir
+          <Play weight="fill" className="size-4" />
+          <span className="hidden @[9rem]:inline">Assistir</span>
         </button>
 
         {/* quick actions */}
-        <div className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded-full bg-black/55 p-1 text-white opacity-100 backdrop-blur-md transition-opacity md:opacity-0 md:group-hover/card:opacity-100">
-          <Link href={`/studio/${project.id}/${clip.id}`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Editar">
+        <div className="absolute inset-x-1.5 bottom-1.5 flex flex-wrap items-center justify-center gap-0.5 rounded-[18px] bg-black/55 p-1 text-white opacity-100 backdrop-blur-md transition-opacity @[12rem]:rounded-full md:opacity-0 md:group-hover/card:opacity-100 [@media(hover:none)]:opacity-100 [&>*]:shrink-0">
+          <Link href={`/studio/${project.id}/${clip.id}`} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Editar">
             <PencilSimple className="size-4" />
           </Link>
           {review !== "rejected" && (
-            <button type="button" onClick={() => setPublishing(true)} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Publicar ou agendar" title="Publicar ou agendar (sem baixar)">
+            <button type="button" onClick={() => setPublishing(true)} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Publicar ou agendar" title="Publicar ou agendar (sem baixar)">
               <PaperPlaneTilt className="size-4" />
             </button>
           )}
-          <Link href={`/studio/${project.id}/${clip.id}?exportar=1`} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Baixar MP4" title="Baixar o MP4 para o aparelho (opcional)">
+          <Link href={`/studio/${project.id}/${clip.id}?exportar=1`} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Baixar MP4" title="Baixar o MP4 para o aparelho (opcional)">
             <DownloadSimple className="size-4" />
           </Link>
           {review === "rejected" ? (
             <>
-              <button type="button" onClick={onRecover} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Recuperar" title="Recuperar (volta para a revisão)">
+              <button type="button" onClick={onRecover} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Recuperar" title="Recuperar (volta para a revisão)">
                 <ArrowCounterClockwise weight="bold" className="size-4" />
               </button>
-              <button type="button" onClick={onDelete} className="grid size-8 place-items-center rounded-full text-[#ffb4a6] hover:bg-danger hover:text-white" aria-label="Excluir definitivamente" title="Excluir definitivamente">
+              <button type="button" onClick={onDelete} className="grid size-9 place-items-center rounded-full text-[#ffb4a6] hover:bg-danger hover:text-white" aria-label="Excluir definitivamente" title="Excluir definitivamente">
                 <Trash weight="bold" className="size-4" />
               </button>
             </>
           ) : (
             <>
-              <button type="button" onClick={onApprove} className={cn("grid size-8 place-items-center rounded-full hover:bg-white/15", review === "approved" && "bg-mint text-[#062b1d] hover:bg-mint")} aria-label={review === "approved" ? "Desfazer aprovação" : "Aprovar"} title={review === "approved" ? "Desfazer aprovação" : "Aprovar"}>
+              <button type="button" onClick={onApprove} className={cn("grid size-9 place-items-center rounded-full hover:bg-white/15", review === "approved" && "bg-mint text-[#062b1d] hover:bg-mint")} aria-label={review === "approved" ? "Desfazer aprovação" : "Aprovar"} title={review === "approved" ? "Desfazer aprovação" : "Aprovar"}>
                 <Check weight="bold" className="size-4" />
               </button>
-              <button type="button" onClick={onReject} className="grid size-8 place-items-center rounded-full hover:bg-white/15" aria-label="Rejeitar" title="Rejeitar (vai para a aba Rejeitados)">
+              <button type="button" onClick={onReject} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Rejeitar" title="Rejeitar (vai para a aba Rejeitados)">
                 <X weight="bold" className="size-4" />
               </button>
             </>
@@ -760,16 +762,16 @@ function ClipCard({
           <span className="mt-1 text-[9px] font-semibold uppercase tracking-wide text-ink-4">{scoreLevel(clip.score).label.split(" ")[0]}</span>
         </span>
         <div className="min-w-0 flex-1">
-          <Link href={`/studio/${project.id}/${clip.id}`} className="line-clamp-2 text-[0.95rem] font-semibold leading-snug hover:underline">
+          <Link href={`/studio/${project.id}/${clip.id}`} className="line-clamp-2 text-[0.95rem] font-semibold leading-snug [overflow-wrap:anywhere] hover:underline">
             {clip.title}
           </Link>
           <div className="mt-1.5 flex items-center gap-1">
             <span className="chip h-6 min-w-0 truncate text-[11px]">{HOOKS[clip.hook].label}</span>
             <span className="flex-1" />
-            <button type="button" onClick={() => onFeedback("up")} className={cn("grid size-6 place-items-center rounded-full text-ink-4 hover:text-ink", clip.feedback === "up" && "bg-mint-soft text-mint")} aria-label="Gostei">
+            <button type="button" onClick={() => onFeedback("up")} className={cn("grid size-8 place-items-center rounded-full text-ink-4 hover:text-ink", clip.feedback === "up" && "bg-mint-soft text-mint")} aria-label="Gostei">
               <ThumbsUp weight={clip.feedback === "up" ? "fill" : "regular"} className="size-3.5" />
             </button>
-            <button type="button" onClick={() => onFeedback("down")} className={cn("grid size-6 place-items-center rounded-full text-ink-4 hover:text-ink", clip.feedback === "down" && "bg-danger-soft text-danger")} aria-label="Não gostei">
+            <button type="button" onClick={() => onFeedback("down")} className={cn("grid size-8 place-items-center rounded-full text-ink-4 hover:text-ink", clip.feedback === "down" && "bg-danger-soft text-danger")} aria-label="Não gostei">
               <ThumbsDown weight={clip.feedback === "down" ? "fill" : "regular"} className="size-3.5" />
             </button>
           </div>

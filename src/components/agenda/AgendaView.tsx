@@ -202,7 +202,7 @@ export function AgendaView({ demo }: { demo: boolean }) {
       </header>
       {error && <p className="mt-4 rounded-2xl border border-line bg-surface-2 p-3 text-sm text-ink-2">{error}</p>}
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_360px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_360px]">
         <div className="card overflow-hidden">
           <div className="grid grid-cols-7 border-b border-line">
             {WEEK.map((d) => (

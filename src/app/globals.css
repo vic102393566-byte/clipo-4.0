@@ -190,6 +190,16 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100dvh;
+  /* a long word (file names like VID_20261210_WA0012…, links) wraps instead of widening the page */
+  overflow-wrap: break-word;
+}
+
+/* Grid items may shrink below their longest word. Without this, a grid with no explicit columns
+   (the phone layout of most pages) grows to fit an unbroken name and the whole page gets wider than
+   the screen: cards and videos look huge and the buttons fall off to the side (Android with larger
+   system font = page zoom, e.g. 360 px at 130 % lays out at ~277 px). Utilities still override it. */
+.grid > * {
+  min-width: 0;
 }
 
 /* film grain — gives the warm surfaces some tooth */

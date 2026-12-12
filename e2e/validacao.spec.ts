@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { SignJWT } from "jose";
+import { SEEDED, seedProjects } from "./fixtures";
 
 // Same fake secret as playwright.config.ts: sessions are signed locally, no real login.
 const SECRET = new TextEncoder().encode("e2e-secret-with-enough-entropy-0123456789");
@@ -32,20 +33,54 @@ test.describe("pagamento (Cakto simulado) libera e bloqueia o acesso", () => {
   });
 });
 
-const PAGES = ["/dashboard", "/criar", "/projetos", "/agenda", "/conexoes", "/laboratorio", "/configuracoes", "/planos", "/admin"];
+// with real local projects (long names without spaces, every format): the bug reported on Samsung phones
+const PAGES = ["/dashboard", "/criar", "/projetos", "/projetos/e2e-p1", "/studio/e2e-p1/c0", "/agenda", "/conexoes", "/laboratorio", "/configuracoes", "/planos", "/admin"];
 // simulated in Chromium (size, touch, user agent): not a replacement for testing on the real devices
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; SM-A155M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 const IPAD_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
 const VIEWPORTS = [
   { name: "computador", width: 1366, height: 860 },
-  { name: "celular", width: 390, height: 844, mobile: true, ua: IPHONE_UA },
-  { name: "android-pequeno", width: 360, height: 740, mobile: true, ua: ANDROID_UA },
-  { name: "iphone-se", width: 375, height: 667, mobile: true, ua: IPHONE_UA },
+  // Android with a larger system font: Chrome applies it as page zoom (360 px at 130 % ≈ 277 px)
+  { name: "android-fonte-grande-280", width: 280, height: 620, mobile: true, ua: ANDROID_UA },
+  { name: "320", width: 320, height: 640, mobile: true, ua: ANDROID_UA },
+  { name: "samsung-360", width: 360, height: 780, mobile: true, ua: ANDROID_UA },
+  { name: "iphone-se-375", width: 375, height: 667, mobile: true, ua: IPHONE_UA },
+  { name: "iphone-390", width: 390, height: 844, mobile: true, ua: IPHONE_UA },
+  { name: "android-412", width: 412, height: 915, mobile: true, ua: ANDROID_UA },
+  { name: "iphone-max-430", width: 430, height: 932, mobile: true, ua: IPHONE_UA },
+  { name: "tablet-768", width: 768, height: 1024, mobile: true, ua: ANDROID_UA.replace(" Mobile", "") },
   { name: "ipad", width: 820, height: 1180, mobile: true, ua: IPAD_UA },
-  { name: "tablet-android", width: 800, height: 1280, mobile: true, ua: ANDROID_UA.replace(" Mobile", "") },
   { name: "celular-deitado", width: 844, height: 390, mobile: true, ua: IPHONE_UA },
 ];
+
+/** The widest thing laid out on the page (catches a grid stretched by a long word even when nothing scrolls yet). */
+const widest = () => {
+  let max = 0;
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>("main *, body > div *"))) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    let inScroller = false;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowX;
+      if (o !== "visible") {
+        inScroller = true;
+        break;
+      }
+    }
+    if (!inScroller && getComputedStyle(el).position !== "fixed") max = Math.max(max, r.right);
+  }
+  return Math.round(max - window.innerWidth);
+};
+
+/** Touch targets on the cut cards that shrank below a finger (they used to be squeezed to ~19 px). */
+const tinyActions = () =>
+  Array.from(document.querySelectorAll<HTMLElement>("li.group\\/card button, li.group\\/card a[href]"))
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && el.closest(".absolute") && (r.width < 32 || r.height < 32);
+    })
+    .map((el) => `${el.getAttribute("aria-label")} ${Math.round(el.getBoundingClientRect().width)}px`);
 
 /** Buttons and links that fall outside the screen (cut off), ignoring horizontal carousels. */
 const cutOff = () =>
@@ -72,13 +107,53 @@ test.describe("responsividade", () => {
       const page = await ctx.newPage();
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto("/dashboard", { waitUntil: "networkidle" });
+      await seedProjects(page);
       for (const path of PAGES) {
         await page.goto(path, { waitUntil: "networkidle" });
+        // wait for the real content (projects come from IndexedDB after the first paint)
+        if (path === "/projetos") await expect(page.getByText(SEEDED[0].name)).toBeVisible();
+        if (path === "/projetos/e2e-p1") await expect(page.locator("li.group\\/card").first()).toBeVisible();
         await page.waitForTimeout(600);
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        await page.screenshot({ path: info.outputPath(`${vp.name}${path.replace(/\//g, "-")}.png`) });
+        // compare with the device width, not innerWidth: on phones Chrome widens the layout viewport to
+        // fit content that is too wide (innerWidth 697 on a 320 px screen), which is exactly the bug
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth) - vp.width;
+        const laid = await page.evaluate(() => window.innerWidth);
+        // name the outermost element that widened the page, to fix it from the failure message
+        const culprit = laid === vp.width ? "" : await page.evaluate((w) => {
+          const out: string[] = [];
+          for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+            const r = el.getBoundingClientRect();
+            if (r.right <= w + 1 || (el.parentElement && el.parentElement.getBoundingClientRect().right > w + 1)) continue;
+            out.push(`<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 90)}"> ${Math.round(r.width)}px "${(el.textContent ?? "").trim().slice(0, 40)}"`);
+          }
+          return out.slice(0, 4).join(" | ");
+        }, vp.width);
+        expect(laid, `${path}: a página ficou mais larga que a tela e foi reduzida no ${vp.name}: ${culprit}`).toBe(vp.width);
+        await page.screenshot({ path: info.outputPath(`${vp.name}${path.replace(/\//g, "-")}.png`), fullPage: true });
         expect(overflow, `${path} rola para o lado no ${vp.name}`).toBeLessThanOrEqual(1);
+        expect(await page.evaluate(widest), `${path}: conteúdo mais largo que a tela no ${vp.name}`).toBeLessThanOrEqual(1);
         expect(await page.evaluate(cutOff), `${path}: botões cortados no ${vp.name}`).toEqual([]);
+        if (path === "/projetos/e2e-p1") {
+          expect(await page.evaluate(tinyActions), `botões dos cortes pequenos demais no ${vp.name}`).toEqual([]);
+          // on touch screens the actions are visible without hover
+          if (vp.mobile) await expect(page.locator("li.group\\/card").first().getByRole("button", { name: "Aprovar" })).toBeVisible();
+          // the dialogs of a cut fit the screen (publish/schedule and watch)
+          if (vp.width < 768) {
+            for (const open of ["Publicar ou agendar", /^Assistir/]) {
+              await page.locator("li.group\\/card").first().getByRole("button", { name: open }).click();
+              const dialog = page.getByRole("dialog").last();
+              await expect(dialog).toBeVisible();
+              await page.waitForTimeout(500);
+              const box = await dialog.boundingBox();
+              expect(box && box.x >= -1 && box.x + box.width <= vp.width + 1, `${String(open)}: janela maior que a tela no ${vp.name}`).toBe(true);
+              expect(await page.evaluate(() => window.innerWidth), `${String(open)}: página alargada no ${vp.name}`).toBe(vp.width);
+              await page.screenshot({ path: info.outputPath(`${vp.name}-janela-${String(open).replace(/\W/g, "")}.png`) });
+              await page.keyboard.press("Escape");
+              await expect(dialog).toBeHidden();
+            }
+          }
+        }
       }
       // tablets and phones held sideways use the icon rail: its last buttons stay reachable
       if (vp.width >= 768 && vp.width < 1024) {
