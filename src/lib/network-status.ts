@@ -34,7 +34,7 @@ export function networkStatus(platform: string, ctx: { direct: boolean; admin: b
       return s("tested", "Publicação e agendamento testados.", true);
     case "instagram":
     case "facebook":
-      return s("beta", "Publicação testada pelo administrador. Aprovação comercial da Meta e validação com usuários externos pendentes.", true);
+      return s("beta", "Publicação testada pelo administrador. Aprovação comercial da Meta e validação com usuários externos pendentes: até lá, só contas cadastradas como testadoras no app do Clipo na Meta conseguem conectar.", true);
     case "tiktok":
       // the official app is not audited yet: only accounts added as testers can authorize it
       return s("review", "Aguardando a aprovação do TikTok. Enquanto isso, exporte o corte e publique pelo app do TikTok.", ctx.admin || !ctx.direct);

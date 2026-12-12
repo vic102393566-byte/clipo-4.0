@@ -69,7 +69,10 @@ export function ConnectionsView() {
       const why: Record<string, string> = {
         limite: "Seu plano já está no limite de contas conectadas. Desconecte uma conta ou faça upgrade em Planos.",
         outra_conta: `Essa conta do ${net} já está conectada em outra conta do Clipo.`,
-        cancelado: `A conexão com ${net} foi cancelada.`,
+        cancelado:
+          search.get("rede") === "instagram" || search.get("rede") === "facebook"
+            ? `A conexão com ${net} foi cancelada ou não foi liberada pela Meta. Enquanto a Meta não aprova o app do Clipo, só contas cadastradas como testadoras conseguem conectar; você pode exportar o corte e publicar pelo app.`
+            : `A conexão com ${net} foi cancelada.`,
         permissao: `Para publicar, autorize todas as permissões pedidas pelo ${net}.`,
         sem_canal: "Essa conta Google não tem canal do YouTube. Crie o canal e conecte de novo.",
         sem_instagram: "Nenhum Instagram profissional (criador ou empresa) vinculado a uma Página do Facebook foi autorizado. No app do Instagram, vincule a conta a uma Página e conecte de novo, marcando a Página na tela da Meta.",
