@@ -86,19 +86,34 @@ O login com Google não é afetado pelo modo de teste (só pede `openid email pr
 7. **Verificação → Enviar** e acompanhar o e-mail do contato do desenvolvedor (respostas do Google costumam pedir ajustes).
    Prazo informado pelo Google: até ~10 dias úteis para permissões sensíveis; a marca, minutos.
 
-### C. Depois da aprovação do OAuth: auditoria dos Serviços de API do YouTube (separada)
-- [ ] Cota: `videos.insert` permite 100 envios/dia por projeto; para mais, pedir a auditoria de conformidade da API do YouTube.
-- [ ] Pontos que a auditoria costuma cobrar e que ainda **não** estão no Clipo (mudam o produto, não fiz sem autorização):
-  - escolha de **privacidade** pelo usuário antes de enviar (público, não listado ou privado) — hoje é público na hora ou
-    privado com horário agendado;
-  - declaração de **conteúdo para crianças** pelo usuário — hoje é enviado como "não é para crianças";
-  - revisar a guarda do **histórico de publicações** (identificadores de vídeo) frente à regra de 30 dias para dados da API.
+### C. Exigências das políticas do YouTube que valem já (não só na auditoria)
+As Políticas do Desenvolvedor (III.C.1) obrigam todo cliente da API a cumprir a Funcionalidade Mínima Exigida (RMF);
+"must" é definido como exigência absoluta. A auditoria só é pedida para cota acima de 100 envios/dia, mas o
+cumprimento das políticas vale desde o primeiro envio.
+
+| Exigência | Fonte | Clipo hoje |
+|---|---|---|
+| Usuário define título | RMF (envio) | ✅ campo "Título" por rede |
+| Usuário define descrição | RMF (envio) | ✅ campo de texto por rede |
+| Usuário escolhe **público, não listado ou privado** | RMF: "Users must be able to choose whether the uploaded video will be public, private, or unlisted." | ❌ fixo: público na hora, ou privado com horário agendado |
+| Usuário tem o controle final do que é publicado | Políticas III.C.3 | ⚠️ parcial: falta a privacidade e o público-alvo |
+| Indicação **"conteúdo para crianças"** feita pelo dono do canal | Central de Ajuda do YouTube (COPPA/FTC): obrigatória para todo vídeo e responsabilidade legal do criador; "Do not rely on our systems to set your audience for you". A RMF não lista o campo, mas `selfDeclaredMadeForKids` existe para o dono do canal declarar | ❌ fixo em "não é para crianças", sem perguntar ao usuário |
+| Vídeos de projetos não auditados ficam privados? | Recurso Video e guia de auditoria: "aren't restricted to private viewing mode" | ✅ não ficam (dentro da cota padrão) |
+
+- [ ] **Ajuste necessário no Clipo antes da verificação**: na publicação para o YouTube, perguntar a privacidade
+      (público, não listado, privado; o agendado fica privado até o horário) e a pergunta obrigatória
+      "Este vídeo é para crianças?" (sim/não, sem resposta padrão). Depende de autorização para mudar a tela de publicação.
+- [ ] Revisar a guarda do histórico de publicações (identificadores de vídeo) frente à regra de 30 dias para dados da API.
+- [ ] Cota: `videos.insert` permite 100 envios/dia por projeto; acima disso, pedir a auditoria de conformidade.
 
 ## Fontes oficiais
 - Testes e limites: https://support.google.com/cloud/answer/15549945
 - Apps não verificados: https://support.google.com/cloud/answer/7454865
 - Verificação de permissões sensíveis: https://support.google.com/cloud/answer/13464321 e
   https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification
+- Público-alvo (conteúdo para crianças): https://support.google.com/youtube/answer/9528076
+- Recurso Video (privacyStatus, selfDeclaredMadeForKids): https://developers.google.com/youtube/v3/docs/videos
+- Auditoria e cota: https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits
 - Política de Dados do Usuário (Uso Limitado): https://developers.google.com/terms/api-services-user-data-policy
 - Políticas do desenvolvedor do YouTube: https://developers.google.com/youtube/terms/developer-policies
 - Funcionalidade mínima exigida: https://developers.google.com/youtube/terms/required-minimum-functionality
