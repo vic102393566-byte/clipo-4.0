@@ -32,6 +32,8 @@ export type DirectAccount = Identity & {
   needsReconnection?: boolean;
   /** when the network refused the authorization (data is deleted a few days later) */
   reconnectSince?: string;
+  /** last daily check that the authorization is still valid and the channel data is current (YouTube policy) */
+  checkedAt?: string;
 };
 
 export type MediaSource = {

@@ -331,3 +331,48 @@ describe("revogação na própria rede (política de dados do YouTube)", () => {
     expect(await db.get("net-owner", "youtube:UCana")).toBeNull();
   });
 });
+
+describe("verificação diária das autorizações (política dos Serviços de API do YouTube)", () => {
+  type Acc = { needsReconnection?: boolean; checkedAt?: string; name: string; followers: number | null; sealed: string };
+  const account = () => db.get<Acc>("net-accounts:ana@x.com", "yt_UCana");
+
+  it("renova o token e atualiza nome, foto e inscritos do canal uma vez por dia", async () => {
+    await authorize();
+    const { recheckDirect } = await import("@/lib/networks/hub");
+    const now = Date.now();
+    calls = [];
+    expect(await recheckDirect(now)).toMatchObject({ checked: 1, refused: 0 });
+    expect(calls.some((c) => c.url.pathname === "/token")).toBe(true);
+    expect(calls.some((c) => c.url.pathname === "/youtube/v3/channels")).toBe(true);
+    const a = await account();
+    expect(a?.checkedAt).toBe(new Date(now).toISOString());
+    expect(a?.followers).toBe(1200);
+    expect(unseal<{ access: string; refresh: string }>(a!.sealed)).toMatchObject({ access: "ya29.renovado", refresh: REFRESH });
+    // the same day: nothing is asked of Google again
+    calls = [];
+    expect(await recheckDirect(now + 3_600_000)).toMatchObject({ checked: 0 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("autorização revogada no Google: tokens apagados na hora e a conta inteira em até 7 dias", async () => {
+    await authorize();
+    refreshFails = true;
+    const { recheckDirect } = await import("@/lib/networks/hub");
+    const now = Date.now();
+    expect(await recheckDirect(now)).toMatchObject({ refused: 1 });
+    const a = await account();
+    expect(a?.needsReconnection).toBe(true);
+    expect(unseal<{ access: string; refresh?: string }>(a!.sealed)).toEqual({ access: "" });
+    await recheckDirect(now + 6 * 86_400_000 + 60_000);
+    expect(await account()).toBeNull();
+    expect(await db.get("net-owner", "youtube:UCana")).toBeNull();
+  });
+
+  it("falha temporária do Google não desconecta o canal", async () => {
+    await authorize();
+    vi.mocked(globalThis.fetch).mockImplementation(async () => Response.json({ error: "backendError" }, { status: 503 }));
+    const { recheckDirect } = await import("@/lib/networks/hub");
+    expect(await recheckDirect(Date.now())).toMatchObject({ failed: 1, refused: 0 });
+    expect((await account())?.needsReconnection).toBeFalsy();
+  });
+});

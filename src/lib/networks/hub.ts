@@ -11,11 +11,13 @@ import { pullUrl, signedMediaUrl } from "./media";
 import { providerFor } from "./registry";
 import { makeState, pkce } from "./secure";
 import {
+  directOwners,
   getDirect,
   getPost,
   listDirect,
   listDirectPosts,
   markReconnect,
+  refreshIdentity,
   removeDirect,
   removePost,
   savePost,
@@ -153,6 +155,53 @@ export async function disconnect(uid: string, id: string) {
     await p?.revoke?.(tokensOf(a));
   } catch {}
   await removeDirect(a);
+}
+
+export const RECHECK_EVERY_MS = 20 * 3_600_000;
+
+/**
+ * YouTube API Services policy: reconfirm periodically that each authorization is still valid, keep the
+ * stored channel data no older than 30 days, and delete the data within 7 days of a revocation.
+ * Once a day per channel: renew the token (a revoked one fails at once), read the channel's name, avatar
+ * and subscribers again and store them; a refused authorization loses its tokens now and the account is
+ * deleted after REVOKED_TTL_MS (listDirect). Runs from the social cron, within a time budget.
+ */
+export async function recheckDirect(now = Date.now(), budgetMs = 20_000) {
+  const started = Date.now();
+  const out = { checked: 0, refused: 0, failed: 0, left: 0 };
+  for (const uid of await directOwners()) {
+    const accounts = await listDirect(uid, now); // also deletes revoked accounts past the deadline
+    for (const a of accounts) {
+      if (a.platform !== "youtube" || a.needsReconnection) continue;
+      if (a.checkedAt && now - Date.parse(a.checkedAt) < RECHECK_EVERY_MS) continue;
+      if (Date.now() - started > budgetMs) {
+        out.left++;
+        continue;
+      }
+      const p = providerFor(a.platform);
+      if (!p?.refresh || !p.configured()) continue;
+      try {
+        const tokens = await p.refresh(tokensOf(a));
+        const who = (await p.identities(tokens)).find((i) => i.externalId === a.externalId);
+        if (!who) {
+          // the channel is no longer reachable with this authorization
+          await markReconnect(a);
+          out.refused++;
+          continue;
+        }
+        await refreshIdentity(a, who, tokens, new Date(now).toISOString());
+        out.checked++;
+      } catch (e) {
+        if (e instanceof NetworkError && e.reconnect) {
+          await markReconnect(a);
+          out.refused++;
+        } else {
+          out.failed++; // temporary (network, quota): tried again on the next run
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /** Valid tokens (refreshed when close to expiring). An expired authorization marks the account. */

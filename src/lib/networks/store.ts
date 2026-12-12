@@ -82,6 +82,18 @@ export async function updateTokens(a: DirectAccount, tokens: Tokens) {
   return next;
 }
 
+/** Channel name, avatar and followers read again from the network, with the tokens of that check. */
+export async function refreshIdentity(a: DirectAccount, who: Pick<Identity, "username" | "name" | "avatar" | "followers">, tokens: Tokens, at = new Date().toISOString()) {
+  const next: DirectAccount = { ...a, username: who.username, name: who.name, avatar: who.avatar, followers: who.followers, sealed: seal(tokens), needsReconnection: false, checkedAt: at };
+  await db.put(ACC(a.uid), a.id, next);
+  return next;
+}
+
+/** Members with at least one official account (one channel/Page/profile belongs to one member). */
+export async function directOwners(): Promise<string[]> {
+  return [...new Set((await db.list<{ uid: string }>("net-owner", 10_000)).map((o) => o.uid).filter(Boolean))];
+}
+
 /** The network refused the stored authorization: drop the tokens now, the rest after REVOKED_TTL_MS. */
 export async function markReconnect(a: DirectAccount) {
   await db.put(ACC(a.uid), a.id, { ...a, sealed: seal({ access: "" }), needsReconnection: true, reconnectSince: a.reconnectSince ?? new Date().toISOString() });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { advance } from "@/lib/networks/hub";
+import { advance, recheckDirect } from "@/lib/networks/hub";
 import { beat } from "@/lib/networks/scheduler";
 import { dueList } from "@/lib/networks/store";
 
@@ -31,9 +31,11 @@ export async function GET(req: Request) {
     await advance(uid, ids, now).catch((e) => console.error("[cron social]", e));
     users++;
   }
+  // daily check of the official YouTube authorizations (each channel at most once a day; cheap otherwise)
+  const recheck = Date.now() - now < 40_000 ? await recheckDirect(now, Math.max(5_000, 40_000 - (Date.now() - now))).catch((e) => (console.error("[cron social] recheck", e), null)) : null;
   // the Worker only calls again at this time (or in 2 h): the database sleeps in between
   const left = (await dueList()).map((d) => Date.parse(d.at)).filter((x) => Number.isFinite(x));
   const next = left.length ? new Date(Math.max(Date.now() + 60_000, Math.min(...left))).toISOString() : null;
-  console.log("[cron social] ok", JSON.stringify({ due: due.length, users, pending: byUser.size - users, next }));
+  console.log("[cron social] ok", JSON.stringify({ due: due.length, users, pending: byUser.size - users, next, recheck }));
   return NextResponse.json({ due: due.length, users, pending: byUser.size - users, next });
 }
