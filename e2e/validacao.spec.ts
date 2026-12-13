@@ -319,3 +319,67 @@ test.describe("páginas públicas (verificação do Google)", () => {
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 });
+
+// The real publish screen (PublishDialog → PublishPanel) with a connected YouTube channel. The clip is marked as
+// already saved in the cloud with the same signature the app computes, so the dialog goes straight to "ready";
+// the accounts and the publish call are answered by the test (nothing reaches YouTube).
+test.describe("publicação no YouTube: escolhas do criador", () => {
+  test("pede visibilidade e conteúdo para crianças, sem resposta pré-marcada, e envia o que foi escolhido", async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { renderSignature } = await import("../src/engine/renderCache");
+    // the same migration the app applies when it reads a project (engine/store.ts migrateProject)
+    const { migrateEdits } = await import("../src/engine/presets");
+    const migrateProject = (p: { settings: Record<string, unknown>; clips: { edits: unknown }[] }) => ({ ...p, settings: { ...p.settings, editPreset: p.settings.editPreset ?? "viral" }, clips: p.clips.map((c) => ({ ...c, edits: migrateEdits(c.edits as never) })) });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await signIn(ctx, ADMIN, "admin");
+    await ctx.addInitScript((k) => localStorage.setItem(k, "1"), `clipo-tour-v1:${ADMIN}`);
+    const page = await ctx.newPage();
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await seedProjects(page);
+    // every clip of the first project counts as already rendered at 720p
+    const base = migrateProject(SEEDED[0] as never) as unknown as { clips: { id: string }[] };
+    const marked = { ...SEEDED[0], clips: await Promise.all((SEEDED[0] as unknown as { clips: Record<string, unknown>[] }).clips.map(async (c, i) => ({ ...c, exportUrl: `r2://e2e/${c.id}.mp4`, exportQuality: "720", exportSig: await renderSignature(base as never, (base.clips[i] as never), "720") }))) };
+    await page.evaluate(async (p) => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open("clipo", 1);
+        req.onsuccess = () => {
+          const t = req.result.transaction("projects", "readwrite");
+          t.objectStore("projects").put(p);
+          t.oncomplete = () => (req.result.close(), resolve());
+          t.onerror = () => reject(t.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }, marked);
+    await page.route("**/api/social/accounts", (r) =>
+      r.fulfill({ json: { configured: true, demo: false, accounts: [{ id: "yt_UCe2e", platform: "youtube", username: "canal", name: "Canal E2E", avatar: null, healthy: true }], plan: "Administrador", limit: null, used: 1, remaining: null, overLimit: [], networks: {} } }),
+    );
+    const sent: Record<string, unknown>[] = [];
+    await page.route("**/api/social/publish", async (r) => {
+      sent.push(JSON.parse(r.request().postData() ?? "{}"));
+      await r.fulfill({ json: { post: { _id: "np_e2e", status: "publishing" }, record: {} } });
+    });
+
+    await page.goto("/projetos/e2e-p1", { waitUntil: "networkidle" });
+    await page.locator("li.group\\/card").first().getByRole("button", { name: "Publicar ou agendar" }).click();
+    const yt = page.getByTestId("youtube-options");
+    await expect(yt).toBeVisible({ timeout: 30_000 });
+    // nothing pre-selected: neither the visibility nor the "made for kids" answer
+    for (const name of ["Público", "Não listado", "Privado"]) await expect(yt.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(yt.getByRole("radio", { checked: true })).toHaveCount(0);
+    const publishBtn = page.getByRole("button", { name: "Publicar agora" });
+    await publishBtn.click();
+    await expect(page.getByText("Escolha a visibilidade do vídeo no YouTube")).toBeVisible();
+    await yt.getByRole("button", { name: "Não listado", exact: true }).click();
+    await publishBtn.click();
+    await expect(page.getByText("Responda se o vídeo é para crianças")).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await yt.getByRole("radio", { name: "Sim, é para crianças" }).click();
+    await expect(page.getByText("Responda se o vídeo é para crianças")).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("publicar-youtube-escolhas.png"), fullPage: false });
+    await publishBtn.click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ youtubePrivacy: "unlisted", youtubeMadeForKids: true, targets: [{ platform: "youtube", accountId: "yt_UCe2e" }] });
+    await ctx.close();
+  });
+});

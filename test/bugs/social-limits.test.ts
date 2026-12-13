@@ -138,7 +138,7 @@ describe("limite de contas por plano (no servidor)", () => {
     expect(j.overLimit).toEqual([`acc_${pid}_youtube_4`]);
     expect(j.remaining).toBe(0);
     const r = await publishRoute(
-      new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "x", videoUrl: "https://cdn.example.com/v.mp4", targets: [{ platform: "youtube", accountId: `acc_${pid}_youtube_4` }] }) }),
+      new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "x", videoUrl: "https://cdn.example.com/v.mp4", youtubePrivacy: "public", youtubeMadeForKids: false, targets: [{ platform: "youtube", accountId: `acc_${pid}_youtube_4` }] }) }),
     );
     expect(r.status).toBe(402);
     expect((await r.json()).code).toBe("limit");

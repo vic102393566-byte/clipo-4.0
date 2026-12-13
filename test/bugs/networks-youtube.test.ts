@@ -82,7 +82,7 @@ const publish = (extra: Record<string, unknown>) =>
   publishRoute(
     new Request("http://localhost/api/social/publish", {
       method: "POST",
-      body: JSON.stringify({ caption: "Legenda do corte", title: "Corte", videoUrl: "https://cdn.example.com/v.mp4", projectId: "p_proj00001", clipId: "c1", targets: [{ platform: "youtube", accountId: "yt_UCana" }], ...extra }),
+      body: JSON.stringify({ caption: "Legenda do corte", title: "Corte", videoUrl: "https://cdn.example.com/v.mp4", projectId: "p_proj00001", clipId: "c1", youtubePrivacy: "public", youtubeMadeForKids: false, targets: [{ platform: "youtube", accountId: "yt_UCana" }], ...extra }),
     }),
   );
 
@@ -374,5 +374,59 @@ describe("verificação diária das autorizações (política dos Serviços de A
     const { recheckDirect } = await import("@/lib/networks/hub");
     expect(await recheckDirect(Date.now())).toMatchObject({ failed: 1, refused: 0 });
     expect((await account())?.needsReconnection).toBeFalsy();
+  });
+});
+
+describe("escolhas do criador no YouTube (Funcionalidade Mínima Exigida e conteúdo para crianças)", () => {
+  beforeEach(async () => {
+    await authorize();
+    calls = [];
+  });
+  const uploadInit = () => calls.find((c) => c.url.pathname === "/upload/youtube/v3/videos" && !c.url.searchParams.has("upload_id"));
+
+  it("sem a visibilidade escolhida, nada é enviado e a mensagem pede a escolha", async () => {
+    const r = await publish({ youtubePrivacy: undefined });
+    const j = await r.json();
+    expect(r.status).toBe(400);
+    expect(j.code).toBe("youtube_privacy");
+    expect(j.error).toMatch(/público, não listado ou privado/);
+    expect(uploadInit()).toBeUndefined();
+  });
+
+  it("sem a resposta sobre conteúdo para crianças, nada é enviado (o Clipo não presume)", async () => {
+    for (const kids of [undefined, "não", null]) {
+      const r = await publish({ youtubeMadeForKids: kids });
+      expect(r.status).toBe(400);
+      expect((await r.json()).code).toBe("youtube_kids");
+    }
+    expect(uploadInit()).toBeUndefined();
+  });
+
+  it.each([
+    ["unlisted", true],
+    ["private", false],
+    ["public", true],
+  ] as const)("envia ao YouTube exatamente a visibilidade (%s) e a declaração (%s) escolhidas", async (privacy, kids) => {
+    const r = await publish({ youtubePrivacy: privacy, youtubeMadeForKids: kids });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(uploadInit()!.body!).status).toEqual({ privacyStatus: privacy, selfDeclaredMadeForKids: kids });
+    const [post] = await db.list<{ youtubePrivacy: string; youtubeMadeForKids: boolean }>("net-posts:ana@x.com");
+    expect(post).toMatchObject({ youtubePrivacy: privacy, youtubeMadeForKids: kids });
+  });
+
+  it("agendado: privado até o horário e público depois; não listado ou privado agendado é recusado com explicação", async () => {
+    const when = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const bad = await publish({ scheduledFor: when, youtubePrivacy: "unlisted" });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).code).toBe("youtube_privacy_schedule");
+    expect(uploadInit()).toBeUndefined();
+    const ok = await publish({ scheduledFor: when, youtubePrivacy: "public", youtubeMadeForKids: true });
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(uploadInit()!.body!).status).toEqual({ privacyStatus: "private", publishAt: when, selfDeclaredMadeForKids: true });
+  });
+
+  it("valor de visibilidade desconhecido é recusado", async () => {
+    const r = await publish({ youtubePrivacy: "todo mundo" });
+    expect((await r.json()).code).toBe("youtube_privacy");
   });
 });

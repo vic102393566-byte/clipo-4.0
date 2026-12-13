@@ -5,7 +5,7 @@ import { claim, release } from "./lock";
 import { scheduleQueued, schedulerReady } from "./scheduler";
 import { env } from "../env";
 import * as zernio from "../zernio";
-import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy } from "../zernio";
+import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy, YouTubePrivacy } from "../zernio";
 import { allowedIds } from "../social-limits";
 import { pullUrl, signedMediaUrl } from "./media";
 import { providerFor } from "./registry";
@@ -231,6 +231,8 @@ export type PublishInput = {
   targets: { platform: string; accountId: string }[];
   scheduledFor?: string | null;
   tiktokPrivacy?: TikTokPrivacy;
+  youtubePrivacy?: YouTubePrivacy;
+  youtubeMadeForKids?: boolean;
 };
 
 function media(input: PublishInput, platform: string): MediaSource {
@@ -261,7 +263,7 @@ async function sendTarget(uid: string, post: DirectPost, t: DirectTarget, input:
   // later sends (scheduled, polling) sign the stored export again
   const src: PublishInput = input ?? { caption: post.caption, title: post.title, perPlatform: post.perPlatform, videoRef: post.videoRef, mediaUrl: await signedMediaUrl(uid, post.videoRef), targets: [], scheduledFor: post.scheduledFor };
   if (!input && t.platform === "tiktok") src.pullUrl = await pullUrl(uid, post.videoRef, process.env.SOCIAL_OAUTH_ORIGIN ?? "");
-  const ctx: PublishContext = { account, tokens, media: media(src, t.platform), ...textsFor(src, t.platform), scheduledFor: post.scheduledFor, tiktokPrivacy: post.tiktokPrivacy };
+  const ctx: PublishContext = { account, tokens, media: media(src, t.platform), ...textsFor(src, t.platform), scheduledFor: post.scheduledFor, tiktokPrivacy: post.tiktokPrivacy, youtubePrivacy: post.youtubePrivacy, youtubeMadeForKids: post.youtubeMadeForKids };
   try {
     return await (t.pending && p.advance ? p.advance(ctx, t.pending) : p.publish(ctx));
   } catch (e) {
@@ -322,6 +324,8 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
       videoRef: input.videoRef,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy: input.tiktokPrivacy,
+      youtubePrivacy: input.youtubePrivacy,
+      youtubeMadeForKids: input.youtubeMadeForKids,
       createdAt: new Date().toISOString(),
       targets: direct.map((t) => ({ platform: t.platform as DirectPlatform, accountId: t.accountId, state: "queued" })),
     };

@@ -46,6 +46,9 @@ const publishReq = (extra: Record<string, unknown> = {}) =>
     body: JSON.stringify({
       caption: "Legenda",
       tiktokPrivacy: "PUBLIC_TO_EVERYONE",
+      // the creator's YouTube choices (required when YouTube is a target)
+      youtubePrivacy: "public",
+      youtubeMadeForKids: false,
       title: "Corte",
       videoUrl: "https://store.public.blob.vercel-storage.com/u/x/exports/c1.mp4",
       projectId: "p_proj00001",
@@ -161,10 +164,12 @@ describe("texto de cada rede chega à Zernio", () => {
     const r = await publishRoute(publishReq({ variants: { tiktok: { title: "TT", caption: "Texto do TikTok #minecraft" }, youtube: { title: "Título do Shorts", caption: "Descrição do YouTube" }, instagram: { title: "IG", caption: "não publicado" } } }));
     expect(r.status).toBe(200);
     const sent = calls.find((c) => c.method === "POST" && c.path === "/posts")!.body!;
-    const p = sent.platforms as { platform: string; customContent?: string; platformSpecificData?: { title: string } }[];
+    const p = sent.platforms as { platform: string; customContent?: string; platformSpecificData?: { title: string; visibility?: string; madeForKids?: boolean } }[];
     expect(p.find((x) => x.platform === "tiktok")!.customContent).toBe("Texto do TikTok #minecraft");
     expect(p.find((x) => x.platform === "youtube")!.customContent).toBe("Descrição do YouTube");
     expect(p.find((x) => x.platform === "youtube")!.platformSpecificData!.title).toBe("Título do Shorts");
+    // the creator's choices reach YouTube through the partner too (never a fixed public / not-for-kids)
+    expect(p.find((x) => x.platform === "youtube")!.platformSpecificData).toMatchObject({ visibility: "public", madeForKids: false });
     expect(p.some((x) => x.customContent === "não publicado")).toBe(false);
   });
 
@@ -173,5 +178,20 @@ describe("texto de cada rede chega à Zernio", () => {
     const sent = calls.find((c) => c.method === "POST" && c.path === "/posts")!.body!;
     expect(sent.content).toBe("Legenda");
     expect((sent.platforms as { customContent?: string }[]).every((x) => x.customContent === undefined)).toBe(true);
+  });
+});
+
+describe("YouTube pela integração parceira: escolhas do criador", () => {
+  it("visibilidade e conteúdo para crianças seguem o que o criador escolheu", async () => {
+    const r = await publishRoute(publishReq({ youtubePrivacy: "unlisted", youtubeMadeForKids: true }));
+    expect(r.status).toBe(200);
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/posts")!.body!;
+    const yt = (sent.platforms as { platform: string; platformSpecificData?: Record<string, unknown> }[]).find((x) => x.platform === "youtube")!;
+    expect(yt.platformSpecificData).toMatchObject({ visibility: "unlisted", madeForKids: true });
+  });
+  it("sem as escolhas do YouTube, nada é enviado à integração", async () => {
+    const r = await publishRoute(publishReq({ youtubePrivacy: undefined, youtubeMadeForKids: undefined }));
+    expect(r.status).toBe(400);
+    expect(calls.some((c) => c.method === "POST" && c.path === "/posts")).toBe(false);
   });
 });

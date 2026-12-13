@@ -122,6 +122,8 @@ export type DirectPost = {
   videoRef: string;
   scheduledFor: string | null;
   tiktokPrivacy?: string;
+  youtubePrivacy?: string;
+  youtubeMadeForKids?: boolean;
   createdAt: string;
   targets: DirectTarget[];
 };

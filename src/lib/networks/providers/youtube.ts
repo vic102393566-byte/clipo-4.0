@@ -102,8 +102,11 @@ export const youtube: NetworkProvider = {
     const future = when && when.getTime() > Date.now() + 60_000;
     const metadata = {
       snippet: { title: (ctx.title || "Clipo").slice(0, 100), description: ctx.caption.slice(0, 5000), categoryId: "22" },
-      // scheduled = private until publishAt (YouTube publishes it); otherwise public now
-      status: future ? { privacyStatus: "private", publishAt: when!.toISOString(), selfDeclaredMadeForKids: false } : { privacyStatus: "public", selfDeclaredMadeForKids: false },
+      // the creator's choices (YouTube RMF + "made for kids"/COPPA). Scheduling = private until publishAt, then public
+      // (the route only schedules public videos). Records from before these choices existed keep their old behaviour.
+      status: future
+        ? { privacyStatus: "private", publishAt: when!.toISOString(), selfDeclaredMadeForKids: ctx.youtubeMadeForKids ?? false }
+        : { privacyStatus: ctx.youtubePrivacy ?? "public", selfDeclaredMadeForKids: ctx.youtubeMadeForKids ?? false },
     };
     const init = await fetch(`${UPLOAD}?uploadType=resumable&part=snippet,status`, {
       method: "POST",

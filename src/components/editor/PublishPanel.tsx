@@ -23,6 +23,13 @@ const TIKTOK_PRIVACY: { id: string; label: string }[] = [
   { id: "SELF_ONLY", label: "Só eu" },
 ];
 
+// YouTube's Required Minimum Functionality: the creator picks the visibility on every upload
+const YOUTUBE_PRIVACY: { id: "public" | "unlisted" | "private"; label: string; hint: string }[] = [
+  { id: "public", label: "Público", hint: "qualquer pessoa pode ver e encontrar" },
+  { id: "unlisted", label: "Não listado", hint: "só quem tiver o link" },
+  { id: "private", label: "Privado", hint: "só você" },
+];
+
 const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
 
 
@@ -85,6 +92,9 @@ export function PublishPanel({
   // judged when complete ("18:30" or "9:05"), not while the minutes are still being typed
   const timeBad = (time.length >= 5 || /:\d{2}$/.test(time)) && !parseTime(time);
   const [privacy, setPrivacy] = useState<string>("");
+  // YouTube: visibility and the "made for kids" declaration, both chosen by the creator (no default answer)
+  const [ytPrivacy, setYtPrivacy] = useState<"" | "public" | "unlisted" | "private">("");
+  const [ytKids, setYtKids] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<"ai" | "send" | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [postId, setPostId] = useState<string | undefined>(undefined);
@@ -161,6 +171,9 @@ export function PublishPanel({
 
   const chosenAccounts = (accounts ?? []).filter((a) => chosen.includes(a.id));
   const hasTikTok = chosenAccounts.some((a) => a.platform === "tiktok");
+  const hasYouTube = chosenAccounts.some((a) => a.platform === "youtube");
+  // a scheduled YouTube video goes out as public at the chosen time (private until then)
+  const ytVisibility = schedule ? "public" : ytPrivacy;
   const mb = quality ? estimateMb(quality, outputFps(project.file.fps), buildTimeline(project, clip).duration) : 0;
   const issues = quality ? networkIssues(quality, clip.edits.format, chosenAccounts.map((a) => a.platform), mb) : [];
   const nameOf = (p: string) => p[0].toUpperCase() + p.slice(1);
@@ -180,6 +193,14 @@ export function PublishPanel({
     }
     if (hasTikTok && !privacy) {
       setError("Escolha quem pode ver o vídeo no TikTok.");
+      return;
+    }
+    if (hasYouTube && !ytVisibility) {
+      setError("Escolha a visibilidade do vídeo no YouTube: público, não listado ou privado.");
+      return;
+    }
+    if (hasYouTube && ytKids === null) {
+      setError("Responda se o vídeo é para crianças. O YouTube exige essa informação em todo vídeo.");
       return;
     }
     setBusy("send");
@@ -206,6 +227,8 @@ export function PublishPanel({
         requestId: requestId.current,
         allowDuplicate,
         tiktokPrivacy: hasTikTok ? privacy : undefined,
+        youtubePrivacy: hasYouTube ? ytVisibility : undefined,
+        youtubeMadeForKids: hasYouTube ? ytKids : undefined,
         targets: chosenAccounts.map((a) => ({ platform: a.platform, accountId: a.id })),
       }),
     }).catch(() => null);
@@ -440,6 +463,67 @@ export function PublishPanel({
           </p>
           <p className="text-[11px] text-ink-4">
             Fuso: {zoneLabel(tz)}. Troque em Configurações. As redes recebem o mesmo instante, convertido automaticamente.
+          </p>
+        </div>
+      )}
+
+      {hasYouTube && (
+        <div className="mt-3" data-testid="youtube-options">
+          <p className="text-xs font-semibold text-ink-3" id="yt-privacy-label">
+            Visibilidade no YouTube
+          </p>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-labelledby="yt-privacy-label">
+            {YOUTUBE_PRIVACY.map((p) => {
+              const off = schedule && p.id !== "public";
+              const on = ytVisibility === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => (setYtPrivacy(p.id), setError(null))}
+                  disabled={off}
+                  aria-pressed={on}
+                  title={p.hint}
+                  className={cn("min-h-9 rounded-xl border px-2 py-1.5 text-xs font-semibold disabled:opacity-40", on ? "border-accent bg-accent-soft" : "border-line text-ink-3")}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11px] leading-snug text-ink-4">
+            {schedule
+              ? "Agendado: o vídeo fica privado até o horário escolhido e então é publicado como público. Para não listado ou privado, publique agora."
+              : ytVisibility
+                ? `${YOUTUBE_PRIVACY.find((p) => p.id === ytVisibility)!.label}: ${YOUTUBE_PRIVACY.find((p) => p.id === ytVisibility)!.hint}.`
+                : "Escolha quem pode ver o vídeo."}
+          </p>
+          <p className="mt-3 text-xs font-semibold text-ink-3" id="yt-kids-label">
+            Este vídeo é para crianças?
+          </p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5" role="radiogroup" aria-labelledby="yt-kids-label">
+            {[
+              { v: true, label: "Sim, é para crianças" },
+              { v: false, label: "Não é para crianças" },
+            ].map((o) => (
+              <button
+                key={String(o.v)}
+                type="button"
+                role="radio"
+                aria-checked={ytKids === o.v}
+                onClick={() => (setYtKids(o.v), setError(null))}
+                className={cn("min-h-9 rounded-xl border px-2 py-1.5 text-xs font-semibold", ytKids === o.v ? "border-accent bg-accent-soft" : "border-line text-ink-3")}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] leading-snug text-ink-4">
+            O YouTube exige essa resposta em todo vídeo (lei americana COPPA), e ela é sua responsabilidade.{" "}
+            <a href="https://support.google.com/youtube/answer/9528076" target="_blank" rel="noopener noreferrer" className="underline">
+              Saiba o que conta como conteúdo para crianças
+            </a>
+            .
           </p>
         </div>
       )}

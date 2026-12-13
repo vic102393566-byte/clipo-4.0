@@ -52,6 +52,10 @@ export type PublishContext = {
   /** ISO instant, null = now */
   scheduledFor: string | null;
   tiktokPrivacy?: string;
+  /** "public" | "unlisted" | "private", chosen by the creator */
+  youtubePrivacy?: string;
+  /** the creator's "made for kids" declaration */
+  youtubeMadeForKids?: boolean;
 };
 
 export type TargetState = "queued" | "processing" | "scheduled" | "published" | "failed";

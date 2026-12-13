@@ -95,14 +95,13 @@ cumprimento das políticas vale desde o primeiro envio.
 |---|---|---|
 | Usuário define título | RMF (envio) | ✅ campo "Título" por rede |
 | Usuário define descrição | RMF (envio) | ✅ campo de texto por rede |
-| Usuário escolhe **público, não listado ou privado** | RMF: "Users must be able to choose whether the uploaded video will be public, private, or unlisted." | ❌ fixo: público na hora, ou privado com horário agendado |
-| Usuário tem o controle final do que é publicado | Políticas III.C.3 | ⚠️ parcial: falta a privacidade e o público-alvo |
-| Indicação **"conteúdo para crianças"** feita pelo dono do canal | Central de Ajuda do YouTube (COPPA/FTC): obrigatória para todo vídeo e responsabilidade legal do criador; "Do not rely on our systems to set your audience for you". A RMF não lista o campo, mas `selfDeclaredMadeForKids` existe para o dono do canal declarar | ❌ fixo em "não é para crianças", sem perguntar ao usuário |
+| Usuário escolhe **público, não listado ou privado** | RMF: "Users must be able to choose whether the uploaded video will be public, private, or unlisted." | ✅ Público, Não listado ou Privado, sem opção pré-marcada; agendado fica privado até o horário e então público (não listado/privado agendado é recusado com explicação) |
+| Usuário tem o controle final do que é publicado | Políticas III.C.3 | ✅ título, descrição, visibilidade e público-alvo escolhidos pelo criador |
+| Indicação **"conteúdo para crianças"** feita pelo dono do canal | Central de Ajuda do YouTube (COPPA/FTC): obrigatória para todo vídeo e responsabilidade legal do criador; "Do not rely on our systems to set your audience for you". A RMF não lista o campo, mas `selfDeclaredMadeForKids` existe para o dono do canal declarar | ✅ pergunta "Este vídeo é para crianças?" sem resposta pré-marcada; sem resposta, nada é enviado (oficial e integração parceira) |
 | Vídeos de projetos não auditados ficam privados? | Recurso Video e guia de auditoria: "aren't restricted to private viewing mode" | ✅ não ficam (dentro da cota padrão) |
 
-- [ ] **Ajuste necessário no Clipo antes da verificação**: na publicação para o YouTube, perguntar a privacidade
-      (público, não listado, privado; o agendado fica privado até o horário) e a pergunta obrigatória
-      "Este vídeo é para crianças?" (sim/não, sem resposta padrão). Depende de autorização para mudar a tela de publicação.
+- [x] Visibilidade e "conteúdo para crianças" na publicação para o YouTube (implementado em 12/12/2026, com testes
+      unitários e e2e). Publicações antigas, criadas antes disso, mantêm o comportamento com que foram criadas.
 - [ ] Revisar a guarda do histórico de publicações (identificadores de vídeo) frente à regra de 30 dias para dados da API.
 - [ ] Cota: `videos.insert` permite 100 envios/dia por projeto; acima disso, pedir a auditoria de conformidade.
 

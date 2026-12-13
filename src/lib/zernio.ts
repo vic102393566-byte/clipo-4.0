@@ -243,6 +243,10 @@ export type ClipoPost = {
 export const TIKTOK_PRIVACY = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
 export type TikTokPrivacy = (typeof TIKTOK_PRIVACY)[number];
 
+/** YouTube (Required Minimum Functionality): the creator chooses public, unlisted or private on every upload. */
+export const YOUTUBE_PRIVACY = ["public", "unlisted", "private"] as const;
+export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
+
 /** Title and text written for one network (the network receives its own instead of the shared one). */
 export type PerPlatform = Partial<Record<string, { title: string; caption: string }>>;
 
@@ -270,6 +274,10 @@ export type PublishInput = {
   scheduledFor?: string | null; // ISO; empty = now
   /** chosen by the creator on the publish screen (TikTok asks for an explicit choice) */
   tiktokPrivacy?: TikTokPrivacy;
+  /** chosen by the creator on the publish screen (required by the route when YouTube is a target) */
+  youtubePrivacy?: YouTubePrivacy;
+  /** the creator's own "made for kids" declaration (COPPA): never assumed by the Clipo */
+  youtubeMadeForKids?: boolean;
 };
 
 export async function publish(uid: string, input: PublishInput, opts: { maxAccounts?: number | null } = {}) {
@@ -294,7 +302,7 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
       // each network gets the text written for it ("customContent" overrides the shared content)
       if (own?.caption) p.customContent = own.caption.slice(0, 2200);
       // YouTube decides Short vs. video from duration and aspect ratio; the title goes here, per platform
-      if (t.platform === "youtube") p.platformSpecificData = { title: (own?.title || title).slice(0, 100), visibility: "public", madeForKids: false };
+      if (t.platform === "youtube") p.platformSpecificData = { title: (own?.title || title).slice(0, 100), visibility: input.youtubePrivacy ?? "private", madeForKids: input.youtubeMadeForKids === true };
       return p;
     }),
   };

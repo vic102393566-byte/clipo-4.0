@@ -9,10 +9,10 @@ import { listPosts, publish } from "@/lib/networks/hub";
 import { pullUrl } from "@/lib/networks/media";
 import { presignGet } from "@/lib/r2";
 import { countOps, isR2Ref, keyOfRef, ownedObject, requireR2, StorageError } from "@/lib/storage";
-import { TIKTOK_PRIVACY, perPlatformTexts, type ClipoPost, type TikTokPrivacy } from "@/lib/zernio";
+import { TIKTOK_PRIVACY, YOUTUBE_PRIVACY, perPlatformTexts, type ClipoPost, type TikTokPrivacy, type YouTubePrivacy } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
 
-type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; allowDuplicate?: boolean; variants?: Record<string, { title?: unknown; caption?: unknown }> };
+type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; youtubePrivacy?: string; youtubeMadeForKids?: unknown; allowDuplicate?: boolean; variants?: Record<string, { title?: unknown; caption?: unknown }> };
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
 
@@ -54,6 +54,16 @@ export async function POST(req: Request) {
   // TikTok asks the creator to choose who sees the video on every post: no silent "public" default
   if (targets.some((t) => t.platform === "tiktok") && !tiktokPrivacy)
     return NextResponse.json({ error: "Escolha quem pode ver o vídeo no TikTok.", code: "tiktok_privacy" }, { status: 400 });
+  // YouTube: the creator chooses the visibility (Required Minimum Functionality) and declares whether the video
+  // is made for kids (COPPA); neither is ever assumed
+  const youtubePrivacy = typeof body.youtubePrivacy === "string" && (YOUTUBE_PRIVACY as readonly string[]).includes(body.youtubePrivacy) ? (body.youtubePrivacy as YouTubePrivacy) : undefined;
+  const youtubeMadeForKids = typeof body.youtubeMadeForKids === "boolean" ? body.youtubeMadeForKids : undefined;
+  if (targets.some((t) => t.platform === "youtube")) {
+    if (!youtubePrivacy) return NextResponse.json({ error: "Escolha a visibilidade do vídeo no YouTube: público, não listado ou privado.", code: "youtube_privacy" }, { status: 400 });
+    if (youtubeMadeForKids === undefined) return NextResponse.json({ error: "Responda se o vídeo é para crianças. O YouTube exige essa informação em todo vídeo.", code: "youtube_kids" }, { status: 400 });
+    if (when && youtubePrivacy !== "public")
+      return NextResponse.json({ error: "No YouTube, o agendamento publica o vídeo como público no horário escolhido. Para não listado ou privado, publique agora.", code: "youtube_privacy_schedule" }, { status: 400 });
+  }
 
   // the same attempt sent twice (double click, network retry) returns the first result
   const requestId = typeof body.requestId === "string" && REQUEST_ID.test(body.requestId) ? body.requestId : null;
@@ -119,6 +129,8 @@ export async function POST(req: Request) {
       targets,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy,
+      youtubePrivacy,
+      youtubeMadeForKids,
       perPlatform: perPlatformTexts(body.variants, targets.map((t) => t.platform)),
     }, { maxAccounts: plan.unlimited ? null : plan.accounts });
     const records: ClipoPost[] = posts.map((post) => ({
