@@ -12,11 +12,21 @@ const swHeaders = [
   { key: "content-type", value: "application/javascript; charset=utf-8" },
 ];
 
+// Security headers on every response. No other site may show Clipo inside a frame (clickjacking:
+// a hidden "Publicar" or "Excluir" under a fake button); files are served only as their declared type.
+const securityHeaders = [
+  { key: "x-vercel-skip-toolbar", value: "1" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   async headers() {
-    return [{ source: "/sw.js", headers: swHeaders }, { source: "/:path*", headers: [{ key: "x-vercel-skip-toolbar", value: "1" }] }];
+    return [{ source: "/sw.js", headers: swHeaders }, { source: "/:path*", headers: securityHeaders }];
   },
   experimental: {
     optimizePackageImports: ["@phosphor-icons/react", "motion"],

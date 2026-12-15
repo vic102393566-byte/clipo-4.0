@@ -129,6 +129,47 @@ describe("TikTok", () => {
   });
 });
 
+describe("envios simultâneos do mesmo corte", () => {
+  // Regression: two identical requests arriving together (network retry while the first is still sending,
+  // two tabs) both passed the replay and duplicate checks before either was recorded.
+  it("mesmo requestId ao mesmo tempo: só um post é criado; o outro recebe 'em andamento'", async () => {
+    const [a, b] = await Promise.all([publishRoute(req({ requestId: "req-same-12345" })), publishRoute(req({ requestId: "req-same-12345" }))]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const refused = a.status === 409 ? a : b;
+    expect((await refused.json()).code).toBe("in_progress");
+    expect(created).toBe(1);
+  });
+
+  it("duas abas (requestIds diferentes) ao mesmo tempo: só um post é criado", async () => {
+    const [a, b] = await Promise.all([publishRoute(req({ requestId: "req-tab-aaaaaaa" })), publishRoute(req({ requestId: "req-tab-bbbbbbb" }))]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(created).toBe(1);
+  });
+
+  it("a trava é liberada ao terminar: a nova tentativa com o mesmo requestId devolve o resultado do primeiro envio", async () => {
+    await publishRoute(req({ requestId: "req-next-12345" }));
+    const again = await publishRoute(req({ requestId: "req-next-12345" }));
+    expect(again.status).toBe(200);
+    expect((await again.json()).replay).toBe(true);
+    expect(created).toBe(1);
+  });
+
+  it("a trava é liberada mesmo quando o envio falha: dá para tentar de novo", async () => {
+    vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ profiles: [{ _id: "prof", externalId: "x" }] }));
+    const failing = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (new URL(String(input)).pathname.endsWith("/posts") && init?.method === "POST") return Response.json({ error: "temporário" }, { status: 503 });
+      return failing(input, init);
+    });
+    const first = await publishRoute(req({ requestId: "req-fail-12345" }));
+    expect(first.status).toBeGreaterThanOrEqual(400);
+    fakeZernio();
+    const retry = await publishRoute(req({ requestId: "req-fail-12345" }));
+    expect(retry.status).toBe(200);
+    expect(created).toBe(1);
+  });
+});
+
 describe("estados na agenda", () => {
   it("falha da rede chega traduzida e com estado 'failed'", async () => {
     await publishRoute(req());

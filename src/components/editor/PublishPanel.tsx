@@ -241,6 +241,8 @@ export function PublishPanel({
       }
       return setError(j.error ?? "Este corte já foi enviado para esta conta.");
     }
+    // the same send is still running (e.g. a retry): keep the id, so the next click gets the first result
+    if (r?.status === 409 && j?.code === "in_progress") return setError(j.error ?? "Este corte já está sendo enviado. Aguarde alguns segundos.");
     if (!r?.ok) {
       // a failed attempt gets a new id: the next click is a real retry
       requestId.current = newRequestId();
