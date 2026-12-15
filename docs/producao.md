@@ -1,5 +1,7 @@
 # Checklist de produção
 
+> Atualização de 14/12/2026: a lista completa e atual de variáveis, migração e rollback está em `docs/auditoria-lancamento-2026-12.md`, seção 5.
+
 ## Variáveis de ambiente
 | Variável | Situação |
 |---|---|
