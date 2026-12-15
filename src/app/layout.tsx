@@ -41,6 +41,8 @@ export const metadata: Metadata = {
   applicationName: "Clipo",
   appleWebApp: { capable: true, title: "Clipo", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  // Google Search Console: proof of ownership of the domain (public, not a secret)
+  verification: { google: "J7mN6n4hCaaelFXIN6ozAW0pWPOse7ILIuOCN08oFNE" },
   // the manifest is linked by Next from src/app/manifest.ts; this is the legacy Apple/Android hint
   other: { "mobile-web-app-capable": "yes" },
 };
