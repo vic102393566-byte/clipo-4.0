@@ -383,3 +383,93 @@ test.describe("publicação no YouTube: escolhas do criador", () => {
     await ctx.close();
   });
 });
+
+// TikTok Content Sharing Guidelines on the real publish screen. The account, its creator info and the publish
+// call are answered by the test (nothing reaches TikTok).
+test.describe("publicação no TikTok: diretrizes de compartilhamento", () => {
+  test("apelido, privacidade da conta sem padrão, interações manuais, divulgação comercial e consentimento", async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { renderSignature } = await import("../src/engine/renderCache");
+    const { migrateEdits } = await import("../src/engine/presets");
+    const migrateProject = (p: { settings: Record<string, unknown>; clips: { edits: unknown }[] }) => ({ ...p, settings: { ...p.settings, editPreset: p.settings.editPreset ?? "viral" }, clips: p.clips.map((c) => ({ ...c, edits: migrateEdits(c.edits as never) })) });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await signIn(ctx, ADMIN, "admin");
+    await ctx.addInitScript((k) => localStorage.setItem(k, "1"), `clipo-tour-v1:${ADMIN}`);
+    const page = await ctx.newPage();
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await seedProjects(page);
+    const base = migrateProject(SEEDED[0] as never) as unknown as { clips: { id: string }[] };
+    const marked = { ...SEEDED[0], clips: await Promise.all((SEEDED[0] as unknown as { clips: Record<string, unknown>[] }).clips.map(async (c, i) => ({ ...c, exportUrl: `r2://e2e/${c.id}.mp4`, exportQuality: "720", exportSig: await renderSignature(base as never, (base.clips[i] as never), "720") }))) };
+    await page.evaluate(async (p) => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open("clipo", 1);
+        req.onsuccess = () => {
+          const t = req.result.transaction("projects", "readwrite");
+          t.objectStore("projects").put(p);
+          t.oncomplete = () => (req.result.close(), resolve());
+          t.onerror = () => reject(t.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }, marked);
+    await page.route("**/api/social/accounts", (r) =>
+      r.fulfill({ json: { configured: true, demo: false, accounts: [{ id: "tt_e2e", platform: "tiktok", username: "anatt", name: "Ana", avatar: null, healthy: true }], plan: "Administrador", limit: null, used: 1, remaining: null, overLimit: [], networks: {} } }),
+    );
+    let creatorCalls = 0;
+    await page.route("**/api/social/tiktok/creator**", (r) => {
+      creatorCalls++;
+      return r.fulfill({ json: { creators: [{ accountId: "tt_e2e", nickname: "Ana no TikTok", avatar: null, privacyOptions: ["PUBLIC_TO_EVERYONE", "FOLLOWER_OF_CREATOR", "SELF_ONLY"], comment: true, duet: false, stitch: true, maxDurationSec: 600, canPost: true }] } });
+    });
+    const sent: Record<string, unknown>[] = [];
+    await page.route("**/api/social/publish", async (r) => {
+      sent.push(JSON.parse(r.request().postData() ?? "{}"));
+      await r.fulfill({ json: { post: { _id: "np_tt", status: "publishing" }, record: {} } });
+    });
+
+    await page.goto("/projetos/e2e-p1", { waitUntil: "networkidle" });
+    await page.locator("li.group\\/card").first().getByRole("button", { name: "Publicar ou agendar" }).click();
+    const tt = page.getByTestId("tiktok-options");
+    await expect(tt.getByTestId("tiktok-nickname")).toContainText("Ana no TikTok", { timeout: 30_000 });
+    expect(creatorCalls).toBeGreaterThan(0);
+
+    // privacy: only the account's options, nothing chosen
+    const privacy = tt.getByLabel("Quem pode ver no TikTok");
+    await expect(privacy).toHaveValue("");
+    await expect(privacy.locator("option:not([disabled])")).toHaveText(["Todo mundo", "Seguidores", "Só eu"]);
+    // interactions: none on; Duet greyed out (disabled in the account)
+    await expect(tt.getByLabel("Permitir comentários")).not.toBeChecked();
+    await expect(tt.getByLabel("Permitir Costura")).not.toBeChecked();
+    await expect(tt.getByLabel(/Permitir Dueto/)).toBeDisabled();
+    // commercial disclosure: off by default
+    const disclose = tt.getByRole("switch", { name: "Divulgar conteúdo comercial" });
+    await expect(disclose).toHaveAttribute("aria-checked", "false");
+    const publishBtn = page.getByRole("button", { name: "Publicar agora" });
+    await expect(publishBtn).toBeDisabled();
+    await expect(page.getByTestId("tiktok-blocker")).toContainText("Escolha quem pode ver");
+
+    await privacy.selectOption("SELF_ONLY");
+    await tt.getByLabel("Permitir comentários").check();
+    await expect(publishBtn).toBeEnabled();
+    // disclosure on with nothing chosen: the button turns off and says why
+    await disclose.click();
+    await expect(publishBtn).toBeDisabled();
+    await expect(tt.getByText("Você precisa indicar se o conteúdo promove você, um terceiro ou ambos.")).toBeVisible();
+    // branded content cannot be private: with "Só eu" the option is off
+    await expect(tt.getByLabel(/Conteúdo de marca/)).toBeDisabled();
+    await privacy.selectOption("PUBLIC_TO_EVERYONE");
+    await tt.getByLabel(/Conteúdo de marca/).check();
+    await expect(tt.getByText("Seu vídeo será rotulado como “Parceria paga”.")).toBeVisible();
+    await expect(privacy.locator('option[value="SELF_ONLY"]')).toBeDisabled();
+    await expect(tt.getByTestId("tiktok-consent")).toContainText("Política de Conteúdo de Marca");
+    await expect(tt.getByTestId("tiktok-consent")).toContainText("Confirmação de Uso de Música");
+    await expect(tt.getByTestId("tiktok-consent")).toContainText("alguns minutos");
+    await page.screenshot({ path: test.info().outputPath("publicar-tiktok-diretrizes.png"), fullPage: true });
+    expect(sent).toHaveLength(0);
+
+    await publishBtn.click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktok: { comment: true, duet: false, stitch: false, yourBrand: false, branded: true }, targets: [{ platform: "tiktok", accountId: "tt_e2e" }] });
+    await expect(page.getByTestId("published-note")).toContainText("No TikTok, pode levar alguns minutos");
+    await ctx.close();
+  });
+});

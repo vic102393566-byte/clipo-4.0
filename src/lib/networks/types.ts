@@ -1,3 +1,4 @@
+import type { TikTokPostOptions } from "../tiktok-post";
 // Shared vocabulary of the official integrations (YouTube, Instagram, Facebook, TikTok, LinkedIn).
 // Zernio stays as the alternative provider behind the same hub (lib/networks/hub.ts).
 
@@ -52,6 +53,10 @@ export type PublishContext = {
   /** ISO instant, null = now */
   scheduledFor: string | null;
   tiktokPrivacy?: string;
+  /** TikTok interactions and commercial disclosure chosen by the creator (absent on posts made before them) */
+  tiktok?: TikTokPostOptions;
+  /** length of the exported video, when known */
+  durationSec?: number;
   /** "public" | "unlisted" | "private", chosen by the creator */
   youtubePrivacy?: string;
   /** the creator's "made for kids" declaration */

@@ -3,6 +3,7 @@ import { db } from "./db";
 import { env } from "./env";
 import { userFolder } from "./folders";
 import { contas } from "./plans";
+import { commercialContent, type TikTokCreator, type TikTokPostOptions } from "./tiktok-post";
 
 // Zernio (formerly Late): one API key, every network's official OAuth.
 // Each Clipo member gets their own Zernio profile, so accounts never mix.
@@ -274,6 +275,8 @@ export type PublishInput = {
   scheduledFor?: string | null; // ISO; empty = now
   /** chosen by the creator on the publish screen (TikTok asks for an explicit choice) */
   tiktokPrivacy?: TikTokPrivacy;
+  /** interactions and commercial disclosure, chosen by the creator (none on by default) */
+  tiktok?: TikTokPostOptions;
   /** chosen by the creator on the publish screen (required by the route when YouTube is a target) */
   youtubePrivacy?: YouTubePrivacy;
   /** the creator's own "made for kids" declaration (COPPA): never assumed by the Clipo */
@@ -310,11 +313,15 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
     // TikTok requires these on every post; the publish screen shows the consent text
     body.tiktokSettings = {
       privacy_level: input.tiktokPrivacy ?? "SELF_ONLY", // the route requires an explicit choice; never public by default
-      allow_comment: true,
-      allow_duet: true,
-      allow_stitch: true,
+      // the creator turns each interaction on by hand on the publish screen (none on by default)
+      allow_comment: input.tiktok?.comment === true,
+      allow_duet: input.tiktok?.duet === true,
+      allow_stitch: input.tiktok?.stitch === true,
+      // the screen shows the video and the consent text; the creator pressed Publish
       content_preview_confirmed: true,
       express_consent_given: true,
+      // commercial content disclosure (docs.zernio.com/platforms/tiktok/fields)
+      ...commercialContent({ yourBrand: input.tiktok?.yourBrand === true, branded: input.tiktok?.branded === true }),
     };
   }
   if (input.scheduledFor) {
@@ -493,4 +500,30 @@ export async function workspaceInventory() {
   }
   for (const p of profiles) p.accounts = accounts.filter((a) => a.profileId === p.id).length;
   return { profiles, accounts };
+}
+
+type RawCreatorInfo = {
+  creator?: { nickname?: string; avatarUrl?: string; canPostMore?: boolean };
+  privacyLevels?: { value?: string }[];
+  postingLimits?: { maxVideoDurationSec?: number; interactionSettings?: Record<string, { enabled?: boolean } | null> };
+};
+
+/** The latest TikTok creator info of an account connected through the partner (GET /accounts/{id}/tiktok/creator-info). */
+export async function tiktokCreatorInfo(accountId: string, fallbackName: string): Promise<TikTokCreator> {
+  const raw = await z<RawCreatorInfo & { data?: RawCreatorInfo }>(`/accounts/${encodeURIComponent(accountId)}/tiktok/creator-info?mediaType=video`);
+  const j = raw.data ?? raw;
+  const on = (k: string) => j.postingLimits?.interactionSettings?.[k]?.enabled !== false;
+  const canPost = j.creator?.canPostMore !== false;
+  return {
+    accountId,
+    nickname: j.creator?.nickname || fallbackName,
+    avatar: j.creator?.avatarUrl ?? null,
+    privacyOptions: (j.privacyLevels ?? []).map((p) => String(p.value ?? "")).filter((v) => (TIKTOK_PRIVACY as readonly string[]).includes(v)),
+    comment: on("allow_comment"),
+    duet: on("allow_duet"),
+    stitch: on("allow_stitch"),
+    maxDurationSec: Number(j.postingLimits?.maxVideoDurationSec) || null,
+    canPost,
+    reason: canPost ? undefined : "O TikTok não permite novas publicações desta conta agora. Tente de novo mais tarde.",
+  };
 }

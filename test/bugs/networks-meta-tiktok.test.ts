@@ -9,6 +9,7 @@ import { GET as accountsRoute } from "@/app/api/social/accounts/route";
 import { GET as connectRoute } from "@/app/api/social/connect/route";
 import { GET as oauthRoute } from "@/app/api/social/oauth/[platform]/route";
 import { POST as publishRoute } from "@/app/api/social/publish/route";
+import { GET as creatorRoute } from "@/app/api/social/tiktok/creator/route";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import type { Session } from "@/lib/jwt";
@@ -27,6 +28,8 @@ const pages = [
   { id: "pg3", name: "Outra", access_token: "PAGE_TOKEN_3", tasks: ["CREATE_CONTENT"] },
 ];
 let tiktokInitError: string | null = null;
+let tiktokCreatorError: string | null = null;
+let tiktokCreatorExtra: Record<string, unknown> = {};
 let tiktokRefreshN = 0;
 
 function fake() {
@@ -60,7 +63,10 @@ function fake() {
       return Response.json({ access_token: `TT_ACCESS_${tiktokRefreshN}`, refresh_token: `TT_REFRESH_${tiktokRefreshN}`, expires_in: 7200, refresh_expires_in: 15552000, open_id: "tt_open_1", scope: "user.info.basic,video.publish,video.upload" });
     }
     if (h === "open.tiktokapis.com" && url.pathname === "/v2/user/info/") return Response.json({ data: { user: { open_id: "tt_open_1", display_name: "Ana TT", username: "anatt" } }, error: { code: "ok" } });
-    if (h === "open.tiktokapis.com" && url.pathname === "/v2/post/publish/creator_info/query/") return Response.json({ data: { privacy_level_options: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], comment_disabled: false, duet_disabled: true, stitch_disabled: false }, error: { code: "ok" } });
+    if (h === "open.tiktokapis.com" && url.pathname === "/v2/post/publish/creator_info/query/")
+      return tiktokCreatorError
+        ? Response.json({ error: { code: tiktokCreatorError, message: "x", log_id: "L2" } }, { status: 403 })
+        : Response.json({ data: { creator_nickname: "Ana no TikTok", creator_username: "anatt", privacy_level_options: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], comment_disabled: false, duet_disabled: true, stitch_disabled: false, max_video_post_duration_sec: 600, ...tiktokCreatorExtra }, error: { code: "ok" } });
     if (h === "open.tiktokapis.com" && url.pathname === "/v2/post/publish/video/init/")
       return tiktokInitError ? Response.json({ error: { code: tiktokInitError, message: "x", log_id: "L1" } }, { status: 403 }) : Response.json({ data: { publish_id: "pub_1" }, error: { code: "ok" } });
     if (h === "open.tiktokapis.com" && url.pathname === "/v2/post/publish/status/fetch/") return Response.json({ data: { status: "PUBLISH_COMPLETE", publicaly_available_post_id: [7123] }, error: { code: "ok" } });
@@ -94,6 +100,8 @@ beforeEach(async () => {
   calls = [];
   igStatus = "FINISHED";
   tiktokInitError = null;
+  tiktokCreatorError = null;
+  tiktokCreatorExtra = {};
   tiktokRefreshN = 0;
   await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
   vi.mocked(getSession).mockResolvedValue(ana);
@@ -224,10 +232,11 @@ describe("TikOk oficial (Content Posting API, Direct Post)".replace("TikOk", "Ti
 
   it("consulta o criador, respeita a privacidade escolhida e envia pelo link (PULL_FROM_URL)", async () => {
     await connectVia("tiktok");
-    const r = await publish([{ platform: "tiktok", accountId: "tt_tt_open_1" }], { tiktokPrivacy: "SELF_ONLY" });
+    const r = await publish([{ platform: "tiktok", accountId: "tt_tt_open_1" }], { tiktokPrivacy: "SELF_ONLY", tiktok: { comment: true, duet: true, stitch: false, yourBrand: false, branded: false } });
     expect(r.status).toBe(200);
     const init = JSON.parse(calls.find((c) => c.url.pathname === "/v2/post/publish/video/init/")!.body);
-    expect(init.post_info).toMatchObject({ privacy_level: "SELF_ONLY", disable_duet: true, disable_comment: false });
+    // comment turned on by the creator; duet asked for but disabled in the account → off; stitch not turned on → off
+    expect(init.post_info).toMatchObject({ privacy_level: "SELF_ONLY", disable_comment: false, disable_duet: true, disable_stitch: true, brand_organic_toggle: false, brand_content_toggle: false });
     expect(init.source_info).toEqual({ source: "PULL_FROM_URL", video_url: "https://cdn.example.com/v.mp4" });
     expect((await db.list<{ targets: { state: string }[] }>("net-posts:ana@x.com"))[0].targets[0].state).toBe("published");
   });
@@ -237,6 +246,74 @@ describe("TikOk oficial (Content Posting API, Direct Post)".replace("TikOk", "Ti
     tiktokInitError = "unaudited_client_can_only_post_to_private_accounts";
     const r = await publish([{ platform: "tiktok", accountId: "tt_tt_open_1" }], { tiktokPrivacy: "PUBLIC_TO_EVERYONE" });
     expect((await r.json()).error).toMatch(/ainda não foi auditado pelo TikTok/);
+  });
+
+  describe("Diretrizes de Compartilhamento de Conteúdo do TikTok", () => {
+    const tt = [{ platform: "tiktok", accountId: "tt_tt_open_1" }];
+    const none = { comment: false, duet: false, stitch: false, yourBrand: false, branded: false };
+
+    it("a tela lê o criador ao abrir: apelido, opções de privacidade da conta, interações desativadas e duração máxima", async () => {
+      await connectVia("tiktok");
+      const r = await creatorRoute(new Request("http://localhost/api/social/tiktok/creator?accountId=tt_tt_open_1"));
+      expect(r.status).toBe(200);
+      expect(r.headers.get("cache-control")).toBe("no-store");
+      const [c] = (await r.json()).creators;
+      expect(c).toMatchObject({ nickname: "Ana no TikTok", privacyOptions: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], comment: true, duet: false, stitch: true, maxDurationSec: 600, canPost: true });
+    });
+
+    it("conta de outra pessoa (ou inexistente) não é consultada", async () => {
+      await connectVia("tiktok");
+      const r = await creatorRoute(new Request("http://localhost/api/social/tiktok/creator?accountId=tt_outra_conta"));
+      expect(r.status).toBe(404);
+    });
+
+    it("criador que não pode postar agora: a tela recebe o aviso e o envio é interrompido", async () => {
+      await connectVia("tiktok");
+      tiktokCreatorError = "spam_risk_too_many_posts";
+      const [c] = (await (await creatorRoute(new Request("http://localhost/api/social/tiktok/creator?accountId=tt_tt_open_1"))).json()).creators;
+      expect(c.canPost).toBe(false);
+      expect(c.reason).toMatch(/limitou novas publicações/);
+      const r = await publish(tt, { tiktokPrivacy: "SELF_ONLY", tiktok: none });
+      expect((await r.json()).error).toMatch(/limitou novas publicações/);
+      expect(calls.some((x) => x.url.pathname === "/v2/post/publish/video/init/")).toBe(false);
+    });
+
+    it("sem escolhas (cliente antigo): nenhuma interação ligada e nenhuma divulgação", async () => {
+      await connectVia("tiktok");
+      await publish(tt, { tiktokPrivacy: "SELF_ONLY" });
+      const init = JSON.parse(calls.find((x) => x.url.pathname === "/v2/post/publish/video/init/")!.body);
+      expect(init.post_info).toMatchObject({ disable_comment: true, disable_duet: true, disable_stitch: true, brand_organic_toggle: false, brand_content_toggle: false });
+    });
+
+    it("divulgação comercial chega ao TikTok: sua marca e conteúdo de marca", async () => {
+      await connectVia("tiktok");
+      await publish(tt, { tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktok: { ...none, yourBrand: true, branded: true } });
+      const init = JSON.parse(calls.find((x) => x.url.pathname === "/v2/post/publish/video/init/")!.body);
+      expect(init.post_info).toMatchObject({ brand_organic_toggle: true, brand_content_toggle: true, privacy_level: "PUBLIC_TO_EVERYONE" });
+    });
+
+    it("conteúdo de marca com 'Só eu' é recusado antes de enviar", async () => {
+      await connectVia("tiktok");
+      const r = await publish(tt, { tiktokPrivacy: "SELF_ONLY", tiktok: { ...none, branded: true } });
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toMatch(/conteúdo de marca não pode ser privada/);
+      expect(calls.some((x) => x.url.pathname === "/v2/post/publish/video/init/")).toBe(false);
+    });
+
+    it("vídeo mais longo que o máximo da conta não é enviado", async () => {
+      await connectVia("tiktok");
+      tiktokCreatorExtra = { max_video_post_duration_sec: 60 };
+      const r = await publish(tt, { tiktokPrivacy: "SELF_ONLY", tiktok: none, durationSec: 75 });
+      expect((await r.json()).error).toMatch(/até 60 s/);
+      expect(calls.some((x) => x.url.pathname === "/v2/post/publish/video/init/")).toBe(false);
+    });
+
+    it("opções do TikTok com tipo errado são recusadas", async () => {
+      await connectVia("tiktok");
+      const r = await publish(tt, { tiktokPrivacy: "SELF_ONLY", tiktok: { comment: "sim" } });
+      expect(r.status).toBe(400);
+      expect((await r.json()).code).toBe("tiktok_options");
+    });
   });
 
   it("renovação guarda o NOVO refresh token (o antigo deixa de valer)", async () => {

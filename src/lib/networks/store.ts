@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "../db";
+import type { TikTokPostOptions } from "../tiktok-post";
 import { seal, unseal } from "./secure";
 import { PREFIX, type DirectAccount, type DirectPlatform, type Identity, type TargetResult, type Tokens } from "./types";
 
@@ -122,6 +123,9 @@ export type DirectPost = {
   videoRef: string;
   scheduledFor: string | null;
   tiktokPrivacy?: string;
+  /** TikTok interactions and commercial disclosure (absent on posts made before them) */
+  tiktok?: TikTokPostOptions;
+  durationSec?: number;
   youtubePrivacy?: string;
   youtubeMadeForKids?: boolean;
   createdAt: string;

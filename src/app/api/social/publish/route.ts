@@ -12,9 +12,10 @@ import { pullUrl } from "@/lib/networks/media";
 import { presignGet } from "@/lib/r2";
 import { countOps, isR2Ref, keyOfRef, ownedObject, requireR2, StorageError } from "@/lib/storage";
 import { TIKTOK_PRIVACY, YOUTUBE_PRIVACY, perPlatformTexts, type ClipoPost, type TikTokPrivacy, type YouTubePrivacy } from "@/lib/zernio";
+import { readPostOptions, tiktokProblem } from "@/lib/tiktok-post";
 import { socialError, socialSession } from "../_shared";
 
-type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; youtubePrivacy?: string; youtubeMadeForKids?: unknown; allowDuplicate?: boolean; variants?: Record<string, { title?: unknown; caption?: unknown }> };
+type Body = Partial<ClipoPost> & { tiktokPrivacy?: string; tiktok?: unknown; youtubePrivacy?: string; youtubeMadeForKids?: unknown; allowDuplicate?: boolean; variants?: Record<string, { title?: unknown; caption?: unknown }> };
 
 const REQUEST_ID = /^[\w-]{8,64}$/;
 
@@ -56,6 +57,13 @@ export async function POST(req: Request) {
   // TikTok asks the creator to choose who sees the video on every post: no silent "public" default
   if (targets.some((t) => t.platform === "tiktok") && !tiktokPrivacy)
     return NextResponse.json({ error: "Escolha quem pode ver o vídeo no TikTok.", code: "tiktok_privacy" }, { status: 400 });
+  // interactions (Comment, Duet, Stitch) and the commercial disclosure, as chosen by the creator; none on by default
+  const tiktok = readPostOptions(body.tiktok);
+  if (tiktok === "invalid") return NextResponse.json({ error: "Opções do TikTok inválidas. Revise e tente de novo.", code: "tiktok_options" }, { status: 400 });
+  if (targets.some((t) => t.platform === "tiktok")) {
+    const problem = tiktokProblem({ ...tiktok, privacy: tiktokPrivacy ?? "" });
+    if (problem) return NextResponse.json({ error: problem, code: "tiktok_options" }, { status: 400 });
+  }
   // YouTube: the creator chooses the visibility (Required Minimum Functionality) and declares whether the video
   // is made for kids (COPPA); neither is ever assumed
   const youtubePrivacy = typeof body.youtubePrivacy === "string" && (YOUTUBE_PRIVACY as readonly string[]).includes(body.youtubePrivacy) ? (body.youtubePrivacy as YouTubePrivacy) : undefined;
@@ -149,6 +157,8 @@ export async function POST(req: Request) {
         targets,
         scheduledFor: when ? when.toISOString() : null,
         tiktokPrivacy,
+        tiktok: targets.some((t) => t.platform === "tiktok") && tiktok !== "invalid" ? tiktok : undefined,
+        durationSec: typeof body.durationSec === "number" && body.durationSec > 0 ? body.durationSec : undefined,
         youtubePrivacy,
         youtubeMadeForKids,
         perPlatform: perPlatformTexts(body.variants, targets.map((t) => t.platform)),

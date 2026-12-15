@@ -28,6 +28,8 @@ import {
 } from "./store";
 import { DIRECT_PLATFORMS, NetworkError, platformOfId, type DirectAccount, type DirectPlatform, type MediaSource, type PublishContext, type TargetResult, type Tokens } from "./types";
 import { contas } from "../plans";
+import type { TikTokCreator, TikTokPostOptions } from "../tiktok-post";
+import { creatorInfo as tiktokDirectCreator } from "./providers/tiktok";
 
 // One entry point for the social routes. Each network goes through its official
 // integration when the owner turned it on (SOCIAL_DIRECT=youtube,… and its
@@ -231,6 +233,9 @@ export type PublishInput = {
   targets: { platform: string; accountId: string }[];
   scheduledFor?: string | null;
   tiktokPrivacy?: TikTokPrivacy;
+  tiktok?: TikTokPostOptions;
+  /** length of the export (TikTok checks it against the account's maximum) */
+  durationSec?: number;
   youtubePrivacy?: YouTubePrivacy;
   youtubeMadeForKids?: boolean;
 };
@@ -263,7 +268,7 @@ async function sendTarget(uid: string, post: DirectPost, t: DirectTarget, input:
   // later sends (scheduled, polling) sign the stored export again
   const src: PublishInput = input ?? { caption: post.caption, title: post.title, perPlatform: post.perPlatform, videoRef: post.videoRef, mediaUrl: await signedMediaUrl(uid, post.videoRef), targets: [], scheduledFor: post.scheduledFor };
   if (!input && t.platform === "tiktok") src.pullUrl = await pullUrl(uid, post.videoRef, process.env.SOCIAL_OAUTH_ORIGIN ?? "");
-  const ctx: PublishContext = { account, tokens, media: media(src, t.platform), ...textsFor(src, t.platform), scheduledFor: post.scheduledFor, tiktokPrivacy: post.tiktokPrivacy, youtubePrivacy: post.youtubePrivacy, youtubeMadeForKids: post.youtubeMadeForKids };
+  const ctx: PublishContext = { account, tokens, media: media(src, t.platform), ...textsFor(src, t.platform), scheduledFor: post.scheduledFor, tiktokPrivacy: post.tiktokPrivacy, tiktok: post.tiktok, durationSec: post.durationSec, youtubePrivacy: post.youtubePrivacy, youtubeMadeForKids: post.youtubeMadeForKids };
   try {
     return await (t.pending && p.advance ? p.advance(ctx, t.pending) : p.publish(ctx));
   } catch (e) {
@@ -324,6 +329,8 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
       videoRef: input.videoRef,
       scheduledFor: when ? when.toISOString() : null,
       tiktokPrivacy: input.tiktokPrivacy,
+      tiktok: input.tiktok,
+      durationSec: input.durationSec,
       youtubePrivacy: input.youtubePrivacy,
       youtubeMadeForKids: input.youtubeMadeForKids,
       createdAt: new Date().toISOString(),
@@ -456,4 +463,20 @@ export async function deletePost(uid: string, id: string) {
     throw new NetworkError("O vídeo já está no YouTube como agendado. Para cancelar, exclua-o ou deixe-o privado no YouTube Studio.", 409, "manual_cancel");
   if (sent.length) throw new NetworkError("Este post já foi enviado à rede. Para removê-lo, exclua-o no app da rede.", 409, "manual_cancel");
   await removePost(post);
+}
+
+/**
+ * The latest TikTok creator info of one of the member's own accounts (official integration or partner),
+ * read when the publish screen opens. Someone else's account id is refused as not found.
+ */
+export async function tiktokCreator(uid: string, accountId: string): Promise<TikTokCreator> {
+  if (platformOfId(accountId)) {
+    const a = await getDirect(uid, accountId);
+    if (!a || a.platform !== "tiktok") throw new NetworkError("Conta do TikTok não encontrada. Conecte de novo em Conexões.", 404, "not_found");
+    const { account, tokens } = await freshTokens(a);
+    return tiktokDirectCreator(tokens.access, account.id, account.name || account.username);
+  }
+  const own = (await zernioAccounts(uid)).accounts.find((x) => x.id === accountId && x.platform === "tiktok");
+  if (!own) throw new NetworkError("Conta do TikTok não encontrada. Conecte de novo em Conexões.", 404, "not_found");
+  return zernio.tiktokCreatorInfo(accountId, own.name || own.username);
 }

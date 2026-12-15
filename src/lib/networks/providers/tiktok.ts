@@ -1,5 +1,6 @@
 import "server-only";
 import { cred } from "../credentials";
+import type { TikTokCreator } from "../../tiktok-post";
 import { failure, NetworkError, type NetworkProvider, type PublishContext, type TargetResult } from "../types";
 
 // TikTok Content Posting API — Direct Post (developers.tiktok.com), prepared and off until configured.
@@ -74,6 +75,42 @@ async function status(ctx: PublishContext, publishId: string): Promise<TargetRes
   return { state: "processing", remoteId: publishId, pending: publishId };
 }
 
+type CreatorInfo = {
+  creator_nickname?: string;
+  creator_username?: string;
+  creator_avatar_url?: string;
+  privacy_level_options?: string[];
+  comment_disabled?: boolean;
+  duet_disabled?: boolean;
+  stitch_disabled?: boolean;
+  max_video_post_duration_sec?: number;
+};
+
+/** codes with which creator_info says this creator cannot post right now */
+const CANNOT_POST = new Set(["spam_risk_too_many_posts", "spam_risk_user_banned_from_posting", "reached_active_user_cap", "unaudited_client_can_only_post_to_private_accounts"]);
+
+/** The latest creator info (shown when the publish screen opens and checked again before each post). */
+export async function creatorInfo(access: string, accountId: string, fallbackName: string): Promise<TikTokCreator> {
+  try {
+    const i = await call<CreatorInfo>("/post/publish/creator_info/query/", access, {});
+    return {
+      accountId,
+      nickname: i.creator_nickname || i.creator_username || fallbackName,
+      avatar: i.creator_avatar_url ?? null,
+      privacyOptions: i.privacy_level_options ?? [],
+      comment: i.comment_disabled !== true,
+      duet: i.duet_disabled !== true,
+      stitch: i.stitch_disabled !== true,
+      maxDurationSec: Number(i.max_video_post_duration_sec) || null,
+      canPost: true,
+    };
+  } catch (e) {
+    if (e instanceof NetworkError && e.code && CANNOT_POST.has(e.code))
+      return { accountId, nickname: fallbackName, avatar: null, privacyOptions: [], comment: false, duet: false, stitch: false, maxDurationSec: null, canPost: false, reason: `${e.message} Tente de novo mais tarde.` };
+    throw e;
+  }
+}
+
 export const tiktok: NetworkProvider = {
   platform: "tiktok",
   label: "TikTok",
@@ -113,18 +150,28 @@ export const tiktok: NetworkProvider = {
   },
 
   async publish(ctx) {
-    const info = await call<{ privacy_level_options?: string[]; comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean }>("/post/publish/creator_info/query/", ctx.tokens.access, {});
+    // checked again right before sending: the account may have changed since the screen was opened
+    const info = await creatorInfo(ctx.tokens.access, ctx.account.id, ctx.account.name);
+    if (!info.canPost) throw new NetworkError(info.reason ?? "O TikTok não permite novas publicações desta conta agora.", 429, "cannot_post");
     const privacy = ctx.tiktokPrivacy;
-    if (!privacy || !(info.privacy_level_options ?? []).includes(privacy))
+    if (!privacy || !info.privacyOptions.includes(privacy))
       throw new NetworkError("Escolha uma opção de privacidade disponível para esta conta do TikTok.", 400, "privacy_level_option_mismatch");
+    if (info.maxDurationSec && ctx.durationSec && ctx.durationSec > info.maxDurationSec + 0.5)
+      throw new NetworkError(`O TikTok aceita vídeos de até ${info.maxDurationSec} s nesta conta. Encurte o corte.`, 400, "duration");
+    const o = ctx.tiktok;
+    if (o?.branded && privacy === "SELF_ONLY") throw new NetworkError("A visibilidade de conteúdo de marca não pode ser privada.", 400, "branded_private");
     const init = await call<{ publish_id: string }>("/post/publish/video/init/", ctx.tokens.access, {
       post_info: {
         title: ctx.caption.slice(0, 2200),
         privacy_level: privacy,
-        // interactions follow the account's own settings (TikTok requires them off when disabled there)
-        disable_comment: info.comment_disabled === true,
-        disable_duet: info.duet_disabled === true,
-        disable_stitch: info.stitch_disabled === true,
+        // the creator turns each interaction on by hand (none by default); off whenever the account disables it.
+        // Posts made before these choices existed keep the account's own settings.
+        disable_comment: o ? !o.comment || !info.comment : !info.comment,
+        disable_duet: o ? !o.duet || !info.duet : !info.duet,
+        disable_stitch: o ? !o.stitch || !info.stitch : !info.stitch,
+        // commercial content disclosure: "Your brand" (Promotional content) and "Branded content" (Paid partnership)
+        brand_organic_toggle: o?.yourBrand === true,
+        brand_content_toggle: o?.branded === true,
       },
       source_info: { source: "PULL_FROM_URL", video_url: ctx.media.url },
     });

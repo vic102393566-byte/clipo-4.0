@@ -12,16 +12,11 @@ import { COPY_PLATFORMS, LIMITS, type CopyPlatform, type PostCopy } from "@/lib/
 import { languageLabel } from "@/engine/language";
 import { agendaHref, brDate, brDateTime, brTime, DEFAULT_TZ, describeWhen, fromFields, isFutureEnough, maskBrDate, maskTime, parseBrDate, parseTime, quickSlots, zoneLabel } from "@/lib/schedule";
 import { useTimeZone } from "@/lib/useTimeZone";
+import { NO_TIKTOK_CHOICES, postOptions, tiktokProblem, type TikTokChoices } from "@/lib/tiktok-post";
+import { TikTokOptions, type TikTokInfoState } from "./TikTokOptions";
 import { cn } from "@/lib/utils";
 
 type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; healthy?: boolean };
-
-const TIKTOK_PRIVACY: { id: string; label: string }[] = [
-  { id: "PUBLIC_TO_EVERYONE", label: "Todo mundo" },
-  { id: "MUTUAL_FOLLOW_FRIENDS", label: "Amigos" },
-  { id: "FOLLOWER_OF_CREATOR", label: "Seguidores" },
-  { id: "SELF_ONLY", label: "Só eu" },
-];
 
 // YouTube's Required Minimum Functionality: the creator picks the visibility on every upload
 const YOUTUBE_PRIVACY: { id: "public" | "unlisted" | "private"; label: string; hint: string }[] = [
@@ -91,7 +86,9 @@ export function PublishPanel({
   const dateBad = date.length >= 10 && !parseBrDate(date);
   // judged when complete ("18:30" or "9:05"), not while the minutes are still being typed
   const timeBad = (time.length >= 5 || /:\d{2}$/.test(time)) && !parseTime(time);
-  const [privacy, setPrivacy] = useState<string>("");
+  // TikTok: privacy, interactions and commercial disclosure chosen by hand, checked against the latest creator info
+  const [tt, setTt] = useState<TikTokChoices>(NO_TIKTOK_CHOICES);
+  const [ttInfo, setTtInfo] = useState<TikTokInfoState>({ status: "loading" });
   // YouTube: visibility and the "made for kids" declaration, both chosen by the creator (no default answer)
   const [ytPrivacy, setYtPrivacy] = useState<"" | "public" | "unlisted" | "private">("");
   const [ytKids, setYtKids] = useState<boolean | null>(null);
@@ -172,6 +169,16 @@ export function PublishPanel({
   const chosenAccounts = (accounts ?? []).filter((a) => chosen.includes(a.id));
   const hasTikTok = chosenAccounts.some((a) => a.platform === "tiktok");
   const hasYouTube = chosenAccounts.some((a) => a.platform === "youtube");
+  const tiktokIds = chosenAccounts.filter((a) => a.platform === "tiktok").map((a) => a.id);
+  const clipSeconds = buildTimeline(project, clip).duration;
+  // why TikTok cannot receive this post yet (the button stays off and says why)
+  const ttProblem = !hasTikTok
+    ? null
+    : ttInfo.status === "loading"
+      ? "Lendo os dados da sua conta do TikTok…"
+      : ttInfo.status === "error"
+        ? ttInfo.message
+        : tiktokProblem(tt, clipSeconds, ttInfo.info);
   // a scheduled YouTube video goes out as public at the chosen time (private until then)
   const ytVisibility = schedule ? "public" : ytPrivacy;
   const mb = quality ? estimateMb(quality, outputFps(project.file.fps), buildTimeline(project, clip).duration) : 0;
@@ -191,8 +198,8 @@ export function PublishPanel({
       setError("Escolha uma data e um horário pelo menos 1 minuto no futuro.");
       return;
     }
-    if (hasTikTok && !privacy) {
-      setError("Escolha quem pode ver o vídeo no TikTok.");
+    if (ttProblem) {
+      setError(ttProblem);
       return;
     }
     if (hasYouTube && !ytVisibility) {
@@ -217,7 +224,7 @@ export function PublishPanel({
         projectId: project.id,
         clipId: clip.id,
         hook: clip.hook,
-        durationSec: buildTimeline(project, clip).duration,
+        durationSec: clipSeconds,
         captionStyle: clip.edits.captionStyle,
         preset: clip.edits.preset,
         format: clip.edits.format,
@@ -226,7 +233,8 @@ export function PublishPanel({
         timezone: tz,
         requestId: requestId.current,
         allowDuplicate,
-        tiktokPrivacy: hasTikTok ? privacy : undefined,
+        tiktokPrivacy: hasTikTok ? tt.privacy : undefined,
+        tiktok: hasTikTok ? postOptions(tt) : undefined,
         youtubePrivacy: hasYouTube ? ytVisibility : undefined,
         youtubeMadeForKids: hasYouTube ? ytKids : undefined,
         targets: chosenAccounts.map((a) => ({ platform: a.platform, accountId: a.id })),
@@ -276,7 +284,7 @@ export function PublishPanel({
       </div>
     );
 
-  if (published) return <PublishedNote when={done} partial={partial} postId={postId} onViewAgenda={onViewAgenda} />;
+  if (published) return <PublishedNote when={done} partial={partial} postId={postId} onViewAgenda={onViewAgenda} tiktok={hasTikTok} />;
 
   const isCopy = (p: string): p is CopyPlatform => (COPY_PLATFORMS as string[]).includes(p);
   const targetPlatforms = [...new Set(chosenAccounts.map((a) => a.platform).filter(isCopy))];
@@ -530,39 +538,32 @@ export function PublishPanel({
         </div>
       )}
 
-      {hasTikTok && (
-        <div className="mt-3">
-          <p className="text-xs font-semibold text-ink-3">Quem pode ver no TikTok?</p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-            {TIKTOK_PRIVACY.map((p) => (
-              <button key={p.id} type="button" onClick={() => setPrivacy(p.id)} aria-pressed={privacy === p.id} className={cn("rounded-xl border px-2 py-1.5 text-xs font-semibold", privacy === p.id ? "border-accent bg-accent-soft" : "border-line text-ink-3")}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[11px] leading-snug text-ink-4">
-            Ao publicar no TikTok você confirma que revisou o vídeo e concorda com a{" "}
-            <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer" className="underline">
-              Confirmação de Uso de Música
-            </a>{" "}
-            do TikTok. Contas privadas só aceitam opções restritas.
-          </p>
-        </div>
-      )}
+      {hasTikTok && <TikTokOptions accountIds={tiktokIds} value={tt} onChange={setTt} onInfo={setTtInfo} />}
       {error && (
         <p className="mt-2 flex gap-1.5 text-xs text-danger">
           <WarningCircle weight="fill" className="mt-px size-3.5 shrink-0" /> {error}
         </p>
       )}
-      <button type="button" onClick={() => void send()} disabled={(!videoUrl && !cloudFailed) || !chosen.length || busy !== null} className="btn btn-primary mt-3 w-full">
+      <button
+        type="button"
+        onClick={() => void send()}
+        disabled={(!videoUrl && !cloudFailed) || !chosen.length || busy !== null || (Boolean(videoUrl) && ttProblem !== null)}
+        title={videoUrl && ttProblem ? ttProblem : undefined}
+        className="btn btn-primary mt-3 w-full"
+      >
         <PaperPlaneTilt weight="fill" className="size-4" />
         {busy === "send" ? "Enviando…" : !videoUrl ? (cloudFailed ? "Salvar na nuvem de novo para publicar" : "Salvando o vídeo na nuvem…") : schedule ? "Agendar" : "Publicar agora"}
       </button>
+      {videoUrl && ttProblem && !error && (
+        <p className="mt-1.5 text-center text-[11px] text-ink-4" data-testid="tiktok-blocker">
+          {ttProblem}
+        </p>
+      )}
     </div>
   );
 }
 
-export function PublishedNote({ when, partial = false, postId, onViewAgenda }: { when: string | null; partial?: boolean; postId?: string; onViewAgenda?: () => void }) {
+export function PublishedNote({ when, partial = false, postId, onViewAgenda, tiktok = false }: { when: string | null; partial?: boolean; postId?: string; onViewAgenda?: () => void; tiktok?: boolean }) {
   const [tz] = useTimeZone();
   return (
     <div className="mt-4 flex items-start gap-2 rounded-2xl border border-mint/30 bg-mint-soft p-4 text-sm" data-testid="published-note">
@@ -572,6 +573,7 @@ export function PublishedNote({ when, partial = false, postId, onViewAgenda }: {
           ? `Agendado para ${brDateTime(new Date(when), tz)} (${zoneLabel(tz)}). O serviço de publicação envia na hora marcada, mesmo com o aparelho desligado; o status muda para publicado quando a rede confirmar.`
           : "Enviado para as redes. Ainda não está publicado: as redes levam alguns minutos para processar o vídeo, e o status muda para publicado só quando elas confirmarem."}{" "}
         {partial && "Uma das redes recusou — veja o motivo na agenda. "}
+        {tiktok && "No TikTok, pode levar alguns minutos para o vídeo ser processado e aparecer no seu perfil. "}
         <Link href={agendaHref(when, postId, tz)} onClick={onViewAgenda} className="font-semibold underline">
           Ver na agenda
         </Link>
