@@ -29,7 +29,7 @@ Os nomes das variáveis da Vercel foram lidos sem os valores.
 | S2 | Chave dos crons comparada com `!==` (o tempo de resposta pode revelar parte da chave). | Comparação em tempo constante (`src/lib/cron-auth.ts`). | `test/security/cron-auth.test.ts` |
 
 ### 1.3 Recomendações (não aplicadas: exigem decisão ou teste em produção)
-- **Content-Security-Policy completa** (scripts, imagens, conexões). Exige mapear Google Identity, Cakto, R2 e as redes sem quebrar o login; fazer numa prévia com relatório (`Report-Only`) antes.
+- **Content-Security-Policy completa**: ✅ implementada em 15/12/2026 **em modo de relatório** (`Content-Security-Policy-Report-Only`, `src/lib/csp.ts`); os relatórios chegam em `/api/csp-report` e vão para o log só com a diretiva e a origem. Verificada sem nenhuma violação no app inteiro (dev e build de produção) e com os recursos externos reais: login do Google, seletor do Drive, detector de rosto, modelos de transcrição, R2, Blob e workers. Única origem bloqueada de propósito: a telemetria do MediaPipe (`odml.pa.googleapis.com`); o detector funciona sem ela. **Próximo passo (decisão sua):** depois de alguns dias de logs limpos em produção, trocar o cabeçalho para `Content-Security-Policy` (bloqueio).
 - **Banco separado para a prévia**: hoje a prévia e a produção usam o **mesmo banco Neon**. Código em teste grava em dados reais de clientes. O Neon permite ramificações gratuitas; trocar o `DATABASE_URL` da prévia é alteração de credencial (pendência manual).
 - A resposta de erro da transcrição devolve até 300 caracteres da mensagem do provedor. Não contém a chave, mas pode ser reduzida a um código.
 
@@ -184,7 +184,7 @@ Os nomes das variáveis da Vercel foram lidos sem os valores.
   - interações (comentário, dueto, costura) respeitam os bloqueios da conta;
   - envio por URL do domínio verificado (arquivo de verificação agora também na dev);
   - acompanhamento do status.
-- **Exigências das Diretrizes de Compartilhamento ainda NÃO atendidas** (obrigatórias na auditoria do Direct Post; página oficial atualizada em 30/11/2026):
+- **Exigências das Diretrizes de Compartilhamento** (obrigatórias na auditoria do Direct Post; página oficial atualizada em 30/11/2026): ✅ **todas implementadas em 15/12/2026** (`src/components/editor/TikTokOptions.tsx`, `src/lib/tiktok-post.ts`, rota `/api/social/tiktok/creator`), pela integração oficial e pela Zernio:
   1. Buscar o `creator_info` **ao abrir** a tela de publicação, não só no envio.
   2. **Mostrar o apelido (nickname) da conta** do TikTok que vai receber o vídeo.
   3. Interromper e avisar quando o `creator_info` disser que o criador não pode postar agora.
@@ -195,7 +195,7 @@ Os nomes das variáveis da Vercel foram lidos sem os valores.
   8. Texto de consentimento que muda para incluir a **Política de Conteúdo de Marca** quando aplicável.
   9. Aviso de que **o vídeo pode levar alguns minutos para aparecer** no perfil.
 - **Antes da auditoria:** o TikTok aceita só publicações privadas (`SELF_ONLY`) de até 5 usuários por dia, e as contas precisam ser privadas.
-- Os itens 1 a 9 mudam a tela de publicação (funcionalidade nova): **pendência que depende da sua autorização**.
+- Testes: unitários (regras, rota, API oficial e parceira) e e2e na tela real.
 - **Justificativas (inglês):**
   - `user.info.basic`: "Shows the connected TikTok account's display name and avatar so the creator knows where the video will be posted."
   - `video.upload` / `video.publish`: "Uploads and posts the short video the creator edited in Clipo to their own TikTok account, after they choose who can see it, set interaction and disclosure options, and press Post."
@@ -212,7 +212,7 @@ Os nomes das variáveis da Vercel foram lidos sem os valores.
 |---|---|---|---|
 | Domínio verificado | Search Console (tag no ar) | Domínio no app da Meta | Arquivo de verificação no ar (main) |
 | Política e termos públicos | ✅ | ✅ | ✅ |
-| Exigências de tela no código | ✅ | ✅ | ❌ itens 1 a 9 acima |
+| Exigências de tela no código | ✅ | ✅ | ✅ (15/12/2026) |
 | Variáveis em produção | falta `YOUTUBE_CLIENT_SECRET` | faltam `META_*` | faltam `TIKTOK_*` |
 | Verificação da empresa | — | obrigatória | conforme o formulário |
 | Vídeo de demonstração | roteiro 4.1 | roteiro 4.2 | roteiro 4.3 |
@@ -276,7 +276,6 @@ Os nomes das variáveis da Vercel foram lidos sem os valores.
    - modo Live;
    - App Review com vídeos.
 8. **TikTok:**
-   - autorizar as mudanças de tela (itens 1 a 9 da seção 4.3);
    - testar no sandbox;
    - gravar o vídeo;
    - pedir a auditoria.

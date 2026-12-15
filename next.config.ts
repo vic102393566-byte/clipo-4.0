@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { cspHeader, reportingEndpoints } from "./src/lib/csp";
 
 // Developer tools never reach customers: Next's dev indicator is off. The Vercel Toolbar is not in
 // this code: Vercel injects it on its own for people logged in to the Vercel team and for anyone who
@@ -20,6 +21,9 @@ const securityHeaders = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // the full policy, report-only for now: nothing is blocked, violations are reported (src/lib/csp.ts)
+  { key: "Content-Security-Policy-Report-Only", value: cspHeader() },
+  { key: "Reporting-Endpoints", value: reportingEndpoints() },
 ];
 
 const nextConfig: NextConfig = {

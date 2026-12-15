@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { SignJWT } from "jose";
 import { SEEDED, seedProjects } from "./fixtures";
 
@@ -470,6 +470,60 @@ test.describe("publicação no TikTok: diretrizes de compartilhamento", () => {
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toMatchObject({ tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktok: { comment: true, duet: false, stitch: false, yourBrand: false, branded: true }, targets: [{ platform: "tiktok", accountId: "tt_e2e" }] });
     await expect(page.getByTestId("published-note")).toContainText("No TikTok, pode levar alguns minutos");
+    await ctx.close();
+  });
+});
+
+// Content-Security-Policy in report-only mode: the browser would report anything the policy blocks. Every
+// page of the app (public, login, payments, editor, publishing) must load with zero reports before the
+// policy can ever be enforced.
+test.describe("Content-Security-Policy (relatório)", () => {
+  test("nenhuma violação nas páginas públicas, no login, nos planos, no editor e na publicação", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const ctx = await browser.newContext();
+    const violations: string[] = [];
+    const watch = (page: Page) => {
+      page.on("console", (m) => {
+        const t = m.text();
+        if (/Content Security Policy|\[Report Only\]/i.test(t)) violations.push(`${page.url()} → ${t.slice(0, 300)}`);
+      });
+      page.on("request", (r) => {
+        if (r.url().includes("/api/csp-report")) violations.push(`relatório enviado: ${(r.postData() ?? "").slice(0, 300)}`);
+      });
+    };
+    const anon = await ctx.newPage();
+    watch(anon);
+    const head = await anon.goto("/", { waitUntil: "networkidle" });
+    expect(head?.headers()["content-security-policy-report-only"]).toContain("default-src 'self'");
+    for (const path of ["/privacidade", "/termos", "/login", "/login?teste=1", "/planos"]) {
+      await anon.goto(path, { waitUntil: "networkidle" });
+      await anon.waitForTimeout(500);
+    }
+    await anon.close();
+
+    await signIn(ctx, ADMIN, "admin");
+    await ctx.addInitScript((k) => localStorage.setItem(k, "1"), `clipo-tour-v1:${ADMIN}`);
+    const page = await ctx.newPage();
+    watch(page);
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await seedProjects(page);
+    for (const path of PAGES) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      await page.waitForTimeout(800);
+    }
+    // the publish screen with a YouTube and a TikTok account (answered by the test)
+    await page.route("**/api/social/accounts", (r) =>
+      r.fulfill({ json: { configured: true, demo: false, accounts: [{ id: "yt_UCe2e", platform: "youtube", username: "canal", name: "Canal", avatar: null, healthy: true }, { id: "tt_e2e", platform: "tiktok", username: "anatt", name: "Ana", avatar: null, healthy: true }], plan: "Administrador", limit: null, used: 2, remaining: null, overLimit: [], networks: {} } }),
+    );
+    await page.route("**/api/social/tiktok/creator**", (r) => r.fulfill({ json: { creators: [{ accountId: "tt_e2e", nickname: "Ana", avatar: null, privacyOptions: ["SELF_ONLY"], comment: true, duet: true, stitch: true, maxDurationSec: 600, canPost: true }] } }));
+    await page.goto("/projetos/e2e-p1", { waitUntil: "networkidle" });
+    await page.locator("li.group\\/card").first().getByRole("button", { name: "Publicar ou agendar" }).click();
+    await page.waitForTimeout(2500);
+    await page.keyboard.press("Escape");
+    // the editor plays and edits the clip
+    await page.goto("/studio/e2e-p1/c0", { waitUntil: "networkidle" });
+    await page.waitForTimeout(1500);
+    expect(violations, violations.join("\n")).toEqual([]);
     await ctx.close();
   });
 });
