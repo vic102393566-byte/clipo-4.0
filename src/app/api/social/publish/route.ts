@@ -71,7 +71,8 @@ export async function POST(req: Request) {
   // (a network retry while the first is still sending, two tabs) would both pass the checks below before
   // either is recorded, and the video would go out twice. The lock lasts while the request runs.
   const lockId = createHash("sha256").update([g.session.uid, String(body.clipId ?? body.videoUrl), ...targets.map((t) => t.accountId).sort()].join("|")).digest("hex").slice(0, 40);
-  if (!(await claim("publish-lock", lockId, 10 * 60_000)))
+  // a little longer than the longest a function may run (300 s): if the run is killed, the lock frees itself soon after
+  if (!(await claim("publish-lock", lockId, 6 * 60_000)))
     return NextResponse.json({ error: "Este corte já está sendo enviado para essas contas. Aguarde alguns segundos e confira na Agenda.", code: "in_progress" }, { status: 409 });
   const session = g.session;
   const sent: Body & { videoUrl: string } = { ...body, videoUrl: body.videoUrl };
