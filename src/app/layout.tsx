@@ -40,6 +40,8 @@ export const metadata: Metadata = {
   applicationName: "Clipo",
   appleWebApp: { capable: true, title: "Clipo", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  // Google Search Console: proof of ownership of the domain (public, not a secret)
+  verification: { google: "J7mN6n4hCaaelFXIN6ozAW0pWPOse7ILIuOCN08oFNE" },
 };
 
 export const viewport: Viewport = {
