@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/cron-auth";
 import { db } from "@/lib/db";
 import { FEEDBACK_KEEP_DAYS, type StoredFeedback } from "@/lib/feedback";
 import { storageReport, sweepExpired } from "@/lib/storage";
@@ -9,7 +10,7 @@ import { storageReport, sweepExpired } from "@/lib/storage";
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  if (!isCronRequest(req, secret)) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const removed = await sweepExpired();
   // anonymous feedback is kept for a limited time (lib/feedback.ts)
   const cutoff = new Date(Date.now() - FEEDBACK_KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);

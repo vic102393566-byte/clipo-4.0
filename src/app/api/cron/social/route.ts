@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/cron-auth";
 import { advance, recheckDirect } from "@/lib/networks/hub";
 import { beat } from "@/lib/networks/scheduler";
 import { dueList } from "@/lib/networks/store";
@@ -12,7 +13,7 @@ export const maxDuration = 300;
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!isCronRequest(req, secret)) {
     // never logs the header itself
     console.warn("[cron social] recusado:", !secret ? "CRON_SECRET ausente neste deploy" : req.headers.get("authorization") ? "segredo diferente" : "sem cabeçalho de autorização");
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
