@@ -93,7 +93,7 @@ const signed = (payload: object, secret: string) => {
   return `${createHmac("sha256", secret).update(b).digest("base64url")}.${b}`;
 };
 
-const ENV = ["SOCIAL_DIRECT", "THREADS_APP_ID", "THREADS_APP_SECRET", "PINTEREST_APP_ID", "PINTEREST_APP_SECRET", "CRON_SECRET", "SOCIAL_SCHEDULER", "SOCIAL_OAUTH_ORIGIN"];
+const ENV = ["SOCIAL_DIRECT", "SOCIAL_DIRECT_EXTRA", "THREADS_APP_ID", "THREADS_APP_SECRET", "PINTEREST_APP_ID", "PINTEREST_APP_SECRET", "CRON_SECRET", "SOCIAL_SCHEDULER", "SOCIAL_OAUTH_ORIGIN"];
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
   Object.assign(process.env, { AUTH_SECRET: "segredo-de-teste-com-tamanho-suficiente-123", SOCIAL_DIRECT: "threads,pinterest", THREADS_APP_ID: "th-app", THREADS_APP_SECRET: "th-secret", PINTEREST_APP_ID: "pi-app", PINTEREST_APP_SECRET: "pi-secret" });
@@ -310,5 +310,30 @@ describe("LinkedIn: legenda no formato little text", () => {
     );
     expect(littleText("preço# e ## e # sozinho")).toBe("preço\\# e \\#\\# e \\# sozinho");
     expect(littleText("Texto comum, sem nada reservado!")).toBe("Texto comum, sem nada reservado!");
+  });
+});
+
+describe("ativação pelo SOCIAL_DIRECT_EXTRA (sem mexer na variável das redes que já funcionam)", () => {
+  it("liga só LinkedIn, Threads e Pinterest; nunca liga nem desliga YouTube, Meta ou TikTok", async () => {
+    const { directList } = await import("@/lib/networks/credentials");
+    expect([...directList({ SOCIAL_DIRECT: "youtube,tiktok,facebook,instagram", SOCIAL_DIRECT_EXTRA: "linkedin, threads;pinterest" })].sort()).toEqual(["facebook", "instagram", "linkedin", "pinterest", "threads", "tiktok", "youtube"]);
+    expect([...directList({ SOCIAL_DIRECT: "", SOCIAL_DIRECT_EXTRA: "youtube,instagram,facebook,tiktok,threads" })]).toEqual(["threads"]);
+    expect([...directList({ SOCIAL_DIRECT: "youtube" })]).toEqual(["youtube"]);
+  });
+
+  it("com o EXTRA e as credenciais, o Threads conecta (administrador) sem estar no SOCIAL_DIRECT", async () => {
+    Object.assign(process.env, { SOCIAL_DIRECT: "youtube", SOCIAL_DIRECT_EXTRA: "threads" });
+    const { location } = await connectVia("threads");
+    expect(location).toMatch(/conectado=threads/);
+    delete process.env.SOCIAL_DIRECT_EXTRA;
+  });
+
+  it("com o EXTRA mas sem credenciais, nada muda: a rede segue “Em breve” e não abre login", async () => {
+    Object.assign(process.env, { SOCIAL_DIRECT: "", SOCIAL_DIRECT_EXTRA: "linkedin,threads,pinterest" });
+    delete process.env.THREADS_APP_ID;
+    const r = await connectRoute(new Request("http://localhost/api/social/connect?platform=threads"));
+    expect(r.status).toBe(409);
+    expect(calls).toHaveLength(0);
+    delete process.env.SOCIAL_DIRECT_EXTRA;
   });
 });

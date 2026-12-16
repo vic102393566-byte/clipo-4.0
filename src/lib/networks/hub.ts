@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "crypto";
 import { db } from "../db";
+import { directList } from "./credentials";
 import { claim, release } from "./lock";
 import { scheduleQueued, schedulerReady } from "./scheduler";
 import { env } from "../env";
@@ -36,17 +37,16 @@ import { creatorInfo as tiktokDirectCreator } from "./providers/tiktok";
 // credentials exist); otherwise through Zernio. Accounts already connected on
 // either side keep working: ids tell who handles them ("yt_…" = official).
 
-const listEnv = (v: string | undefined) => new Set((v ?? "").split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean));
 
 /** The official integration of this network is on in this environment. */
 export function directEnabled(platform: string): platform is DirectPlatform {
   if (!(DIRECT_PLATFORMS as string[]).includes(platform)) return false;
-  if (!listEnv(process.env.SOCIAL_DIRECT).has(platform)) return false;
+  if (!directList().has(platform)) return false;
   return providerFor(platform as DirectPlatform)?.configured() ?? false;
 }
 
 /** The owner listed this network in SOCIAL_DIRECT (meant the official integration), whether or not it is ready. */
-export const directListed = (platform: string) => (DIRECT_PLATFORMS as string[]).includes(platform) && listEnv(process.env.SOCIAL_DIRECT).has(platform);
+export const directListed = (platform: string) => (DIRECT_PLATFORMS as string[]).includes(platform) && directList().has(platform);
 
 /**
  * Why the official integration of a listed network is not usable in this deployment. Vercel variables

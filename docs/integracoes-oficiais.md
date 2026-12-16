@@ -307,6 +307,9 @@ Os escopos `youtube.upload` e `youtube.readonly` foram aceitos pelo cliente. O C
 
 Variáveis: `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` e `SOCIAL_DIRECT=…,linkedin`. URI: `https://<domínio>/api/social/oauth/linkedin`.
 
+> **Passo a passo de ativação do LinkedIn, Threads e Pinterest:** `docs/ativacao-redes.md`. As três redes podem ser
+> ligadas por `SOCIAL_DIRECT_EXTRA` (só aceita essas três), sem editar o `SOCIAL_DIRECT` das redes que já funcionam.
+
 ### Threads (implementado em 15/12/2026, desligado até configurar)
 `src/lib/networks/providers/threads.ts`, IDs `th_…`. Publica vídeo no perfil do membro.
 - **App:** o caso de uso "Acessar a API do Threads" num app da Meta. Ele tem **Threads App ID e secret próprios** (diferentes do app do Facebook): `THREADS_APP_ID`, `THREADS_APP_SECRET`.

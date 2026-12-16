@@ -2,7 +2,7 @@
 // when a key is missing the app falls back to a local behaviour.
 
 import { parseAdminEmails } from "./admin-emails";
-import { cleanCredential } from "./networks/credentials";
+import { cleanCredential, directList } from "./networks/credentials";
 
 export const env = {
   googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
@@ -34,7 +34,7 @@ export const env = {
 };
 
 function officialStatus() {
-  const on = new Set((process.env.SOCIAL_DIRECT ?? "").split(/[,;\s]+/).map((s) => s.trim().toLowerCase()));
+  const on = directList();
   const has = (...k: string[]) => k.every((x) => Boolean(cleanCredential(process.env[x])));
   const row = (id: string, creds: boolean) => ({ enabled: on.has(id) && creds, credentials: creds });
   return {

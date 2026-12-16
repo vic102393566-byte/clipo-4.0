@@ -28,3 +28,18 @@ export function credInfo(...names: string[]): { name: string | null; present: bo
   }
   return { name: null, present: false, cleaned: false, length: 0 };
 }
+
+/** Networks SOCIAL_DIRECT_EXTRA may turn on: only the ones added later, never those already in use. */
+export const EXTRA_NETWORKS = ["linkedin", "threads", "pinterest"] as const;
+
+/**
+ * Official integrations the owner turned on: SOCIAL_DIRECT (all networks) plus SOCIAL_DIRECT_EXTRA, which
+ * activates LinkedIn, Threads and Pinterest without editing the variable that runs YouTube, Meta and TikTok.
+ * A listed network still needs its credentials (each provider's configured()).
+ */
+export function directList(source: Record<string, string | undefined> = process.env): Set<string> {
+  const split = (v?: string) => (v ?? "").split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const out = new Set(split(source.SOCIAL_DIRECT));
+  for (const p of split(source.SOCIAL_DIRECT_EXTRA)) if ((EXTRA_NETWORKS as readonly string[]).includes(p)) out.add(p);
+  return out;
+}
