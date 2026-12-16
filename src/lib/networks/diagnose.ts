@@ -4,6 +4,8 @@ import { YOUTUBE_SCOPES } from "./providers/youtube";
 import { clientKeyProblem } from "./providers/tiktok";
 import { LINKEDIN_SCOPES, linkedinVersion } from "./providers/linkedin";
 import { igMode, META_PERMISSIONS, metaConfig } from "./providers/meta";
+import { PINTEREST_SCOPES } from "./providers/pinterest";
+import { THREADS_SCOPES } from "./providers/threads";
 import { lastBeat, schedulerMode, schedulerReady } from "./scheduler";
 import { DIRECT_PLATFORMS, type DirectPlatform } from "./types";
 
@@ -205,7 +207,52 @@ async function linkedin(origin: string, f: Fetch): Promise<Diagnosis> {
   return { platform: "linkedin", label: "LinkedIn", enabled: listed("linkedin") && Boolean(id && secret), listed: listed("linkedin"), variables, redirectUri, console: "https://www.linkedin.com/developers/apps", checks };
 }
 
-const RUN: Record<DirectPlatform, (origin: string, f: Fetch) => Promise<Diagnosis>> = { youtube, tiktok, instagram, facebook, linkedin };
+async function threads(origin: string, f: Fetch): Promise<Diagnosis> {
+  const redirectUri = `${origin}/api/social/oauth/threads`;
+  const variables = [v("THREADS_APP_ID"), v("THREADS_APP_SECRET")];
+  const id = cred("THREADS_APP_ID");
+  const secret = cred("THREADS_APP_SECRET");
+  const checks: Check[] = cleanedNote(variables);
+  if (id && secret) {
+    const r = await f("https://graph.threads.net/oauth/access_token", { method: "POST", body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "authorization_code", redirect_uri: redirectUri, code: FAKE_CODE }), cache: "no-store" });
+    const j = await json(r);
+    const err = j?.error && typeof j.error === "object" ? (j.error as Record<string, unknown>) : null;
+    const msg = str(err?.message ?? j?.error);
+    checks.push(
+      /client|secret|app/i.test(msg) && !/code/i.test(msg)
+        ? { name: "Threads App ID + App secret", state: "erro", detail: `O Threads recusou o app: ${msg}` }
+        : /redirect/i.test(msg)
+          ? { name: "URI de redirecionamento no Threads", state: "erro", detail: `Cadastre exatamente ${redirectUri} (${msg})` }
+          : { name: "Threads App ID + App secret", state: msg ? "ok" : "pendente", detail: msg ? `O Threads aceitou o app e recusou só o código de teste (${msg}).` : `HTTP ${r.status}` },
+    );
+  } else checks.push({ name: "Credenciais", state: "erro", detail: "Faltam THREADS_APP_ID e/ou THREADS_APP_SECRET (Threads App ID e secret do caso de uso Threads no app da Meta)." });
+  checks.push({ name: "Permissões e callbacks", state: "pendente", detail: `Peça ${THREADS_SCOPES.join(", ")} na Análise do App. Desinstalação e exclusão de dados: ${origin}/api/social/threads/deletion` });
+  return { platform: "threads", label: "Threads", enabled: listed("threads") && Boolean(id && secret), listed: listed("threads"), variables, redirectUri, console: "https://developers.facebook.com/apps", checks };
+}
+
+async function pinterest(origin: string, f: Fetch): Promise<Diagnosis> {
+  const redirectUri = `${origin}/api/social/oauth/pinterest`;
+  const variables = [v("PINTEREST_APP_ID"), v("PINTEREST_APP_SECRET")];
+  const id = cred("PINTEREST_APP_ID");
+  const secret = cred("PINTEREST_APP_SECRET");
+  const checks: Check[] = cleanedNote(variables);
+  if (id && secret) {
+    const r = await f("https://api.pinterest.com/v5/oauth/token", { method: "POST", headers: { authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code: FAKE_CODE, redirect_uri: redirectUri }), cache: "no-store" });
+    const j = await json(r);
+    const msg = str(j?.message);
+    checks.push(
+      r.status === 401
+        ? { name: "App ID + App secret do Pinterest", state: "erro", detail: `O Pinterest recusou o app: ${msg || "credenciais inválidas"}` }
+        : /redirect/i.test(msg)
+          ? { name: "URI de redirecionamento no Pinterest", state: "erro", detail: `Cadastre exatamente ${redirectUri} (${msg})` }
+          : { name: "App ID + App secret do Pinterest", state: msg ? "ok" : "pendente", detail: msg ? `O Pinterest aceitou o app e recusou só o código de teste (${msg}).` : `HTTP ${r.status}` },
+    );
+  } else checks.push({ name: "Credenciais", state: "erro", detail: "Faltam PINTEREST_APP_ID e/ou PINTEREST_APP_SECRET." });
+  checks.push({ name: "Acesso", state: "pendente", detail: `Escopos ${PINTEREST_SCOPES.join(", ")}. Com acesso Trial, só contas autorizadas pelo Pinterest conectam; peça o acesso Standard para liberar os membros.` });
+  return { platform: "pinterest", label: "Pinterest", enabled: listed("pinterest") && Boolean(id && secret), listed: listed("pinterest"), variables, redirectUri, console: "https://developers.pinterest.com/apps/", checks };
+}
+
+const RUN: Record<DirectPlatform, (origin: string, f: Fetch) => Promise<Diagnosis>> = { youtube, tiktok, instagram, facebook, linkedin, threads, pinterest };
 
 /** One report per official integration. Network failures become "pendente", never a crash. */
 export async function diagnose(requestOrigin: string, f: Fetch = fetch) {

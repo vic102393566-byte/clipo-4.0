@@ -42,11 +42,11 @@ export default function PrivacyPage() {
           ],
         },
         {
-          h: "4. Instagram, Facebook, TikTok e LinkedIn",
+          h: "4. Instagram, Facebook, TikTok, LinkedIn, Threads e Pinterest",
           p: [
-            "Quando você conecta uma dessas redes, o Clipo recebe, pela página oficial de login da própria rede, permissão para publicar os vídeos que você escolher e ler o nome, a foto e o número de seguidores da conta. Sua senha nunca passa pelo Clipo. Os tokens ficam criptografados nos nossos servidores.",
+            "Quando você conecta uma dessas redes, o Clipo recebe, pela página oficial de login da própria rede, permissão para publicar os vídeos que você escolher e ler o nome, a foto e o número de seguidores da conta. No Pinterest, o Clipo também lê a lista dos seus quadros e, na primeira publicação, cria um quadro chamado “Clipo” para guardar os Pins em vídeo que você publicar. Sua senha nunca passa pelo Clipo. Os tokens ficam criptografados nos nossos servidores.",
             "Algumas redes podem ser conectadas por um parceiro de integração (Zernio), que recebe os mesmos dados para fazer a publicação em seu nome, conforme a política dele.",
-            "O acesso pode ser revogado em Conexões ou nas configurações de apps da própria rede (no LinkedIn, em Configurações → Privacidade dos dados → Serviços permitidos). Ao desconectar uma conta, os tokens e os dados dela são apagados na hora. Se a autorização for revogada na própria rede, apagamos os tokens assim que a recusa é detectada e os demais dados da conta em até 7 dias.",
+            "O acesso pode ser revogado em Conexões ou nas configurações de apps da própria rede (no LinkedIn, em Configurações → Privacidade dos dados → Serviços permitidos; no Threads, em Configurações → Conta → Sites e apps; no Pinterest, em Configurações → Segurança → Apps conectados). Ao desconectar uma conta, os tokens e os dados dela são apagados na hora. Se a autorização for revogada na própria rede, apagamos os tokens assim que a recusa é detectada e os demais dados da conta em até 7 dias.",
           ],
         },
         {

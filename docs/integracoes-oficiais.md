@@ -300,12 +300,39 @@ Os escopos `youtube.upload` e `youtube.readonly` foram aceitos pelo cliente. O C
 - **Versão da API:** `LinkedIn-Version` padrão `202611`, que pode ser trocada por `LINKEDIN_API_VERSION`. Cada versão dura pelo menos um ano.
 - **Páginas de empresa:** exigem o produto *Community Management API*, que tem aprovação. Não foram implementadas.
 - **Não confirmado na documentação:** se o produto self-serve libera `/rest/videos` e `/rest/posts`. A primeira conexão real confirma.
+- **Legenda em "little text" (corrigido em 15/12/2026):** a Posts API trata `| { } @ [ ] ( ) < > # \ * _ ~` como reservados, mesmo fora de marcações. O Clipo enviava a legenda crua, então uma legenda com parênteses ou `@` podia ser recusada ou cortada. Agora `littleText()` escapa tudo e só mantém `#palavra` como hashtag clicável.
+- **Limite de tamanho:** a documentação do Videos API diz 75 KB a 500 MB (o esquema do campo fala em 5 GB). O Clipo recusa acima de 500 MB, com mensagem clara, antes de enviar.
+- **Versão:** a `202611` é a mais recente publicada e vale até pelo menos novembro de 2027. A `202601` sai do ar em 15/01/2027 (não é usada).
+- **Pendências (15/12/2026):** nenhuma variável `LINKEDIN_*` existe na Vercel. Falta criar o app em linkedin.com/developers (página da empresa exigida), ativar os dois produtos, cadastrar a URI, gravar as variáveis na Preview e incluir `linkedin` em `SOCIAL_DIRECT`. Depois, rodar o diagnóstico e fazer uma publicação de teste com a conta do administrador.
 
 Variáveis: `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` e `SOCIAL_DIRECT=…,linkedin`. URI: `https://<domínio>/api/social/oauth/linkedin`.
 
-### Pinterest, X/Twitter e Kwai (investigação, nada implementado)
+### Threads (implementado em 15/12/2026, desligado até configurar)
+`src/lib/networks/providers/threads.ts`, IDs `th_…`. Publica vídeo no perfil do membro.
+- **App:** o caso de uso "Acessar a API do Threads" num app da Meta. Ele tem **Threads App ID e secret próprios** (diferentes do app do Facebook): `THREADS_APP_ID`, `THREADS_APP_SECRET`.
+- **Login:** `threads.net/oauth/authorize` com `threads_basic,threads_content_publish` → código (1 h, uso único) → token curto (1 h) → token longo de 60 dias (`th_exchange_token`). O cron diário renova o token antes de vencer (`th_refresh_token`, permitido depois de 24 h), então a conta continua conectada mesmo sem publicar.
+- **IDs grandes:** os IDs do Threads passam do limite de número do JavaScript; o Clipo os lê como texto.
+- **Envio:** `POST /v1.0/{usuário}/threads` (`media_type=VIDEO`, `video_url` assinado, `text` até 500 caracteres) → o cron consulta `status` (`IN_PROGRESS`, `FINISHED`, `ERROR`, `EXPIRED`) → `threads_publish` → link permanente. Republicar o mesmo contêiner não duplica o post.
+- **Limites:** vídeo de até 5 min (o Clipo recusa antes de enviar), 1 GB, MP4/MOV H.264, 23–60 fps; 250 posts por perfil a cada 24 h.
+- **Agendamento:** pela fila do Clipo (cron).
+- **Exclusão de dados:** `https://<domínio>/api/social/threads/deletion` serve para "Uninstall callback URL" e "Delete callback URL" (assinatura HMAC com o secret do Threads; devolve link de status e código de confirmação).
+- **Aprovação:** até a Análise do App aprovar `threads_content_publish` (exige verificação da empresa, screencast do login e da publicação), só testadores do app conectam. Por isso o status é "Aguardando aprovação" e só o administrador conecta.
+
+Variáveis: `THREADS_APP_ID`, `THREADS_APP_SECRET` e `SOCIAL_DIRECT=…,threads`. URI: `https://<domínio>/api/social/oauth/threads`.
+
+### Pinterest (implementado em 15/12/2026, desligado até configurar)
+`src/lib/networks/providers/pinterest.ts`, IDs `pi_…`. Publica **Pin em vídeo** na conta do membro.
+- **Login:** `www.pinterest.com/oauth/` com `boards:read,boards:write,pins:read,pins:write,user_accounts:read` → `POST /v5/oauth/token` com Basic (App ID:secret). Token de acesso de 30 dias; refresh token de 60 dias renovado a cada uso ("continuous refresh"). O cron diário renova antes de vencer.
+- **Envio:** `POST /v5/media` → upload do arquivo (formulário com todos os `upload_parameters`, o arquivo por último) → `GET /v5/media/{id}` até `succeeded` → `POST /v5/pins` com `media_source.source_type = "video_id"`. Título até 100 caracteres, descrição até 800.
+- **Quadro:** o Pin vai para o quadro **"Clipo"** da conta, criado na primeira publicação se não existir (nunca num quadro qualquer). Isso está descrito na política de privacidade.
+- **Agendamento:** pela fila do Clipo (cron).
+- **Acesso:** com acesso Trial, 1.000 chamadas por dia e, para apps registrados desde 14/09/2026, só contas autorizadas pelo Pinterest. O acesso Standard exige pedido com vídeo de demonstração. `PINTEREST_API_URL` permite apontar para o sandbox em testes.
+- **Revogação:** o endpoint de revogação do Pinterest exige 2FA na conta do app; ao desconectar, o Clipo apaga os tokens; o membro pode remover o app no Pinterest em Configurações → Segurança → Apps conectados (citado na política de privacidade).
+
+Variáveis: `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` e `SOCIAL_DIRECT=…,pinterest`. URI: `https://<domínio>/api/social/oauth/pinterest`.
+
+### X/Twitter e Kwai (investigação atualizada em 15/12/2026, nada implementado)
 | Rede | Situação | Recomendação |
 |---|---|---|
-| Pinterest | API v5 com pin de vídeo (`/v5/media` → envio → `/v5/pins`). O acesso Trial cria pins visíveis só para o dono; o Standard exige vídeo de demonstração e aprovação. Fontes de terceiros dizem que o sandbox não aceita vídeo. | Viável e gratuito. Implementar depois do acesso Standard; até lá, segue pela Zernio. |
-| X/Twitter | A API passou a ser paga por uso (créditos comprados antes), e o plano gratuito acabou para novos desenvolvedores. | **Não implementar** sem autorização: geraria cobrança. Segue pela Zernio. |
-| Kwai | Não encontrei API pública para terceiros publicarem no Kwai. O "Kwai for Business" é de anúncios. A Open Platform da Kuaishou (China) tem publicação, mas é outro app e mercado. | Sem integração possível hoje. |
+| X/Twitter | A documentação oficial (docs.x.com, página de preços) descreve **cobrança por uso, sem assinatura e sem plano gratuito**: criar post US$ 0,015, criar post com link US$ 0,20, leitura US$ 0,005 por item. Vídeo via `/2/media/upload` (até 20 min / 512 MB) e OAuth 2.0 com PKCE. Apps novos não usam mais OAuth 1.0a (desligado em 31/03/2027). | **Não implementar** sem autorização: cada publicação gera cobrança. Segue pela Zernio. |
+| Kwai | Não existe API pública para terceiros publicarem no Kwai. O portal developers.kwai.com é a "Kwai for Business Marketing API" (anúncios). A Open Platform da Kuaishou (open.kuaishou.com) é do app chinês. Também não há programa de publicação para o Brasil. | Sem integração possível hoje. Mantido como "Indisponível". |

@@ -44,6 +44,8 @@ function officialStatus() {
     facebook: row("facebook", has("META_APP_ID", "META_APP_SECRET")),
     tiktok: row("tiktok", has("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")),
     linkedin: row("linkedin", has("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET")),
+    threads: row("threads", has("THREADS_APP_ID", "THREADS_APP_SECRET")),
+    pinterest: row("pinterest", has("PINTEREST_APP_ID", "PINTEREST_APP_SECRET")),
     // the real state (heartbeat of the external cron) is in Admin → diagnóstico
     scheduler: has("CRON_SECRET") && process.env.SOCIAL_SCHEDULER !== "0",
   };

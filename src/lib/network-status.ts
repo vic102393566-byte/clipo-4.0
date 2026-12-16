@@ -42,9 +42,14 @@ export function networkStatus(platform: string, ctx: { direct: boolean; admin: b
       return ctx.direct
         ? s("untested", "Integração oficial configurada, ainda sem publicação real testada.", true)
         : s("soon", "Em breve. Por enquanto, exporte o corte e publique pelo LinkedIn.", false);
-    case "twitter":
     case "threads":
     case "pinterest":
+      // official integrations built; the network must approve Clipo's app (Meta App Review / Pinterest Standard
+      // access) before members outside the app's testers can authorize it
+      return ctx.direct
+        ? s("review", `Aguardando a aprovação do ${platform === "threads" ? "Threads" : "Pinterest"}. Enquanto isso, exporte o corte e publique pelo app da rede.`, ctx.admin)
+        : s("soon", "Em breve. Por enquanto, exporte o corte e publique pelo app da rede.", false);
+    case "twitter":
       return s("soon", "Em breve. Por enquanto, exporte o corte e publique pelo app da rede.", false);
     case "kwai":
       return s("unavailable", "O Kwai não tem API pública de publicação. Exporte o corte e publique pelo app do Kwai.", false);

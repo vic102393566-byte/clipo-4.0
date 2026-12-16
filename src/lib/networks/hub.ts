@@ -174,7 +174,28 @@ export async function recheckDirect(now = Date.now(), budgetMs = 20_000) {
   for (const uid of await directOwners()) {
     const accounts = await listDirect(uid, now); // also deletes revoked accounts past the deadline
     for (const a of accounts) {
-      if (a.platform !== "youtube" || a.needsReconnection) continue;
+      if (a.needsReconnection) continue;
+      if (a.platform !== "youtube") {
+        // Threads and Pinterest: renew tokens that would die unused (no identity re-read needed)
+        const kp = providerFor(a.platform);
+        if (!kp?.keepAlive || !kp.refresh || !kp.configured()) continue;
+        const t = tokensOf(a);
+        if (!t.expiresAt || t.expiresAt > now + (kp.refreshAheadMs ?? 0)) continue;
+        if (Date.now() - started > budgetMs) {
+          out.left++;
+          continue;
+        }
+        try {
+          await updateTokens(a, await kp.refresh(t));
+          out.checked++;
+        } catch (e) {
+          if (e instanceof NetworkError && e.reconnect) {
+            await markReconnect(a);
+            out.refused++;
+          } else out.failed++;
+        }
+        continue;
+      }
       if (a.checkedAt && now - Date.parse(a.checkedAt) < RECHECK_EVERY_MS) continue;
       if (Date.now() - started > budgetMs) {
         out.left++;

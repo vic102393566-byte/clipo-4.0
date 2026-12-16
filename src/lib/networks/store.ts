@@ -75,6 +75,15 @@ export async function forgetMetaUser(metaUser: string): Promise<number> {
   return n;
 }
 
+/** Threads asked to delete a person's data (they removed the app): the profile id is the account's own id. */
+export async function forgetOwner(platform: DirectPlatform, externalId: string): Promise<number> {
+  const owner = await db.get<{ uid: string }>("net-owner", ownerKey(platform, externalId));
+  const a = owner ? await getDirect(owner.uid, `${PREFIX[platform]}${externalId}`) : null;
+  if (a) await removeDirect(a);
+  else await db.del("net-owner", ownerKey(platform, externalId));
+  return a ? 1 : 0;
+}
+
 export const tokensOf = (a: DirectAccount) => unseal<Tokens>(a.sealed);
 
 export async function updateTokens(a: DirectAccount, tokens: Tokens) {

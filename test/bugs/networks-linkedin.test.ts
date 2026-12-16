@@ -230,6 +230,6 @@ describe("diagnóstico das integrações (administrador)", () => {
     const r = await checkRoute(new Request("http://localhost/api/admin/social-check"));
     expect(r.status).toBe(200);
     const j = await r.json();
-    expect(j.reports.map((x: { platform: string }) => x.platform)).toEqual(["youtube", "instagram", "facebook", "tiktok", "linkedin"]);
+    expect(j.reports.map((x: { platform: string }) => x.platform)).toEqual(["youtube", "instagram", "facebook", "tiktok", "linkedin", "threads", "pinterest"]);
   });
 });

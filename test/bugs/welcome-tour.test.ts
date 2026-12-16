@@ -41,7 +41,14 @@ describe("tutorial de boas-vindas", () => {
     expect(text).toMatch(/Instagram .* Facebook .* em Beta/);
     expect(st("tiktok")).toBe("review");
     expect(text).toMatch(/TikTok aguarda a aprovação/);
-    for (const p of ["twitter", "threads", "pinterest"]) expect(st(p)).toBe("soon");
+    expect(st("twitter")).toBe("soon");
+    // Threads and Pinterest: built, but members cannot connect until the network approves Clipo's app,
+    // so "chegam em breve" stays true for them (only the administrator tests the integration)
+    for (const p of ["threads", "pinterest"]) {
+      expect(networkStatus(p, { direct: false, admin: false }).stage).toBe("soon");
+      expect(networkStatus(p, { direct: true, admin: false })).toMatchObject({ stage: "review", connectable: false });
+    }
+    expect(text).toMatch(/Threads e Pinterest chegam em breve/);
     expect(st("kwai")).toBe("unavailable");
     expect(NETWORK_ORDER).toHaveLength(9);
   });

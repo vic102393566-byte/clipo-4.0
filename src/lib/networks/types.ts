@@ -1,12 +1,12 @@
 import type { TikTokPostOptions } from "../tiktok-post";
-// Shared vocabulary of the official integrations (YouTube, Instagram, Facebook, TikTok, LinkedIn).
+// Shared vocabulary of the official integrations (YouTube, Instagram, Facebook, TikTok, LinkedIn, Threads, Pinterest).
 // Zernio stays as the alternative provider behind the same hub (lib/networks/hub.ts).
 
-export type DirectPlatform = "youtube" | "instagram" | "facebook" | "tiktok" | "linkedin";
-export const DIRECT_PLATFORMS: DirectPlatform[] = ["youtube", "instagram", "facebook", "tiktok", "linkedin"];
+export type DirectPlatform = "youtube" | "instagram" | "facebook" | "tiktok" | "linkedin" | "threads" | "pinterest";
+export const DIRECT_PLATFORMS: DirectPlatform[] = ["youtube", "instagram", "facebook", "tiktok", "linkedin", "threads", "pinterest"];
 
 /** Account ids of official integrations carry a prefix, so the hub knows who handles them. */
-export const PREFIX: Record<DirectPlatform, string> = { youtube: "yt_", instagram: "ig_", facebook: "fb_", tiktok: "tt_", linkedin: "li_" };
+export const PREFIX: Record<DirectPlatform, string> = { youtube: "yt_", instagram: "ig_", facebook: "fb_", tiktok: "tt_", linkedin: "li_", threads: "th_", pinterest: "pi_" };
 export const platformOfId = (id: string): DirectPlatform | null => (Object.keys(PREFIX) as DirectPlatform[]).find((p) => id.startsWith(PREFIX[p])) ?? null;
 
 export type Tokens = { access: string; refresh?: string; expiresAt?: number; refreshExpiresAt?: number; [k: string]: unknown };
@@ -88,6 +88,8 @@ export type NetworkProvider = {
   usesPkce?: boolean;
   /** refresh this long before expiry (Instagram tokens cannot be refreshed once expired) */
   refreshAheadMs?: number;
+  /** tokens die when unused (Threads, Pinterest): the daily cron renews them within refreshAheadMs of expiry */
+  keepAlive?: boolean;
   authorizeUrl(p: { state: string; redirectUri: string; challenge?: string }): string;
   exchange(p: { code: string; redirectUri: string; verifier?: string }): Promise<Tokens>;
   identities(tokens: Tokens): Promise<Identity[]>;

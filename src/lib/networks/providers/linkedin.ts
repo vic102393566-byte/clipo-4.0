@@ -19,6 +19,18 @@ const TOKEN = "https://www.linkedin.com/oauth/v2/accessToken";
 const API = "https://api.linkedin.com";
 export const LINKEDIN_SCOPES = ["openid", "profile", "w_member_social"];
 
+/** LinkedIn's video limits (Videos API): MP4, 3 s to 30 min, 75 KB to 500 MB. */
+export const LINKEDIN_MAX_BYTES = 500 * 1024 * 1024;
+
+/**
+ * The Posts API reads `commentary` as "little text": | { } @ [ ] ( ) < > # \ * _ ~ are reserved and must be
+ * escaped even outside a template, or LinkedIn refuses the post or drops part of the text. A "#" that starts a
+ * word stays as it is (a plain hashtag is valid little text and stays clickable).
+ */
+export function littleText(text: string) {
+  return text.replace(/[|{}@[\]()<>#\\*_~]/g, (c, i: number, all: string) => (c === "#" && /[\p{L}\p{N}_]/u.test(all[i + 1] ?? "") && !/[\p{L}\p{N}_]/u.test(all[i - 1] ?? "") ? c : `\\${c}`));
+}
+
 const clientId = () => cred("LINKEDIN_CLIENT_ID");
 const clientSecret = () => cred("LINKEDIN_CLIENT_SECRET");
 export const linkedinVersion = () => (process.env.LINKEDIN_API_VERSION || "202611").trim();
@@ -73,7 +85,7 @@ async function postIfReady(ctx: PublishContext, video: string): Promise<TargetRe
   if (v.status !== "AVAILABLE") return { state: "processing", remoteId: video, pending: video };
   const { headers } = await restJson("/rest/posts", ctx.tokens.access, {
     author: ctx.account.meta?.urn ?? `urn:li:person:${ctx.account.externalId}`,
-    commentary: ctx.caption.slice(0, 3000),
+    commentary: littleText(ctx.caption.slice(0, 3000)),
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
     content: { media: { title: (ctx.title || "Clipo").slice(0, 200), id: video } },
@@ -135,6 +147,10 @@ export const linkedin: NetworkProvider = {
 
   async publish(ctx) {
     const file = await ctx.media.open();
+    if (file.size > LINKEDIN_MAX_BYTES) {
+      await file.body.cancel().catch(() => {});
+      return { state: "failed", error: "O LinkedIn aceita vídeos de até 500 MB. Exporte o corte em qualidade menor e tente de novo." };
+    }
     const parts = byteReader(file.body);
     try {
       const { data } = await restJson<Init>("/rest/videos?action=initializeUpload", ctx.tokens.access, {
