@@ -11,7 +11,8 @@ import { normalizeSecret, secretFingerprint } from "@/lib/cakto";
 import { getMember } from "@/lib/members";
 
 // Shape of a real Cakto event: the webhook's "chave secreta" travels in the body, top-level "secret".
-const KEY = "3f6c2a9e-8d41-4b7a-9c05-1e2f3a4b5c6d";
+// fake value with the same shape (36 characters, UUID) as the key Cakto generates
+const KEY = "00000000-test-4000-8000-0000c1a90000";
 const event = (secret: string, email = "cliente@gmail.com") => ({
   secret,
   event: "purchase_approved",

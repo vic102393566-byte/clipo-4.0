@@ -38,5 +38,11 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^3.2.4"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    }
   }
 }
