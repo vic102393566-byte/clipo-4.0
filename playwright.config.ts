@@ -6,7 +6,8 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   fullyParallel: false,
-  retries: 0,
+  // CI starts cold (each route compiles on first use): one retry there, reported as "flaky", never hidden
+  retries: process.env.CI ? 1 : 0,
   reporter: "list",
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

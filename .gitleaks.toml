@@ -1,0 +1,13 @@
+# Secret scanning (GitHub Actions → Segurança). Default gitleaks rules, plus:
+# test fixtures and the Playwright config carry fake values on purpose (fake AUTH_SECRET, webhook keys).
+# Never add real paths here: a real key in the app code must fail the check.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Valores falsos usados só em testes"
+paths = [
+  '''^test/''',
+  '''^e2e/''',
+  '''^playwright\.config\.ts$''',
+]

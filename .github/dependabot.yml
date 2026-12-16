@@ -1,0 +1,20 @@
+# Atualizações de segurança e de versões, contra a branch de desenvolvimento (nunca direto na main).
+# Poucas PRs por semana e agrupadas, para não disputar a branch com outras automações.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev/motor-edicao
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      dependencias-menores:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev/motor-edicao
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

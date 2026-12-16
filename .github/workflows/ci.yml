@@ -1,0 +1,118 @@
+# Testes do Clipo. Repositório público: os executores padrão do GitHub Actions são gratuitos.
+# Nada aqui usa segredo nem serviço real: o banco é o arquivo local (sem DATABASE_URL), as redes e a Cakto
+# são simuladas e o Playwright sobe o app com valores falsos (playwright.config.ts).
+# Os testes pesados rodam em grupos pequenos, um processo por grupo (como na máquina de desenvolvimento).
+name: Testes
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["docs/**", "**/*.md"]
+  pull_request:
+    branches: [main, dev/motor-edicao]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# um push novo na mesma branch cancela a execução anterior (economiza fila e minutos)
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_VERSION: "26"
+
+jobs:
+  verificacao:
+    name: Tipos e lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit -p .
+      - run: npx eslint .
+
+  unitarios:
+    name: Vitest (${{ matrix.nome }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: segurança
+            pastas: test/security
+          - nome: bugs e integrações
+            pastas: test/bugs
+          - nome: cortes, motor e infraestrutura
+            pastas: test/clips test/engine test/infra test/trial
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --no-file-parallelism ${{ matrix.pastas }}
+
+  build:
+    name: Build de produção
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx next build
+
+  e2e:
+    name: Playwright (${{ matrix.nome }})
+    # os grupos de navegador são os mais pesados: só na branch de desenvolvimento, em PRs e sob demanda
+    if: github.event_name != 'push' || github.ref == 'refs/heads/dev/motor-edicao'
+    needs: [verificacao, unitarios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: login, pagamentos, tutorial e PWA
+            filtro: "login page|plans keep|private API|Cakto webhook|pagamento|retorno da Cakto|tutorial|PWA"
+          - nome: celulares pequenos
+            filtro: "sem rolagem lateral nem erros de página no (computador|android-fonte-grande-280|320|samsung-360)$"
+          - nome: celulares grandes
+            filtro: "sem rolagem lateral nem erros de página no (iphone-se-375|iphone-390|android-412|iphone-max-430)$"
+          - nome: tablets e paisagem
+            filtro: "sem rolagem lateral nem erros de página no (tablet-768|ipad|celular-deitado)$"
+          - nome: páginas públicas
+            filtro: "páginas públicas"
+          - nome: publicação e CSP
+            filtro: "escolhas do criador|diretrizes de compartilhamento|Content-Security-Policy"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Navegador (Chromium)
+        run: npx playwright install --with-deps chromium
+      - run: npx playwright test --workers=1 -g "${{ matrix.filtro }}"
+      - name: Relatório da falha
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ strategy.job-index }}
+          path: test-results/
+          retention-days: 7
