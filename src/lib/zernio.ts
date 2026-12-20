@@ -165,6 +165,8 @@ export type SocialAccount = {
   healthy: boolean;
   /** when it was connected (stable order: the plan limit keeps the first ones) */
   connectedAt: string | null;
+  /** TikTok Sandbox test account (administrators only) */
+  sandbox?: boolean;
 };
 
 type RawAccount = Record<string, unknown> & { _id: string; platform: string };

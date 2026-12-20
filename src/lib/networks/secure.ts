@@ -54,10 +54,10 @@ function verified<T extends { exp: number }>(purpose: string, token: string, now
   }
 }
 
-export type OAuthState = { uid: string; platform: string; nonce: string; exp: number; verifier?: string };
+export type OAuthState = { uid: string; platform: string; nonce: string; exp: number; verifier?: string; sandbox?: boolean };
 
 /** Signed OAuth state (10 min). The nonce is also stored, so a state is accepted once. */
-export function makeState(uid: string, platform: string, extra: { verifier?: string } = {}, now = Date.now()): { state: string; nonce: string } {
+export function makeState(uid: string, platform: string, extra: { verifier?: string; sandbox?: boolean } = {}, now = Date.now()): { state: string; nonce: string } {
   const nonce = b64u(randomBytes(16));
   return { state: signed("state", { uid, platform, nonce, exp: now + 10 * 60_000, ...extra } satisfies OAuthState), nonce };
 }

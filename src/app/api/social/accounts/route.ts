@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { accountLimit, allowedIds, distinctAccounts, pendingConnections, usageOf } from "@/lib/social-limits";
 import { directEnabled, disconnect, listAccountsDetailed, socialAvailable } from "@/lib/networks/hub";
 import { NETWORK_ORDER, networkStatus } from "@/lib/network-status";
+import { tiktokSandboxEnabled } from "@/lib/networks/registry";
 import type { Session } from "@/lib/jwt";
 
 /** The real state of each network for this member (Beta transparency on the Conexões page). */
@@ -19,7 +20,9 @@ export async function GET() {
     const pending = (await pendingConnections(session.uid, distinct.length).catch(() => [])).length;
     const usage = usageOf(distinct.map((a) => a.id), limit, pending);
     const allowed = allowedIds(accounts, limit);
-    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial });
+    // TikTok Sandbox (test app) is offered only to administrators, and never in Production
+    const tiktokSandbox = session.role === "admin" && tiktokSandboxEnabled();
+    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial, ...(tiktokSandbox ? { tiktokSandbox } : {}) });
   } catch (err) {
     return socialError(err, session);
   }

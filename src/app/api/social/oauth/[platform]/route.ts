@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { directEnabled, listAccounts, redirectUri } from "@/lib/networks/hub";
-import { providerFor } from "@/lib/networks/registry";
+import { providerFor, tiktokSandbox, tiktokSandboxEnabled } from "@/lib/networks/registry";
 import { readState } from "@/lib/networks/secure";
 import { OwnedElsewhere, saveDirect } from "@/lib/networks/store";
-import { NetworkError, PREFIX } from "@/lib/networks/types";
+import { DIRECT_PLATFORMS, NetworkError, PREFIX, SANDBOX_PREFIX, type DirectPlatform } from "@/lib/networks/types";
 import { getSession } from "@/lib/session";
 import { accountLimit } from "@/lib/social-limits";
 
@@ -35,22 +35,27 @@ function adminCause(e: unknown) {
  */
 export async function GET(req: Request, ctx: { params: Promise<{ platform: string }> }) {
   const url = new URL(req.url);
-  const platform = (await ctx.params).platform;
+  const raw = (await ctx.params).platform;
+  if (!(DIRECT_PLATFORMS as string[]).includes(raw)) return NextResponse.redirect(new URL(`/conexoes?erro=nao_configurado&rede=${encodeURIComponent(raw)}`, url.origin), { status: 303 });
+  const platform = raw as DirectPlatform;
   const back = (q: string) => NextResponse.redirect(new URL(`/conexoes?${q}`, url.origin), { status: 303 });
-  if (!directEnabled(platform)) return back(`erro=nao_configurado&rede=${platform}`);
+  const state = readState(url.searchParams.get("state") ?? "");
+  // TikTok Sandbox: same return address, told apart by the signed state; administrators only, never Production
+  const sandbox = state?.sandbox === true && platform === "tiktok";
+  if (sandbox ? !tiktokSandboxEnabled() : !directEnabled(platform)) return back(`erro=nao_configurado&rede=${platform}`);
   if (url.searchParams.get("error")) return back(`erro=cancelado&rede=${platform}`);
 
   const session = await getSession();
-  const state = readState(url.searchParams.get("state") ?? "");
   if (!session || session.role === "demo" || !state || state.uid !== session.uid || state.platform !== platform) return back("erro=sessao");
+  if (sandbox && session.role !== "admin") return back("erro=sessao");
   const used = await db.get<{ uid: string; exp: number }>("net-state", state.nonce);
   if (!used || used.uid !== session.uid) return back("erro=sessao");
   await db.del("net-state", state.nonce); // single use
 
   const code = url.searchParams.get("code");
   if (!code) return back("erro=sessao");
-  const provider = providerFor(platform)!;
-  const prefix = PREFIX[platform];
+  const provider = sandbox ? tiktokSandbox : providerFor(platform)!;
+  const prefix = sandbox ? SANDBOX_PREFIX : PREFIX[platform];
   try {
     const tokens = await provider.exchange({ code, redirectUri: redirectUri(url.origin, platform), verifier: state.verifier });
     const found = await provider.identities(tokens);
@@ -66,7 +71,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ platform: strin
     // reconnecting an account already here refreshes its tokens; new ones only up to the plan's limit
     for (const who of [...found.filter((f) => !fresh.includes(f)), ...fresh.slice(0, room)]) {
       try {
-        await saveDirect(session.uid, platform, who, tokens);
+        await saveDirect(session.uid, platform, who, tokens, { sandbox });
         saved++;
       } catch (e) {
         if (e instanceof OwnedElsewhere) return back(`erro=outra_conta&rede=${platform}`);

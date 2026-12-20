@@ -7,7 +7,14 @@ export const DIRECT_PLATFORMS: DirectPlatform[] = ["youtube", "instagram", "face
 
 /** Account ids of official integrations carry a prefix, so the hub knows who handles them. */
 export const PREFIX: Record<DirectPlatform, string> = { youtube: "yt_", instagram: "ig_", facebook: "fb_", tiktok: "tt_", linkedin: "li_", threads: "th_", pinterest: "pi_" };
-export const platformOfId = (id: string): DirectPlatform | null => (Object.keys(PREFIX) as DirectPlatform[]).find((p) => id.startsWith(PREFIX[p])) ?? null;
+/**
+ * TikTok Sandbox (developer test app, administrators only): its accounts are TikTok accounts with
+ * their own prefix, tokens and owner index, so they never mix with the official app's.
+ */
+export const SANDBOX_PREFIX = "tts_";
+export const isSandboxId = (id: string) => id.startsWith(SANDBOX_PREFIX);
+export const platformOfId = (id: string): DirectPlatform | null =>
+  isSandboxId(id) ? "tiktok" : ((Object.keys(PREFIX) as DirectPlatform[]).find((p) => id.startsWith(PREFIX[p])) ?? null);
 
 export type Tokens = { access: string; refresh?: string; expiresAt?: number; refreshExpiresAt?: number; [k: string]: unknown };
 
@@ -35,6 +42,8 @@ export type DirectAccount = Identity & {
   reconnectSince?: string;
   /** last daily check that the authorization is still valid and the channel data is current (YouTube policy) */
   checkedAt?: string;
+  /** connected through the TikTok Sandbox app (id starts with SANDBOX_PREFIX) */
+  sandbox?: boolean;
 };
 
 export type MediaSource = {

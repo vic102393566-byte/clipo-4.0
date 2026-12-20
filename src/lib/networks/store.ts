@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "../db";
 import type { TikTokPostOptions } from "../tiktok-post";
 import { seal, unseal } from "./secure";
-import { PREFIX, type DirectAccount, type DirectPlatform, type Identity, type TargetResult, type Tokens } from "./types";
+import { PREFIX, SANDBOX_PREFIX, type DirectAccount, type DirectPlatform, type Identity, type TargetResult, type Tokens } from "./types";
 
 // Accounts and publications of the official integrations, per member.
 //  - net-accounts:<uid> → DirectAccount (tokens encrypted)
@@ -13,6 +13,8 @@ import { PREFIX, type DirectAccount, type DirectPlatform, type Identity, type Ta
 const ACC = (uid: string) => `net-accounts:${uid}`;
 const POSTS = (uid: string) => `net-posts:${uid}`;
 const ownerKey = (platform: string, externalId: string) => `${platform}:${externalId}`;
+/** TikTok Sandbox identities have their own owner index: they never block or replace an official account. */
+const ownerPlatform = (platform: string, sandbox?: boolean) => (sandbox ? `${platform}-sandbox` : platform);
 
 /** Revoked authorizations are forgotten after this (YouTube API policy: delete within 7 days of revocation). */
 export const REVOKED_TTL_MS = 6 * 86_400_000;
@@ -32,11 +34,12 @@ export async function getDirect(uid: string, id: string): Promise<DirectAccount 
 export class OwnedElsewhere extends Error {}
 
 /** Saves (or refreshes) an authorized identity for this member. Refuses one that belongs to another member. */
-export async function saveDirect(uid: string, platform: DirectPlatform, who: Identity, tokens: Tokens): Promise<DirectAccount> {
-  const key = ownerKey(platform, who.externalId);
+export async function saveDirect(uid: string, platform: DirectPlatform, who: Identity, tokens: Tokens, opts: { sandbox?: boolean } = {}): Promise<DirectAccount> {
+  const sandbox = opts.sandbox === true && platform === "tiktok";
+  const key = ownerKey(ownerPlatform(platform, sandbox), who.externalId);
   const owner = await db.get<{ uid: string }>("net-owner", key);
   if (owner && owner.uid !== uid) throw new OwnedElsewhere(key);
-  const id = `${PREFIX[platform]}${who.externalId}`;
+  const id = `${sandbox ? SANDBOX_PREFIX : PREFIX[platform]}${who.externalId}`;
   const prev = await db.get<DirectAccount>(ACC(uid), id);
   const acc: DirectAccount = {
     ...who,
@@ -48,6 +51,7 @@ export async function saveDirect(uid: string, platform: DirectPlatform, who: Ide
     sealed: seal({ ...tokens, ...(who.tokens ?? {}) }),
     needsReconnection: false,
     reconnectSince: undefined,
+    ...(sandbox ? { sandbox: true } : {}),
   };
   await db.put("net-owner", key, { uid });
   await db.put(ACC(uid), id, acc);
@@ -112,7 +116,7 @@ export async function markReconnect(a: DirectAccount) {
 /** Forgets the account and every token of it (YouTube policy: delete on revocation). */
 export async function removeDirect(a: DirectAccount) {
   await db.del(ACC(a.uid), a.id);
-  const key = ownerKey(a.platform, a.externalId);
+  const key = ownerKey(ownerPlatform(a.platform, a.sandbox), a.externalId);
   const owner = await db.get<{ uid: string }>("net-owner", key);
   if (owner?.uid === a.uid) await db.del("net-owner", key);
 }

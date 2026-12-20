@@ -14,15 +14,13 @@ import { failure, NetworkError, type NetworkProvider, type PublishContext, type 
 //  - No native scheduling: Clipo's queue sends at the time (cron). ~15 posts/day per creator.
 
 const API = "https://open.tiktokapis.com/v2";
-const key = () => cred("TIKTOK_CLIENT_KEY");
-const secret = () => cred("TIKTOK_CLIENT_SECRET");
 
-/** Why a TIKTOK_CLIENT_KEY value cannot be a Client key (null = looks fine). */
-export function clientKeyProblem(k: string): string | null {
-  if (!k) return "TIKTOK_CLIENT_KEY vazio neste ambiente";
-  if (/^\d+$/.test(k)) return "TIKTOK_CLIENT_KEY tem só números: parece o App ID. Use o Client key do app (ou do sandbox)";
-  if (!/^[A-Za-z0-9_-]+$/.test(k)) return "TIKTOK_CLIENT_KEY tem caracteres inválidos";
-  if (k.length < 10 || k.length > 64) return `TIKTOK_CLIENT_KEY com ${k.length} caracteres: confira se copiou o Client key inteiro`;
+/** Why a Client key value cannot be one (null = looks fine). `name` is the variable, for the owner's diagnosis. */
+export function clientKeyProblem(k: string, name = "TIKTOK_CLIENT_KEY"): string | null {
+  if (!k) return `${name} vazio neste ambiente`;
+  if (/^\d+$/.test(k)) return `${name} tem só números: parece o App ID. Use o Client key do app (ou do sandbox)`;
+  if (!/^[A-Za-z0-9_-]+$/.test(k)) return `${name} tem caracteres inválidos`;
+  if (k.length < 10 || k.length > 64) return `${name} com ${k.length} caracteres: confira se copiou o Client key inteiro`;
   return null;
 }
 
@@ -51,8 +49,8 @@ async function call<T>(path: string, token: string, body: unknown): Promise<T> {
   return j.data as T;
 }
 
-async function token(params: Record<string, string>) {
-  const r = await fetch(`${API}/oauth/token/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_key: key(), client_secret: secret(), ...params }), cache: "no-store" });
+async function token(creds: { key: string; secret: string }, params: Record<string, string>) {
+  const r = await fetch(`${API}/oauth/token/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_key: creds.key, client_secret: creds.secret, ...params }), cache: "no-store" });
   const j = (await r.json().catch(() => null)) as { access_token?: string; refresh_token?: string; expires_in?: number; refresh_expires_in?: number; open_id?: string; scope?: string; error?: string; error_description?: string } | null;
   if (!r.ok || !j?.access_token) throw new NetworkError("A autorização do TikTok falhou ou expirou. Conecte de novo.", 401, "reconnect", `TikTok token ${r.status} ${j?.error ?? ""} ${j?.error_description ?? ""}`, true);
   return {
@@ -111,22 +109,29 @@ export async function creatorInfo(access: string, accountId: string, fallbackNam
   }
 }
 
-export const tiktok: NetworkProvider = {
+type TikTokApp = { keyVar: string; secretVar: string; label: string; sandbox?: boolean };
+
+function makeTikTok(app: TikTokApp): NetworkProvider {
+  const key = () => cred(app.keyVar);
+  const secret = () => cred(app.secretVar);
+  const creds = () => ({ key: key(), secret: secret() });
+  return {
   platform: "tiktok",
-  label: "TikTok",
+  label: app.label,
   scheduling: "queue",
   configured: () => Boolean(key() && secret()),
+  missing: () => [app.keyVar, app.secretVar].filter((v) => !cred(v)),
 
   authorizeUrl({ state, redirectUri }) {
     // the TikTok login page answers "client_key" for a wrong key: catch the usual mix-ups here
-    const problem = clientKeyProblem(key());
+    const problem = clientKeyProblem(key(), app.keyVar);
     if (problem) throw new NetworkError("A conexão com o TikTok está em configuração. Tente mais tarde.", 503, "not_configured", problem);
     const q = new URLSearchParams({ client_key: key(), scope: "user.info.basic,video.publish,video.upload", response_type: "code", redirect_uri: redirectUri, state });
     return `https://www.tiktok.com/v2/auth/authorize/?${q}`;
   },
 
   async exchange({ code, redirectUri }) {
-    const t = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri });
+    const t = await token(creds(), { grant_type: "authorization_code", code, redirect_uri: redirectUri });
     if (t.scope && !t.scope.includes("video.publish")) throw new NetworkError("Para publicar, autorize a publicação de vídeos no TikTok.", 400, "scope");
     return t;
   },
@@ -142,7 +147,7 @@ export const tiktok: NetworkProvider = {
   async refresh(t) {
     if (!t.refresh) throw new NetworkError("Reconecte o TikTok em Conexões.", 401, "reconnect", undefined, true);
     // the answer carries a NEW refresh token: the old one stops working
-    return { ...t, ...(await token({ grant_type: "refresh_token", refresh_token: t.refresh })) };
+    return { ...t, ...(await token(creds(), { grant_type: "refresh_token", refresh_token: t.refresh })) };
   },
 
   async revoke(t) {
@@ -154,6 +159,9 @@ export const tiktok: NetworkProvider = {
     const info = await creatorInfo(ctx.tokens.access, ctx.account.id, ctx.account.name);
     if (!info.canPost) throw new NetworkError(info.reason ?? "O TikTok não permite novas publicações desta conta agora.", 429, "cannot_post");
     const privacy = ctx.tiktokPrivacy;
+    // Sandbox apps can only post privately: refuse anything else before calling TikTok
+    if (app.sandbox && privacy !== "SELF_ONLY")
+      throw new NetworkError("No Sandbox do TikTok, os vídeos só podem ser publicados como “Somente eu”.", 400, "privacy_level_option_mismatch");
     if (!privacy || !info.privacyOptions.includes(privacy))
       throw new NetworkError("Escolha uma opção de privacidade disponível para esta conta do TikTok.", 400, "privacy_level_option_mismatch");
     if (info.maxDurationSec && ctx.durationSec && ctx.durationSec > info.maxDurationSec + 0.5)
@@ -179,4 +187,14 @@ export const tiktok: NetworkProvider = {
   },
 
   advance: (ctx, pending) => status(ctx, pending),
-};
+  };
+}
+
+/** The official TikTok app (TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET): unchanged. */
+export const tiktok: NetworkProvider = makeTikTok({ keyVar: "TIKTOK_CLIENT_KEY", secretVar: "TIKTOK_CLIENT_SECRET", label: "TikTok" });
+
+/**
+ * The TikTok Sandbox app (TIKTOK_SANDBOX_CLIENT_KEY / TIKTOK_SANDBOX_CLIENT_SECRET): administrators only,
+ * never in Production, posts only as SELF_ONLY. Its accounts use SANDBOX_PREFIX and their own tokens.
+ */
+export const tiktokSandbox: NetworkProvider = makeTikTok({ keyVar: "TIKTOK_SANDBOX_CLIENT_KEY", secretVar: "TIKTOK_SANDBOX_CLIENT_SECRET", label: "TikTok (Sandbox)", sandbox: true });

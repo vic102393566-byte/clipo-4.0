@@ -11,7 +11,7 @@ import { cn, fmt } from "@/lib/utils";
 import { KIND_TITLE, type SocialErrorKind } from "@/lib/social-errors";
 import { networkStatus, type NetworkStage, type NetworkStatus } from "@/lib/network-status";
 
-type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; followers: number | null; healthy: boolean };
+type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; followers: number | null; healthy: boolean; sandbox?: boolean };
 
 // order: what works first; the state of each one comes from the server (lib/network-status.ts)
 const NETS: { id: string; what: string }[] = [
@@ -41,18 +41,18 @@ export function ConnectionsView() {
   const search = useSearchParams();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   type Usage = { limit?: number | null; plan?: string; used?: number; remaining?: number | null; overLimit?: string[]; partial?: boolean };
-  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string; networks?: Record<string, NetworkStatus> } & Usage) | null>(null);
+  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string; networks?: Record<string, NetworkStatus>; tiktokSandbox?: boolean } & Usage) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/social/accounts", { cache: "no-store" }).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string; networks?: Record<string, NetworkStatus> } & Usage) | null;
+    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string; networks?: Record<string, NetworkStatus>; tiktokSandbox?: boolean } & Usage) | null;
     if (!r?.ok) {
       setState({ configured: true, demo: false, error: j?.error ?? "Não consegui falar com as redes agora." });
       setAccounts([]);
       return;
     }
-    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [], partial: !!j?.partial });
+    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [], partial: !!j?.partial, tiktokSandbox: j?.tiktokSandbox === true });
     setAccounts(j?.accounts ?? []);
   }, []);
 
@@ -99,9 +99,10 @@ export function ConnectionsView() {
     void Promise.resolve().then(load);
   }, [search, router, toast, load]);
 
-  async function connect(platform: string) {
+  async function connect(platform: string, sandbox = false) {
     setBusy(platform);
-    const r = await fetch(`/api/social/connect?platform=${platform}`).catch(() => null);
+    // TikTok Sandbox (administrators): its own route, so the official connection is never involved
+    const r = await fetch(sandbox ? "/api/social/tiktok/sandbox" : `/api/social/connect?platform=${platform}`).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { url?: string; error?: string; code?: string; kind?: string; detail?: string } | null;
     if (!r?.ok || !j?.url) {
       setBusy(null);
@@ -213,6 +214,14 @@ export function ConnectionsView() {
                   </span>
                 )}
               </div>
+              {n.id === "tiktok" && state?.tiktokSandbox && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line-2 px-3 py-2 text-[11px] text-ink-3">
+                  <span>Administrador: teste com o app Sandbox do TikTok (só contas de teste, publica como “Somente eu”).</span>
+                  <button type="button" onClick={() => connect("tiktok", true)} disabled={busy !== null} className="btn btn-ghost btn-sm" data-testid="connect-tiktok-sandbox">
+                    {busy === "tiktok" ? "Abrindo…" : "Conectar Sandbox"}
+                  </button>
+                </div>
+              )}
               {list.length > 0 && (
                 <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
                   {list.map((a) => (
@@ -224,7 +233,10 @@ export function ConnectionsView() {
                         <span className="grid size-8 place-items-center rounded-full bg-surface-3 text-xs font-bold">{(a.username || a.name || "?").slice(0, 1).toUpperCase()}</span>
                       )}
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{a.username ? `@${a.username.replace(/^@/, "")}` : a.name}</span>
+                        <span className="block truncate text-sm font-medium">
+                          {a.username ? `@${a.username.replace(/^@/, "")}` : a.name}
+                          {a.sandbox && <span className="ml-1.5 rounded-full bg-butter/15 px-1.5 py-px align-middle text-[10px] font-bold uppercase text-ink-2" data-testid={`sandbox-${a.id}`}>sandbox</span>}
+                        </span>
                         {a.platform === "facebook" && a.id.startsWith("fb_") && (
                           <span className="block truncate text-[11px] text-ink-4" data-testid={`page-id-${a.id}`}>
                             Página do Facebook · ID {a.id.slice(3)}
@@ -237,9 +249,9 @@ export function ConnectionsView() {
                         </span>
                       </span>
                       {!a.healthy && <WarningCircle weight="fill" className="size-4 text-butter" />}
-                      {!a.healthy && (st.connectable || st.stage === "review") && (
+                      {!a.healthy && (a.sandbox ? state?.tiktokSandbox : st.connectable || st.stage === "review") && (
                         // renews the same account: allowed even with the plan full
-                        <button type="button" onClick={() => connect(n.id)} disabled={busy !== null || locked} className="btn btn-primary btn-sm" data-testid={`reconnect-${a.id}`}>
+                        <button type="button" onClick={() => connect(n.id, a.sandbox === true)} disabled={busy !== null || locked} className="btn btn-primary btn-sm" data-testid={`reconnect-${a.id}`}>
                           {busy === n.id ? "Abrindo…" : "Reconectar"}
                         </button>
                       )}

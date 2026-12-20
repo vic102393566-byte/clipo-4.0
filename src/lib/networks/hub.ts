@@ -9,7 +9,7 @@ import * as zernio from "../zernio";
 import type { PerPlatform, SocialAccount, SocialPost, TikTokPrivacy, YouTubePrivacy } from "../zernio";
 import { allowedIds } from "../social-limits";
 import { pullUrl, signedMediaUrl } from "./media";
-import { providerFor } from "./registry";
+import { providerFor, providerForAccount, tiktokSandbox, tiktokSandboxEnabled } from "./registry";
 import { makeState, pkce } from "./secure";
 import {
   directOwners,
@@ -86,6 +86,7 @@ const toAccount = (a: DirectAccount): SocialAccount & { provider: "official" } =
   healthy: !a.needsReconnection,
   connectedAt: a.connectedAt,
   provider: "official",
+  ...(a.sandbox ? { sandbox: true } : {}),
 });
 
 /**
@@ -148,11 +149,19 @@ export async function connectUrl(uid: string, platform: zernio.SocialPlatform, o
   return zernio.connectUrl(uid, platform, `${origin}/conexoes?conectado=${platform}`);
 }
 
+/** TikTok Sandbox login page (administrators only; never in Production). Same return address as the official app. */
+export async function sandboxConnectUrl(uid: string, origin: string) {
+  if (!tiktokSandboxEnabled()) throw new NetworkError("O Sandbox do TikTok não está configurado neste ambiente.", 503, "not_configured", `faltam ${tiktokSandbox.missing?.().join(", ") || "credenciais"} ou o ambiente é Production`);
+  const { state, nonce } = makeState(uid, "tiktok", { sandbox: true });
+  await db.put("net-state", nonce, { uid, exp: Date.now() + 10 * 60_000 });
+  return tiktokSandbox.authorizeUrl({ state, redirectUri: redirectUri(origin, "tiktok") });
+}
+
 export async function disconnect(uid: string, id: string) {
   if (!platformOfId(id)) return zernio.disconnect(uid, id);
   const a = await getDirect(uid, id);
   if (!a) throw new NetworkError("Conta não encontrada", 404, "not_found");
-  const p = providerFor(a.platform);
+  const p = providerForAccount(a);
   try {
     await p?.revoke?.(tokensOf(a));
   } catch {}
@@ -177,7 +186,7 @@ export async function recheckDirect(now = Date.now(), budgetMs = 20_000) {
       if (a.needsReconnection) continue;
       if (a.platform !== "youtube") {
         // Threads and Pinterest: renew tokens that would die unused (no identity re-read needed)
-        const kp = providerFor(a.platform);
+        const kp = providerForAccount(a);
         if (!kp?.keepAlive || !kp.refresh || !kp.configured()) continue;
         const t = tokensOf(a);
         if (!t.expiresAt || t.expiresAt > now + (kp.refreshAheadMs ?? 0)) continue;
@@ -201,7 +210,7 @@ export async function recheckDirect(now = Date.now(), budgetMs = 20_000) {
         out.left++;
         continue;
       }
-      const p = providerFor(a.platform);
+      const p = providerForAccount(a);
       if (!p?.refresh || !p.configured()) continue;
       try {
         const tokens = await p.refresh(tokensOf(a));
@@ -230,7 +239,7 @@ export async function recheckDirect(now = Date.now(), budgetMs = 20_000) {
 /** Valid tokens (refreshed when close to expiring). An expired authorization marks the account. */
 export async function freshTokens(a: DirectAccount): Promise<{ account: DirectAccount; tokens: Tokens }> {
   const t = tokensOf(a);
-  const p = providerFor(a.platform);
+  const p = providerForAccount(a);
   if (!t.expiresAt || t.expiresAt > Date.now() + (p?.refreshAheadMs ?? 120_000) || !p?.refresh) return { account: a, tokens: t };
   try {
     const n = await p.refresh(t);
@@ -282,7 +291,7 @@ function textsFor(input: Pick<PublishInput, "title" | "caption" | "perPlatform">
 }
 
 async function sendTarget(uid: string, post: DirectPost, t: DirectTarget, input: PublishInput | null): Promise<TargetResult> {
-  const p = providerFor(t.platform);
+  const p = providerForAccount({ id: t.accountId, platform: t.platform });
   const a = await getDirect(uid, t.accountId);
   if (!p || !a) return { state: "failed", error: "Conta desconectada. Conecte de novo em Conexões." };
   const { account, tokens } = await freshTokens(a);
@@ -321,9 +330,9 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
 
   const when = input.scheduledFor ? new Date(input.scheduledFor) : null;
   // queue networks: the external scheduler must have confirmed it will call at that time
-  const queueReady = when && direct.some((t) => providerFor(t.platform as DirectPlatform)?.scheduling === "queue") ? await scheduleQueued(when) : true;
+  const queueReady = when && direct.some((t) => providerForAccount({ id: t.accountId, platform: t.platform as DirectPlatform })?.scheduling === "queue") ? await scheduleQueued(when) : true;
   for (const t of direct) {
-    const p = providerFor(t.platform as DirectPlatform)!;
+    const p = providerForAccount({ id: t.accountId, platform: t.platform as DirectPlatform })!;
     if (when && p.scheduling === "queue" && !queueReady)
       throw new NetworkError(
         `O agendamento automático no ${p.label} ainda não está ativo no Clipo. Publique agora ou agende pelo app do ${p.label}.`,
@@ -358,7 +367,7 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
       targets: direct.map((t) => ({ platform: t.platform as DirectPlatform, accountId: t.accountId, state: "queued" })),
     };
     for (const t of post.targets) {
-      const p = providerFor(t.platform)!;
+      const p = providerForAccount({ id: t.accountId, platform: t.platform })!;
       // networks with native scheduling get the video now; the others wait for the cron at the time
       if (when && p.scheduling === "queue") continue;
       Object.assign(t, await sendTarget(uid, post, t, input).catch((e) => failed(e)));

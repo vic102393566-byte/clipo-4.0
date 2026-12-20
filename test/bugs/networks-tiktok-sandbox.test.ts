@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db", async () => ({ db: (await import("../helpers/memory-db")).memoryDb() }));
+vi.mock("@/lib/env", async () => ({ env: (await import("../helpers/env")).testEnv() }));
+vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn() }));
+
+import { GET as accountsRoute, DELETE as disconnectRoute } from "@/app/api/social/accounts/route";
+import { GET as connectRoute } from "@/app/api/social/connect/route";
+import { GET as oauthRoute } from "@/app/api/social/oauth/[platform]/route";
+import { POST as publishRoute } from "@/app/api/social/publish/route";
+import { GET as sandboxRoute } from "@/app/api/social/tiktok/sandbox/route";
+import { db } from "@/lib/db";
+import { env } from "@/lib/env";
+import type { Session } from "@/lib/jwt";
+import { setMemberStatus } from "@/lib/members";
+import { freshTokens } from "@/lib/networks/hub";
+import { seal, unseal } from "@/lib/networks/secure";
+import type { DirectAccount } from "@/lib/networks/types";
+import { getSession } from "@/lib/session";
+
+// TikTok Sandbox: a second TikTok app (TIKTOK_SANDBOX_CLIENT_KEY/SECRET) for administrators to test
+// before the app review. It must never touch the official app's keys, tokens or the members' accounts.
+
+const OFFICIAL_KEY = "awofficialkey0001";
+const SANDBOX_KEY = "sbxsandboxkey0001";
+const admin: Session = { uid: "dono@x.com", email: "dono@x.com", name: "Dono", role: "admin", amr: "google" };
+const ana: Session = { uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member", amr: "google" };
+
+type Call = { url: URL; body: string; auth: string | null };
+let calls: Call[] = [];
+let n = 0;
+
+function fake() {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const req = input instanceof Request ? input : new Request(String(input), init);
+    const url = new URL(req.url);
+    const body = req.body ? await req.text() : "";
+    const auth = req.headers.get("authorization");
+    calls.push({ url, body, auth });
+    if (url.hostname !== "open.tiktokapis.com") {
+      if (url.hostname === "cdn.example.com") return new Response(new Uint8Array(10), { headers: { "content-length": "10" } });
+      return Response.json({}, { status: 404 });
+    }
+    const app = new URLSearchParams(body).get("client_key");
+    const tag = app === SANDBOX_KEY ? "SBX" : "OFF";
+    if (url.pathname === "/v2/oauth/token/") {
+      n++;
+      return Response.json({ access_token: `${tag}_ACCESS_${n}`, refresh_token: `${tag}_REFRESH_${n}`, expires_in: 7200, refresh_expires_in: 15552000, open_id: tag === "SBX" ? "sbx_open_1" : "off_open_1", scope: "user.info.basic,video.publish,video.upload" });
+    }
+    if (url.pathname === "/v2/oauth/revoke/") return Response.json({});
+    const sandboxToken = auth?.includes("SBX_") ?? false;
+    if (url.pathname === "/v2/user/info/")
+      return Response.json({ data: { user: sandboxToken ? { open_id: "sbx_open_1", display_name: "Teste Sandbox", username: "sbx.teste" } : { open_id: "off_open_1", display_name: "Dono", username: "dono" } }, error: { code: "ok" } });
+    if (url.pathname === "/v2/post/publish/creator_info/query/")
+      return Response.json({ data: { creator_nickname: "Teste", privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"], comment_disabled: false, duet_disabled: false, stitch_disabled: false, max_video_post_duration_sec: 600 }, error: { code: "ok" } });
+    if (url.pathname === "/v2/post/publish/video/init/") return Response.json({ data: { publish_id: "pub_sbx" }, error: { code: "ok" } });
+    if (url.pathname === "/v2/post/publish/status/fetch/") return Response.json({ data: { status: "PUBLISH_COMPLETE", publicaly_available_post_id: [1] }, error: { code: "ok" } });
+    return Response.json({}, { status: 404 });
+  });
+}
+
+async function finish(url: string) {
+  const state = new URL(url).searchParams.get("state")!;
+  const r = await oauthRoute(new Request(`http://localhost/api/social/oauth/tiktok?code=abc&state=${encodeURIComponent(state)}`), { params: Promise.resolve({ platform: "tiktok" }) });
+  return r.headers.get("location") ?? "";
+}
+const connectSandbox = async () => finish(((await (await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"))).json()) as { url: string }).url);
+const connectOfficial = async () => finish(((await (await connectRoute(new Request("http://localhost/api/social/connect?platform=tiktok"))).json()) as { url: string }).url);
+const accounts = () => db.list<DirectAccount>("net-accounts:dono@x.com");
+const publish = (accountId: string, tiktokPrivacy: string) =>
+  publishRoute(new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "Legenda", title: "Corte", videoUrl: "https://cdn.example.com/v.mp4", clipId: "c1", projectId: "p_proj00001", targets: [{ platform: "tiktok", accountId }], tiktokPrivacy, tiktok: { comment: false, duet: false, stitch: false, yourBrand: false, branded: false } }) }));
+
+beforeEach(async () => {
+  (db as unknown as { reset(): void }).reset();
+  Object.assign(process.env, {
+    AUTH_SECRET: "segredo-de-teste-com-tamanho-suficiente-123",
+    SOCIAL_DIRECT: "tiktok",
+    TIKTOK_CLIENT_KEY: OFFICIAL_KEY,
+    TIKTOK_CLIENT_SECRET: "official-secret",
+    TIKTOK_SANDBOX_CLIENT_KEY: SANDBOX_KEY,
+    TIKTOK_SANDBOX_CLIENT_SECRET: "sandbox-secret",
+  });
+  delete process.env.VERCEL_ENV;
+  env.zernioKey = "";
+  env.adminEmails = ["dono@x.com"];
+  calls = [];
+  n = 0;
+  await setMemberStatus("ana@x.com", "active", "purchase_approved", { plan: "Plano Pro" });
+  vi.mocked(getSession).mockResolvedValue(admin);
+  fake();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const k of ["SOCIAL_DIRECT", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_SANDBOX_CLIENT_KEY", "TIKTOK_SANDBOX_CLIENT_SECRET", "VERCEL_ENV"]) delete process.env[k];
+});
+
+describe("TikTok Sandbox: quem pode usar", () => {
+  it("só administradores veem e abrem o Sandbox", async () => {
+    expect((await (await accountsRoute()).json()).tiktokSandbox).toBe(true);
+    vi.mocked(getSession).mockResolvedValue(ana);
+    expect((await (await accountsRoute()).json()).tiktokSandbox).toBeUndefined();
+    expect((await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"))).status).toBe(403);
+  });
+
+  it("nunca em Production, mesmo com as variáveis presentes", async () => {
+    process.env.VERCEL_ENV = "production";
+    expect((await (await accountsRoute()).json()).tiktokSandbox).toBeUndefined();
+    expect((await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"))).status).toBe(409);
+  });
+
+  it("sem as variáveis do Sandbox, fica desligado e o TikTok oficial segue igual", async () => {
+    delete process.env.TIKTOK_SANDBOX_CLIENT_KEY;
+    expect((await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"))).status).toBe(409);
+    expect(await connectOfficial()).toMatch(/conectado=tiktok/);
+    expect((await accounts()).map((a) => a.id)).toEqual(["tt_off_open_1"]);
+  });
+});
+
+describe("TikTok Sandbox: isolado do app oficial", () => {
+  it("conecta com a chave do Sandbox, no mesmo endereço de retorno, e grava conta separada", async () => {
+    const r = await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"));
+    const authorize = new URL(((await r.json()) as { url: string }).url);
+    expect(authorize.searchParams.get("client_key")).toBe(SANDBOX_KEY);
+    expect(authorize.searchParams.get("redirect_uri")).toBe("http://localhost/api/social/oauth/tiktok");
+    expect(await finish(authorize.toString())).toMatch(/conectado=tiktok/);
+    const exchange = calls.find((c) => c.url.pathname === "/v2/oauth/token/")!;
+    expect(new URLSearchParams(exchange.body).get("client_key")).toBe(SANDBOX_KEY);
+    const [acc] = await accounts();
+    expect(acc).toMatchObject({ id: "tts_sbx_open_1", platform: "tiktok", sandbox: true });
+    expect(unseal<{ access: string }>(acc.sealed).access).toMatch(/^SBX_ACCESS_/);
+    expect(await db.get("net-owner", "tiktok-sandbox:sbx_open_1")).toMatchObject({ uid: "dono@x.com" });
+    expect(await db.get("net-owner", "tiktok:sbx_open_1")).toBeNull();
+    const listed = (await (await accountsRoute()).json()).accounts as { id: string; sandbox?: boolean }[];
+    expect(listed.find((a) => a.id === "tts_sbx_open_1")?.sandbox).toBe(true);
+  });
+
+  it("a conta oficial já conectada não muda (tokens, dono e id) quando o Sandbox é conectado e desconectado", async () => {
+    await connectOfficial();
+    const before = (await accounts()).find((a) => a.id === "tt_off_open_1")!;
+    await connectSandbox();
+    const both = await accounts();
+    expect(both.map((a) => a.id).sort()).toEqual(["tt_off_open_1", "tts_sbx_open_1"]);
+    expect(both.find((a) => a.id === "tt_off_open_1")).toEqual(before);
+    expect(await db.get("net-owner", "tiktok:off_open_1")).toMatchObject({ uid: "dono@x.com" });
+
+    calls = [];
+    const del = await disconnectRoute(new Request("http://localhost/api/social/accounts?id=tts_sbx_open_1", { method: "DELETE" }));
+    expect(del.status).toBe(200);
+    const revoke = calls.find((c) => c.url.pathname === "/v2/oauth/revoke/")!;
+    expect(new URLSearchParams(revoke.body).get("client_key")).toBe(SANDBOX_KEY);
+    expect((await accounts()).map((a) => a.id)).toEqual(["tt_off_open_1"]);
+    expect((await accounts())[0]).toEqual(before);
+    expect(await db.get("net-owner", "tiktok:off_open_1")).toMatchObject({ uid: "dono@x.com" });
+  });
+
+  it("renova o token do Sandbox com a chave do Sandbox e o oficial com a chave oficial", async () => {
+    await connectOfficial();
+    await connectSandbox();
+    for (const a of await accounts()) await db.put("net-accounts:dono@x.com", a.id, { ...a, sealed: seal({ ...unseal<object>(a.sealed), expiresAt: Date.now() - 1 }) });
+    calls = [];
+    for (const a of await accounts()) await freshTokens(a);
+    const keys = calls.filter((c) => c.url.pathname === "/v2/oauth/token/").map((c) => new URLSearchParams(c.body));
+    expect(keys.map((p) => `${p.get("client_key")}:${p.get("refresh_token")?.slice(0, 3)}`).sort()).toEqual([`${OFFICIAL_KEY}:OFF`, `${SANDBOX_KEY}:SBX`]);
+  });
+});
+
+describe("TikTok Sandbox: publicação", () => {
+  it("só publica como “Somente eu”; outra privacidade é recusada antes de enviar", async () => {
+    await connectSandbox();
+    calls = [];
+    const r = await publish("tts_sbx_open_1", "PUBLIC_TO_EVERYONE");
+    expect(r.status).toBe(502);
+    expect((await r.json()).error).toMatch(/Somente eu/);
+    expect(calls.some((c) => c.url.pathname === "/v2/post/publish/video/init/")).toBe(false);
+  });
+
+  it("com “Somente eu”, envia com o token do Sandbox", async () => {
+    await connectSandbox();
+    calls = [];
+    const r = await publish("tts_sbx_open_1", "SELF_ONLY");
+    expect(r.status).toBe(200);
+    const init = calls.find((c) => c.url.pathname === "/v2/post/publish/video/init/")!;
+    expect(init.auth).toMatch(/^Bearer SBX_ACCESS_/);
+    expect(JSON.parse(init.body).post_info.privacy_level).toBe("SELF_ONLY");
+  });
+});
