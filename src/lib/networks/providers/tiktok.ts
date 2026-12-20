@@ -1,7 +1,7 @@
 import "server-only";
 import { cred } from "../credentials";
 import type { TikTokCreator } from "../../tiktok-post";
-import { failure, NetworkError, type NetworkProvider, type PublishContext, type TargetResult } from "../types";
+import { NetworkError, type NetworkProvider, type PublishContext, type TargetResult } from "../types";
 
 // TikTok Content Posting API — Direct Post (developers.tiktok.com), prepared and off until configured.
 //  - Login Kit (web): www.tiktok.com/v2/auth/authorize → open.tiktokapis.com/v2/oauth/token/
@@ -37,15 +37,30 @@ const KNOWN: Record<string, string> = {
   scope_not_authorized: "Autorize a publicação de vídeos no TikTok e conecte de novo.",
 };
 
+/**
+ * Error of an answer whose body was already read as JSON: keeps TikTok's own code,
+ * message and log_id (never tokens or secrets) so the logs show the exact refusal.
+ */
+function apiError(r: Response, j: TikTokBody<unknown> | null, step: string): NetworkError {
+  const code = j?.error?.code && j.error.code !== "ok" ? j.error.code : undefined;
+  const detail = `TikTok ${step} HTTP ${r.status} · ${code ?? "-"} · ${(j?.error?.message ?? "").slice(0, 300)} · ${j?.error?.log_id ?? ""}`;
+  if (code && KNOWN[code]) return new NetworkError(KNOWN[code], r.status >= 400 ? r.status : 400, code, detail, code === "access_token_invalid");
+  if (r.status === 401 || code === "access_token_invalid") return new NetworkError("A autorização do TikTok expirou. Reconecte a conta em Conexões.", 401, code ?? "reconnect", detail, true);
+  if (r.status === 429 || code === "rate_limit_exceeded") return new NetworkError("O TikTok pediu uma pausa. Tente de novo em alguns minutos.", 429, code ?? "rate_limited", detail);
+  if (r.status >= 500) return new NetworkError("O TikTok não respondeu agora. Tente de novo em alguns minutos.", 502, code ?? "upstream", detail);
+  return new NetworkError("O TikTok recusou a operação. Tente de novo.", r.status >= 400 && r.status < 500 ? r.status : 400, code ?? "rejected", detail);
+}
+
 async function call<T>(path: string, token: string, body: unknown): Promise<T> {
   const r = await fetch(`${API}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" }, body: JSON.stringify(body), cache: "no-store" });
   const j = (await r.json().catch(() => null)) as TikTokBody<T> | null;
   const code = j?.error?.code;
   if (code && code !== "ok") {
-    const detail = `TikTok ${r.status} · ${code} · ${j?.error?.message ?? ""} · ${j?.error?.log_id ?? ""}`;
+    const detail = `TikTok ${path} HTTP ${r.status} · ${code} · ${(j?.error?.message ?? "").slice(0, 300)} · ${j?.error?.log_id ?? ""}`;
     throw new NetworkError(KNOWN[code] ?? "O TikTok recusou o envio. Tente de novo.", r.status >= 400 ? r.status : 400, code, detail, code === "access_token_invalid");
   }
-  if (!r.ok || !j) throw await failure(r, "TikTok");
+  // the body was already read: build the error from it, not from the response again
+  if (!r.ok || !j) throw apiError(r, j, path);
   return j.data as T;
 }
 
@@ -137,11 +152,12 @@ function makeTikTok(app: TikTokApp): NetworkProvider {
   },
 
   async identities(t) {
-    const r = await fetch(`${API}/user/info/?fields=open_id,avatar_url,display_name,username`, { headers: { authorization: `Bearer ${t.access}` }, cache: "no-store" });
-    const j = (await r.json().catch(() => null)) as TikTokBody<{ user?: { open_id: string; avatar_url?: string; display_name?: string; username?: string } }> | null;
+    // only fields of user.info.basic: "username" needs user.info.profile, which the app does not ask for (TikTok answers 401)
+    const r = await fetch(`${API}/user/info/?fields=open_id,avatar_url,display_name`, { headers: { authorization: `Bearer ${t.access}` }, cache: "no-store" });
+    const j = (await r.json().catch(() => null)) as TikTokBody<{ user?: { open_id: string; avatar_url?: string; display_name?: string } }> | null;
     const u = j?.data?.user;
-    if (!r.ok || !u?.open_id) throw await failure(r, "TikTok");
-    return [{ externalId: u.open_id, username: u.username ?? "", name: u.display_name ?? u.username ?? "TikTok", avatar: u.avatar_url ?? null, followers: null }];
+    if (!r.ok || !u?.open_id || (j?.error?.code && j.error.code !== "ok")) throw apiError(r, j, "/user/info/");
+    return [{ externalId: u.open_id, username: "", name: u.display_name || "TikTok", avatar: u.avatar_url ?? null, followers: null }];
   },
 
   async refresh(t) {

@@ -11,7 +11,7 @@ import { cn, fmt } from "@/lib/utils";
 import { KIND_TITLE, type SocialErrorKind } from "@/lib/social-errors";
 import { networkStatus, type NetworkStage, type NetworkStatus } from "@/lib/network-status";
 
-type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; followers: number | null; healthy: boolean; sandbox?: boolean };
+type Account = { id: string; platform: string; username: string; name: string; avatar: string | null; followers: number | null; healthy: boolean; sandbox?: boolean; alsoIds?: string[] };
 
 // order: what works first; the state of each one comes from the server (lib/network-status.ts)
 const NETS: { id: string; what: string }[] = [
@@ -240,6 +240,11 @@ export function ConnectionsView() {
                           {a.username ? `@${a.username.replace(/^@/, "")}` : a.name}
                           {a.sandbox && <span className="ml-1.5 rounded-full bg-butter/15 px-1.5 py-px align-middle text-[10px] font-bold uppercase text-ink-2" data-testid={`sandbox-${a.id}`}>sandbox</span>}
                         </span>
+                        {!!a.alsoIds?.length && (
+                          <span className="block text-[11px] text-ink-3" data-testid={`merged-${a.id}`}>
+                            Conectada também pela integração anterior: aparece e conta uma vez só.
+                          </span>
+                        )}
                         {a.platform === "facebook" && a.id.startsWith("fb_") && (
                           <span className="block truncate text-[11px] text-ink-4" data-testid={`page-id-${a.id}`}>
                             Página do Facebook · ID {a.id.slice(3)}

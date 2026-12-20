@@ -386,6 +386,29 @@ describe("conexão do TikTok depois da atualização (correções)", () => {
     expect([...allowedIds(list, 2)]).toEqual(["z1", "yt_UC1", "z2"]);
     expect(allowedIds(list, null).size).toBe(4);
   });
+
+  it("YouTube e Instagram nas duas integrações aparecem uma vez, mesmo quando a Zernio usa o nome do canal", async () => {
+    const { displayAccounts, distinctAccounts, allowedIds } = await import("@/lib/social-limits");
+    const list = [
+      { id: "z_yt", platform: "youtube", username: "Ana Canal", name: "Ana Canal", healthy: true },
+      { id: "z_ig", platform: "instagram", username: "ana.ig", name: "Ana", healthy: true },
+      { id: "z_tt", platform: "tiktok", username: "anatt", name: "Ana TT", healthy: true },
+      { id: "yt_UC1", platform: "youtube", username: "anacanal", name: "Ana Canal", healthy: true, provider: "official" },
+      { id: "ig_178", platform: "instagram", username: "ana.ig", name: "Ana", healthy: true, provider: "official" },
+    ];
+    const shown = displayAccounts(list);
+    expect(shown.map((a) => a.id)).toEqual(["yt_UC1", "ig_178", "z_tt"]);
+    expect(shown[0].alsoIds).toEqual(["z_yt"]);
+    expect(shown[1].alsoIds).toEqual(["z_ig"]);
+    expect(distinctAccounts(list)).toHaveLength(3);
+    // nothing is dropped: every entry of an allowed account keeps working (scheduled posts on the Zernio id)
+    expect([...allowedIds(list, 2)].sort()).toEqual(["ig_178", "yt_UC1", "z_ig", "z_yt"]);
+    // official entry needing reconnection: the working Zernio entry is shown instead
+    const broken = displayAccounts(list.map((a) => (a.id === "yt_UC1" ? { ...a, healthy: false } : a)));
+    expect(broken[0]).toMatchObject({ id: "z_yt", alsoIds: ["yt_UC1"] });
+    // two different channels of the same provider with the same name are never merged
+    expect(displayAccounts([{ id: "z1", platform: "youtube", username: "", name: "Cortes" }, { id: "z2", platform: "youtube", username: "", name: "Cortes" }])).toHaveLength(2);
+  });
 });
 
 describe("tipos de erro das conexões", () => {

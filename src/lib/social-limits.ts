@@ -62,28 +62,56 @@ export function releaseConnection(uid: string, platform: string, at: number) {
   });
 }
 
-/** Ids allowed to publish: the first `limit` distinct identities in connection order (a channel connected
- *  on both providers uses one slot, and both of its entries stay allowed). */
-export function allowedIds<T extends { platform: string; username?: string; name?: string; id: string }>(list: T[], limit: number | null) {
-  if (limit === null) return new Set(list.map((a) => a.id));
-  const keep = new Set(distinctAccounts(list).slice(0, limit).map((a) => identityKey(a)));
-  return new Set(list.filter((a) => keep.has(identityKey(a))).map((a) => a.id));
+type Ident = { platform: string; username?: string; name?: string; id: string; provider?: string; sandbox?: boolean };
+
+const norm = (v?: string) => (v ?? "").replace(/^@/, "").replace(/\s+/g, "").toLowerCase();
+
+/** Same network account? Same handle; or, across the two providers only, Zernio's handle (which may be the
+ *  display name) matching the official name or handle. Two entries of one provider are never merged. */
+function same(a: Ident, b: Ident) {
+  if (a.platform !== b.platform || a.sandbox || b.sandbox) return false;
+  const ua = norm(a.username), ub = norm(b.username);
+  if (ua && ua === ub) return true;
+  const official = (x: Ident) => x.provider === "official";
+  if (official(a) === official(b)) return false;
+  const [o, z] = official(a) ? [a, b] : [b, a];
+  const zn = [norm(z.username), norm(z.name)].filter(Boolean);
+  return [norm(o.username), norm(o.name)].filter(Boolean).some((v) => zn.includes(v));
 }
 
-const identityKey = (a: { platform: string; username?: string; id: string }) => {
-  const u = (a.username ?? "").replace(/^@/, "").trim().toLowerCase();
-  return u ? `${a.platform}:${u}` : `id:${a.id}`;
-};
+/** Groups the entries of one network account, in connection order of each group's first entry. */
+export function identityGroups<T extends Ident>(list: T[]): T[][] {
+  const groups: T[][] = [];
+  for (const a of list) {
+    const g = groups.find((x) => x.some((b) => same(a, b)));
+    if (g) g.push(a);
+    else groups.push([a]);
+  }
+  return groups;
+}
+
+/** Ids allowed to publish: the first `limit` distinct identities in connection order (a channel connected
+ *  on both providers uses one slot, and both of its entries stay allowed). */
+export function allowedIds<T extends Ident>(list: T[], limit: number | null) {
+  if (limit === null) return new Set(list.map((a) => a.id));
+  return new Set(identityGroups(list).slice(0, limit).flat().map((a) => a.id));
+}
 
 /** One identity per network account: the same channel connected through Zernio and the official
  *  integration (during a migration) counts once toward the plan. */
-export function distinctAccounts<T extends { platform: string; username?: string; name?: string; id: string }>(list: T[]) {
-  const seen = new Set<string>();
-  return list.filter((a) => {
-    const k = identityKey(a);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
+export function distinctAccounts<T extends Ident>(list: T[]) {
+  return identityGroups(list).map((g) => g[0]);
+}
+
+/**
+ * What the screens show: one entry per network account. The official entry is preferred when it works
+ * (publishing then goes through it, once); the other entry stays saved and usable, only not repeated.
+ */
+export function displayAccounts<T extends Ident & { healthy?: boolean }>(list: T[]): (T & { alsoIds?: string[] })[] {
+  return identityGroups(list).map((g) => {
+    if (g.length === 1) return g[0];
+    const pick = g.find((a) => a.provider === "official" && a.healthy !== false) ?? g.find((a) => a.healthy !== false) ?? g[0];
+    return { ...pick, alsoIds: g.filter((a) => a !== pick).map((a) => a.id) };
   });
 }
 

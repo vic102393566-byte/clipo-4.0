@@ -43,6 +43,7 @@ export async function saveDirect(uid: string, platform: DirectPlatform, who: Ide
   const prev = await db.get<DirectAccount>(ACC(uid), id);
   const acc: DirectAccount = {
     ...who,
+    username: who.username || prev?.username || "",
     tokens: undefined,
     id,
     platform,
@@ -98,7 +99,8 @@ export async function updateTokens(a: DirectAccount, tokens: Tokens) {
 
 /** Channel name, avatar and followers read again from the network, with the tokens of that check. */
 export async function refreshIdentity(a: DirectAccount, who: Pick<Identity, "username" | "name" | "avatar" | "followers">, tokens: Tokens, at = new Date().toISOString()) {
-  const next: DirectAccount = { ...a, username: who.username, name: who.name, avatar: who.avatar, followers: who.followers, sealed: seal(tokens), needsReconnection: false, checkedAt: at };
+  // a network that no longer returns the handle (TikTok basic fields) keeps the one already saved
+  const next: DirectAccount = { ...a, username: who.username || a.username, name: who.name, avatar: who.avatar, followers: who.followers, sealed: seal(tokens), needsReconnection: false, checkedAt: at };
   await db.put(ACC(a.uid), a.id, next);
   return next;
 }

@@ -29,6 +29,7 @@ const ana: Session = { uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: 
 type Call = { url: URL; body: string; auth: string | null };
 let calls: Call[] = [];
 let n = 0;
+let userInfoFail: { status: number; body: unknown } | null = null;
 
 function fake() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -49,8 +50,13 @@ function fake() {
     }
     if (url.pathname === "/v2/oauth/revoke/") return Response.json({});
     const sandboxToken = auth?.includes("SBX_") ?? false;
-    if (url.pathname === "/v2/user/info/")
-      return Response.json({ data: { user: sandboxToken ? { open_id: "sbx_open_1", display_name: "Teste Sandbox", username: "sbx.teste" } : { open_id: "off_open_1", display_name: "Dono", username: "dono" } }, error: { code: "ok" } });
+    if (url.pathname === "/v2/user/info/") {
+      // like TikTok: "username" belongs to user.info.profile, which the app does not request
+      if (userInfoFail) return Response.json(userInfoFail.body, { status: userInfoFail.status });
+      if ((url.searchParams.get("fields") ?? "").split(",").includes("username"))
+        return Response.json({ data: {}, error: { code: "scope_not_authorized", message: "The user did not authorize the scope required for completing this request.", log_id: "LOG123" } }, { status: 401 });
+      return Response.json({ data: { user: sandboxToken ? { open_id: "sbx_open_1", display_name: "Teste Sandbox" } : { open_id: "off_open_1", display_name: "Dono" } }, error: { code: "ok" } });
+    }
     if (url.pathname === "/v2/post/publish/creator_info/query/")
       return Response.json({ data: { creator_nickname: "Teste", privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"], comment_disabled: false, duet_disabled: false, stitch_disabled: false, max_video_post_duration_sec: 600 }, error: { code: "ok" } });
     if (url.pathname === "/v2/post/publish/video/init/") return Response.json({ data: { publish_id: "pub_sbx" }, error: { code: "ok" } });
@@ -72,6 +78,7 @@ const publish = (accountId: string, tiktokPrivacy: string) =>
 
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
+  userInfoFail = null;
   Object.assign(process.env, {
     AUTH_SECRET: "segredo-de-teste-com-tamanho-suficiente-123",
     SOCIAL_DIRECT: "tiktok",
@@ -95,6 +102,29 @@ afterEach(() => {
 });
 
 describe("TikTok Sandbox: quem pode usar", () => {
+  it("pede ao user/info só campos de user.info.basic e conclui a conexão", async () => {
+    expect(await connectSandbox()).toMatch(/conectado=tiktok/);
+    const info = calls.find((c) => c.url.pathname === "/v2/user/info/")!;
+    expect(info.url.searchParams.get("fields")!.split(",").sort()).toEqual(["avatar_url", "display_name", "open_id"]);
+    const [acc] = await accounts();
+    expect(acc).toMatchObject({ id: "tts_sbx_open_1", name: "Teste Sandbox" });
+  });
+
+  it("erro do TikTok no user/info mostra código, mensagem e log_id ao administrador, sem token nem segredo", async () => {
+    userInfoFail = { status: 401, body: { data: {}, error: { code: "scope_not_authorized", message: "The user did not authorize the scope required for completing this request.", log_id: "LOG999" } } };
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void errors.push(a.map(String).join(" ")));
+    const loc = decodeURIComponent(await connectSandbox());
+    expect(loc).toMatch(/erro=/);
+    for (const text of [loc, errors.join("\n")]) {
+      expect(text).toContain("/user/info/");
+      expect(text).toContain("scope_not_authorized");
+      expect(text).toContain("LOG999");
+      expect(text).not.toMatch(/SBX_ACCESS|SBX_REFRESH|sandbox-secret|official-secret/);
+    }
+    expect(await accounts()).toEqual([]);
+  });
+
   it("só administradores veem e abrem o Sandbox", async () => {
     expect(await (await accountsRoute()).json()).toMatchObject({ tiktokSandbox: true, tiktokOfficial: true });
     process.env.SOCIAL_DIRECT = "youtube";

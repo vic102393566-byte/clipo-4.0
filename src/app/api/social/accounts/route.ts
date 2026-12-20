@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
-import { accountLimit, allowedIds, distinctAccounts, pendingConnections, usageOf } from "@/lib/social-limits";
+import { accountLimit, allowedIds, displayAccounts, distinctAccounts, pendingConnections, usageOf } from "@/lib/social-limits";
 import { directEnabled, disconnect, listAccountsDetailed, socialAvailable } from "@/lib/networks/hub";
 import { NETWORK_ORDER, networkStatus } from "@/lib/network-status";
 import { tiktokSandboxEnabled } from "@/lib/networks/registry";
@@ -22,7 +22,9 @@ export async function GET() {
     const pending = (await pendingConnections(session.uid, distinct.length).catch(() => [])).length;
     const usage = usageOf(distinct.map((a) => a.id), limit, pending);
     const allowed = allowedIds(accounts, limit);
-    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial, ...sandbox });
+    // the same channel connected through Zernio and the official integration is shown (and offered for publishing) once
+    const shown = displayAccounts(accounts);
+    return NextResponse.json({ configured: true, demo: false, accounts: shown, plan, ...usage, overLimit: shown.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial, ...sandbox });
   } catch (err) {
     const res = socialError(err, session);
     if (!("tiktokSandbox" in sandbox)) return res;
