@@ -11,6 +11,7 @@ export async function POST() {
     email: "demo@clipo.app",
     name: "Bia Rocha",
     role: "demo",
+    amr: "demo",
   });
   return NextResponse.json({ ok: true, redirect: "/dashboard" });
 }

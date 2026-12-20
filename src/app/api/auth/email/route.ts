@@ -1,22 +1,12 @@
 import { NextResponse } from "next/server";
-import { resolveAccess, touchUser } from "@/lib/members";
-import { startSession } from "@/lib/session";
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// Emergency fix (December 2026): this route used to open a session for anyone who typed a
+// subscriber's e-mail, with no proof of owning the inbox. Sign-in is Google only until the
+// e-mail code (dev/motor-edicao) is released. Nothing is read, written or signed here.
 
-export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { email?: unknown };
-  const email = typeof body.email === "string" ? body.email.trim() : "";
-  if (!EMAIL.test(email)) {
-    return NextResponse.json({ ok: false, error: "Digite um e-mail válido." }, { status: 400 });
-  }
-
-  const access = await resolveAccess(email);
-  if (!access.ok) {
-    return NextResponse.json({ ok: false, error: access.reason, status: access.status }, { status: 403 });
-  }
-
-  const user = await touchUser({ email, name: access.member.name });
-  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
-  return NextResponse.json({ ok: true, redirect: "/dashboard" });
+export async function POST() {
+  return NextResponse.json(
+    { ok: false, error: "Entre com a sua conta Google. O acesso por e-mail está temporariamente desativado.", method: "google" },
+    { status: 403 },
+  );
 }

@@ -53,7 +53,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               Bem-vindo de volta. Bora <span className="hl">viralizar</span>?
             </h1>
             <p className="mb-8 mt-3 text-[0.975rem] leading-relaxed text-ink-2">
-              Entre com a conta Google ou o e-mail usado na compra. O acesso é liberado automaticamente para quem assina pela Cakto.
+              Entre com a conta Google do e-mail usado na compra. O acesso é liberado automaticamente para quem assina pela Cakto.
             </p>
 
             <LoginForm

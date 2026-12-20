@@ -29,8 +29,7 @@ type Props = {
 };
 
 export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl }: Props) {
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState<null | "email" | "google" | "demo">(null);
+  const [loading, setLoading] = useState<null | "google" | "demo">(null);
   const [error, setError] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
@@ -90,21 +89,6 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
     if (window.google) renderGoogle();
   }, [renderGoogle]);
 
-  async function submitEmail(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading("email");
-    setError(null);
-    const r = await fetch("/api/auth/email", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const data = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string };
-    if (data.ok && data.redirect) return finish(data.redirect);
-    setError(data.error ?? "Algo deu errado. Tente novamente.");
-    setLoading(null);
-  }
-
   async function enterDemo() {
     setLoading("demo");
     const r = await fetch("/api/auth/demo", { method: "POST" });
@@ -134,43 +118,14 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
           type="button"
           className="btn btn-ghost w-full"
           onClick={() =>
-            setError("O login com Google será ativado assim que o Client ID do Google for configurado. Use o e-mail da compra por enquanto.")
+            setError("O login está temporariamente indisponível. Fale com o suporte.")
           }
         >
           <GoogleG /> Continuar com o Google
         </button>
       )}
 
-      <div className="my-5 flex items-center gap-3 text-xs text-ink-4">
-        <span className="h-px flex-1 bg-line-2" />
-        ou com o e-mail da compra
-        <span className="h-px flex-1 bg-line-2" />
-      </div>
-
-      <form onSubmit={submitEmail} className="space-y-3" noValidate>
-        <label htmlFor="email" className="sr-only">
-          E-mail da compra
-        </label>
-        <input
-          id="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          required
-          placeholder="voce@email.com"
-          className="input"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            if (error) setError(null);
-          }}
-        />
-        <button type="submit" className="btn btn-primary btn-lg w-full" disabled={!email || loading !== null}>
-          {loading === "email" ? <Spinner /> : null}
-          {loading === "email" ? "Verificando assinatura…" : "Entrar"}
-          {loading !== "email" && <ArrowRight weight="bold" className="size-4" />}
-        </button>
-      </form>
+      <p className="mt-3 text-center text-xs text-ink-4">Escolha a conta Google com o mesmo e-mail usado na compra.</p>
 
       <div
         className={cn(

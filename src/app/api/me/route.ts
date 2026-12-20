@@ -25,7 +25,7 @@ export async function PATCH(req: Request) {
   }
   if (!(await getUser(session.uid))) await touchUser({ email: session.email, name: session.name, picture: session.picture });
   const user = await updateUser(session.uid, patch);
-  if (patch.name) await startSession({ ...session, name: patch.name });
+  if (patch.name && session.amr) await startSession({ ...session, amr: session.amr, name: patch.name });
 
   // e-mail change is a request: access stays bound to the purchase e-mail
   const emailRequest = typeof body.email === "string" && normalizeEmail(body.email) !== session.email ? normalizeEmail(body.email) : null;
