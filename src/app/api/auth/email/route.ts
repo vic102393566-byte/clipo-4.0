@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { EMAIL_LOGIN_OFF, emailCodeLoginEnabled } from "@/lib/login-methods";
 import { logLoginDiagnostic } from "@/lib/auth-diagnostics";
 import { deliverLoginCode } from "@/lib/login-code";
 import { rateLimit } from "@/lib/rate-limit";
@@ -11,6 +12,7 @@ import { normalizeEmail, resolveAccess } from "@/lib/members";
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export async function POST(req: Request) {
+  if (!emailCodeLoginEnabled()) return NextResponse.json({ ok: false, error: EMAIL_LOGIN_OFF, method: "google" }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { email?: unknown };
   const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
   if (!EMAIL.test(email)) {

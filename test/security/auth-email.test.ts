@@ -77,14 +77,19 @@ describe("login por e-mail exige código de verificação", () => {
     expect((await requestCode(post({ email: "ana@x.com" }))).status).toBe(429);
   });
 
-  it("em produção sem Resend configurado, recusa em vez de liberar sem verificação", async () => {
+  it("em produção sem Resend configurado, recusa e manda entrar com o Google", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    env.resendKey = "";
-    await setMemberStatus("ana@x.com", "active", "purchase_approved");
-    const r = await requestCode(post({ email: "ana@x.com" }));
-    expect(r.status).toBe(503);
-    expect(startSession).not.toHaveBeenCalled();
-    vi.unstubAllEnvs();
+    try {
+      env.resendKey = "";
+      await setMemberStatus("ana@x.com", "active", "purchase_approved");
+      const r = await requestCode(post({ email: "ana@x.com" }));
+      expect(r.status).toBe(403);
+      expect(await r.json()).toMatchObject({ method: "google" });
+      expect(startSession).not.toHaveBeenCalled();
+      expect(sentMail).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("em desenvolvimento sem Resend, o código vai só para o log do servidor", async () => {

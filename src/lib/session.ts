@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { revalidateSession } from "./access";
-import { SESSION_COOKIE, SESSION_MAX_AGE, signSession, verifySession, type Session } from "./jwt";
+import { SESSION_COOKIE, SESSION_MAX_AGE, signSession, verifySession, type AuthMethod, type Session } from "./jwt";
 
 export type { Session, Role } from "./jwt";
 
@@ -14,7 +14,7 @@ export async function getSession(): Promise<Session | null> {
   return verdict.ok ? verdict.session : null;
 }
 
-export async function startSession(session: Session) {
+export async function startSession(session: Session & { amr: AuthMethod }) {
   const token = await signSession(session);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {

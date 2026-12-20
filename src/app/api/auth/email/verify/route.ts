@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { EMAIL_LOGIN_OFF, emailCodeLoginEnabled } from "@/lib/login-methods";
 import { invalidateAccess } from "@/lib/access";
 import { logLoginDiagnostic } from "@/lib/auth-diagnostics";
 import { normalizeEmail, resolveAccess, touchUser } from "@/lib/members";
@@ -16,6 +17,7 @@ const MESSAGES = {
 } as const;
 
 export async function POST(req: Request) {
+  if (!emailCodeLoginEnabled()) return NextResponse.json({ ok: false, error: EMAIL_LOGIN_OFF, method: "google" }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { email?: unknown; code?: unknown };
   const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
   const code = typeof body.code === "string" ? body.code : "";
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
 
   invalidateAccess(email);
   const user = await touchUser({ email, name: access.member.name });
-  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
+  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role, amr: "email_code" });
   logLoginDiagnostic("login_ok", { route: "auth_email_verify", role: access.role });
   return NextResponse.json({ ok: true, redirect: "/dashboard" });
 }

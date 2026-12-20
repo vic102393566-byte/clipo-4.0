@@ -33,7 +33,7 @@ export async function signInIfMember(email: string, via: "google" | "email_code"
   if (!access.ok) return null;
   invalidateAccess(email);
   const user = await touchUser({ email, name: profile.name ?? access.member.name, picture: profile.picture });
-  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
+  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role, amr: via });
   logLoginDiagnostic("trial_route_existing_access", { via, role: access.role, memberStatus: access.member.status });
   return NextResponse.json({ ok: true, redirect: "/dashboard", existing: true });
 }

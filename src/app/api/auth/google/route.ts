@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
   invalidateAccess(email);
   const user = await touchUser({ email, name, picture });
-  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role });
+  await startSession({ uid: user.id, email: user.email, name: user.name, picture: user.picture, role: access.role, amr: "google" });
   logLoginDiagnostic("login_ok", { route: "auth_google", role: access.role });
   return NextResponse.json({ ok: true, redirect: "/dashboard" });
 }

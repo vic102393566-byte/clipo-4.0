@@ -7,11 +7,11 @@ vi.mock("@/lib/env", async () => ({ env: (await import("../helpers/env")).testEn
 import { invalidateAccess, revalidateSession } from "@/lib/access";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { signSession, verifySession, type Session } from "@/lib/jwt";
+import { SESSION_VERSION, sessionAudience, signSession, verifySession, type Session } from "@/lib/jwt";
 import { getMember, revokeMemberSessions, setMemberStatus } from "@/lib/members";
 
 const key = () => new TextEncoder().encode(process.env.AUTH_SECRET!);
-const ana: Session = { uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member" };
+const ana = { uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member", amr: "google" } satisfies Session;
 const at = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
 beforeEach(() => {
@@ -53,13 +53,32 @@ describe("token de sessão", () => {
   });
 
   it("papel desconhecido no token vira membro comum (nunca admin)", async () => {
-    const odd = await new SignJWT({ ...ana, role: "superuser" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("1h").sign(key());
+    const odd = await new SignJWT({ ...ana, role: "superuser", sv: SESSION_VERSION }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setAudience(sessionAudience()).setExpirationTime("1h").sign(key());
     expect((await verifySession(odd))?.role).toBe("member");
   });
 
-  it("tokens antigos sem audience continuam válidos até expirar (ninguém é deslogado no deploy)", async () => {
-    const legacy = await new SignJWT({ ...ana }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("1h").sign(key());
-    expect(await verifySession(legacy)).toMatchObject({ email: "ana@x.com" });
+  // the old login opened sessions with only an e-mail: none of its tokens may survive the release
+  it("token no formato da versão antiga (só uid, e-mail, nome e papel) é recusado, inclusive de admin", async () => {
+    const mainFormat = (role: string) => new SignJWT({ uid: "ana@x.com", email: "ana@x.com", name: "Ana", role }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("30d").sign(key());
+    expect(await verifySession(await mainFormat("member"))).toBeNull();
+    expect(await verifySession(await mainFormat("admin"))).toBeNull();
+  });
+
+  it("recusa token sem versão, com versão antiga, sem audience ou sem método de login", async () => {
+    const make = (claims: Record<string, unknown>, aud?: string) => {
+      const j = new SignJWT({ uid: "ana@x.com", email: "ana@x.com", name: "Ana", role: "member", ...claims }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("1h");
+      return (aud ? j.setAudience(aud) : j).sign(key());
+    };
+    expect(await verifySession(await make({ amr: "google" }, sessionAudience()))).toBeNull();
+    expect(await verifySession(await make({ amr: "google", sv: 1 }, sessionAudience()))).toBeNull();
+    expect(await verifySession(await make({ amr: "google", sv: SESSION_VERSION }))).toBeNull();
+    expect(await verifySession(await make({ sv: SESSION_VERSION }, sessionAudience()))).toBeNull();
+    expect(await verifySession(await make({ amr: "senha", sv: SESSION_VERSION }, sessionAudience()))).toBeNull();
+    expect(await verifySession(await make({ amr: "google", sv: SESSION_VERSION }, sessionAudience()))).toMatchObject({ email: "ana@x.com", amr: "google" });
+  });
+
+  it("não assina sessão sem método de login", async () => {
+    await expect(signSession({ ...ana, amr: undefined } as never)).rejects.toThrow();
   });
 });
 

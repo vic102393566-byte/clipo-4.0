@@ -4,6 +4,7 @@ import { Logo } from "@/components/brand/Logo";
 import { ClipFan, ClipWall } from "@/components/login/ClipWall";
 import { LoginForm } from "@/components/login/LoginForm";
 import { env } from "@/lib/env";
+import { emailCodeLoginEnabled } from "@/lib/login-methods";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { supportUrl as supportLink } from "@/lib/support";
 
@@ -19,6 +20,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const plansUrl = "/assinar";
   // the Cakto "after purchase" redirect lands here: /login?compra=1 (optionally &email=)
   const purchase = params.compra !== undefined;
+  const emailLogin = emailCodeLoginEnabled();
+  const door = emailLogin ? "a conta Google ou o e-mail" : "a conta Google com o e-mail";
   // "Criar conta" on the home page: opens straight on the free trial (never right after a purchase)
   const startTrial = !purchase && params.teste !== undefined;
   const purchaseEmail = typeof params.email === "string" && /^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$/.test(params.email.trim()) ? params.email.trim().toLowerCase() : undefined;
@@ -73,8 +76,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </h1>
             <p className="mb-8 mt-3 text-[0.975rem] leading-relaxed text-ink-2">
               {purchase
-                ? "Entre com a conta Google ou o e-mail que você usou na compra. Sua assinatura é reconhecida automaticamente, sem cadastro extra."
-                : "Entre com a conta Google ou o e-mail usado na compra. O acesso é liberado automaticamente para quem assina pela Cakto."}
+                ? `Entre com ${door} que você usou na compra. Sua assinatura é reconhecida automaticamente, sem cadastro extra.`
+                : `Entre com ${door} usado na compra. O acesso é liberado automaticamente para quem assina pela Cakto.`}
             </p>
 
             <LoginForm
@@ -87,6 +90,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               purchase={purchase}
               initialEmail={purchaseEmail}
               initialTrial={startTrial}
+              emailLogin={emailLogin}
             />
           </div>
         </div>

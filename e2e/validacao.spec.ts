@@ -7,7 +7,7 @@ const SECRET = new TextEncoder().encode("e2e-secret-with-enough-entropy-01234567
 const ADMIN = "e2e-admin@example.com";
 
 async function signIn(ctx: BrowserContext, email: string, role: "member" | "admin") {
-  const token = await new SignJWT({ uid: email, email, name: "E2E", role }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setAudience("clipo:local").setExpirationTime("1h").sign(SECRET);
+  const token = await new SignJWT({ uid: email, email, name: "E2E", role, amr: "google", sv: 2 }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setAudience("clipo:local").setExpirationTime("1h").sign(SECRET);
   await ctx.addCookies([{ name: "clipo_session", value: token, domain: "localhost", path: "/" }]);
 }
 const cakto = (event: string, email: string) => ({ secret: "e2e-webhook-secret", event, data: { customer: { email }, offer: { id: "e2e" }, product: { name: "Clipo Pro" } } });

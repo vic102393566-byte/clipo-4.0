@@ -34,6 +34,8 @@ type Props = {
   initialEmail?: string;
   /** Opened from "Criar conta": start in free-trial mode. */
   initialTrial?: boolean;
+  /** E-mail code login open on this server (off on Vercel for now: Google only). */
+  emailLogin?: boolean;
 };
 
 // The Cakto webhook usually lands a few seconds after the redirect: say so instead of "no subscription".
@@ -41,7 +43,7 @@ export function pendingPurchaseMessage(email?: string) {
   return `Ainda não recebemos da Cakto a confirmação do pagamento${email ? ` para ${email}` : ""}. Ela costuma chegar em até 1 minuto. Confira se é o mesmo e-mail da compra e tente de novo em instantes.`;
 }
 
-export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice, purchase = false, initialEmail, initialTrial = false }: Props) {
+export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl, notice, purchase = false, initialEmail, initialTrial = false, emailLogin = true }: Props) {
   const [email, setEmail] = useState(initialEmail ?? "");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
@@ -215,27 +217,37 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
               </div>
             )}
           </div>
-          <p className="mt-2 text-center text-xs text-ink-4">Escolha a conta Google com o mesmo e-mail usado na compra.</p>
+          <p className="mt-2 text-center text-xs text-ink-4">
+            {trial && !emailLogin
+              ? "Escolha sua conta Google: o teste grátis começa na hora, sem cartão."
+              : "Escolha a conta Google com o mesmo e-mail usado na compra."}
+          </p>
         </>
       ) : (
         <button
           type="button"
           className="btn btn-ghost w-full"
           onClick={() =>
-            setError("O login com Google não está disponível no momento. Use o e-mail da compra para receber o código de acesso.")
+            setError(
+              emailLogin
+                ? "O login com Google não está disponível no momento. Use o e-mail da compra para receber o código de acesso."
+                : "O login está temporariamente indisponível. Fale com o suporte.",
+            )
           }
         >
           <GoogleG /> Continuar com o Google
         </button>
       )}
 
-      <div className="my-5 flex items-center gap-3 text-xs text-ink-4">
-        <span className="h-px flex-1 bg-line-2" />
-        ou com o e-mail da compra
-        <span className="h-px flex-1 bg-line-2" />
-      </div>
+      {emailLogin && (
+        <div className="my-5 flex items-center gap-3 text-xs text-ink-4">
+          <span className="h-px flex-1 bg-line-2" />
+          ou com o e-mail da compra
+          <span className="h-px flex-1 bg-line-2" />
+        </div>
+      )}
 
-      {step === "email" ? (
+      {!emailLogin ? null : step === "email" ? (
         <form onSubmit={requestCode} className="space-y-3" noValidate>
           <label htmlFor="email" className="sr-only">
             E-mail da compra
