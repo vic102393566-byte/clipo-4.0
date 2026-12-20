@@ -353,9 +353,11 @@ export function LoginForm({ googleClientId, demoMode, next, supportUrl, plansUrl
               <a href={plansUrl} className="btn btn-soft btn-sm">
                 Conhecer os planos
               </a>
-              <a href={supportUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-                <WhatsappLogo weight="fill" className="size-4 text-mint" /> Suporte
-              </a>
+              {supportUrl && (
+                <a href={supportUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                  {supportUrl.startsWith("https://wa.me/") ? <WhatsappLogo weight="fill" className="size-4 text-mint" /> : null} Suporte
+                </a>
+              )}
             </div>
           </div>
         </div>

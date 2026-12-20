@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Instrument_Sans, Instrument_Serif, Spline_Sans_Mono } from "next/font/google";
 import "./globals.css";
 import { PwaRegister } from "@/components/pwa/InstallApp";
+import { siteUrl } from "@/lib/site-url";
 
 const display = Bricolage_Grotesque({
   subsets: ["latin", "latin-ext"],
@@ -31,7 +32,7 @@ const mono = Spline_Sans_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://clipo-delta.vercel.app"),
+  metadataBase: new URL(siteUrl()),
   title: {
     default: "Clipo — seu vídeo bruto vira cortes que viralizam",
     template: "%s · Clipo",

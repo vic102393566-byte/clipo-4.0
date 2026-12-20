@@ -5,6 +5,7 @@ import { ClipFan, ClipWall } from "@/components/login/ClipWall";
 import { LoginForm } from "@/components/login/LoginForm";
 import { env } from "@/lib/env";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { supportUrl as supportLink } from "@/lib/support";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -14,15 +15,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // ?next= is attacker-controlled: keep only same-site paths
   const next = params.next ? safeNextPath(params.next, "") || undefined : undefined;
   const notice = motivo === "acesso" ? "Seu acesso foi encerrado ou mudou. Entre de novo com o e-mail da compra para continuar." : undefined;
-  const supportUrl = env.supportWhatsapp
-    ? `https://wa.me/${env.supportWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Preciso de ajuda com meu acesso ao Clipo.")}`
-    : "mailto:suporte@clipo.app";
+  const supportUrl = supportLink("Olá! Preciso de ajuda com meu acesso ao Clipo.");
   const plansUrl = "/assinar";
   // the Cakto "after purchase" redirect lands here: /login?compra=1 (optionally &email=)
   const purchase = params.compra !== undefined;
   // "Criar conta" on the home page: opens straight on the free trial (never right after a purchase)
   const startTrial = !purchase && params.teste !== undefined;
-  const purchaseEmail = typeof params.email === "string" && /^[^@s]{1,64}@[^@s]{1,190}.[^@s]{2,}$/.test(params.email.trim()) ? params.email.trim().toLowerCase() : undefined;
+  const purchaseEmail = typeof params.email === "string" && /^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$/.test(params.email.trim()) ? params.email.trim().toLowerCase() : undefined;
 
   return (
     <main className="relative grid min-h-dvh overflow-x-clip lg:grid-cols-[1.08fr_1fr]">
@@ -97,7 +96,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <nav className="flex gap-4">
             <Link href="/termos" className="hover:text-ink-2">Termos</Link>
             <Link href="/privacidade" className="hover:text-ink-2">Privacidade</Link>
-            <a href={supportUrl} className="hover:text-ink-2">Suporte</a>
+            {supportUrl && <a href={supportUrl} className="hover:text-ink-2">Suporte</a>}
           </nav>
         </footer>
       </section>

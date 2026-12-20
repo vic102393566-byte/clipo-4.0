@@ -35,7 +35,7 @@ const FEATURES = [
   { icon: DeviceMobile, title: "Em qualquer tela", text: "Funciona no computador, no tablet e no celular, e pode ser instalado como aplicativo." },
 ];
 
-export function HomePage({ supportUrl }: { supportUrl: string }) {
+export function HomePage({ supportUrl, supportEmail }: { supportUrl: string; supportEmail: string }) {
   const year = new Date().getFullYear();
   return (
     <div className="relative min-h-dvh overflow-x-clip">
@@ -212,11 +212,15 @@ export function HomePage({ supportUrl }: { supportUrl: string }) {
             <Link href="/login" className="text-ink-3 hover:text-ink">Entrar</Link>
             <Link href="/privacidade" className="text-ink-3 hover:text-ink">Política de privacidade</Link>
             <Link href="/assinar" className="text-ink-3 hover:text-ink">Planos</Link>
-            <a href={supportUrl} className="text-ink-3 hover:text-ink">Suporte</a>
+            {supportUrl && <a href={supportUrl} className="text-ink-3 hover:text-ink">Suporte</a>}
           </nav>
         </div>
         <p className="mt-8 text-xs text-ink-4">
-          © {year} Clipo · Contato: <a href="mailto:suporte@clipo.app" className="hover:text-ink-2">suporte@clipo.app</a>
+          © {year} Clipo{supportEmail && (
+            <>
+              {" "}· Contato: <a href={`mailto:${supportEmail}`} className="hover:text-ink-2">{supportEmail}</a>
+            </>
+          )}
         </p>
       </footer>
     </div>

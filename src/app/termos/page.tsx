@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/LegalPage";
+import { supportPhrase } from "@/lib/support";
 
 export const metadata: Metadata = { title: "Termos de uso", alternates: { canonical: "/termos" } };
 
@@ -7,7 +8,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Termos de uso"
-      updated="12 de dezembro de 2026"
+      updated="19 de dezembro de 2026"
       sections={[
         {
           h: "1. O serviço",
@@ -44,7 +45,7 @@ export default function TermsPage() {
         },
         {
           h: "6. Privacidade e contato",
-          p: ["O tratamento dos seus dados está descrito na Política de privacidade (https://clipo-4-0.vercel.app/privacidade). Dúvidas, suporte e pedidos sobre estes termos: suporte@clipo.app."],
+          p: [`O tratamento dos seus dados está descrito na Política de privacidade (https://clipo-4-0.vercel.app/privacidade). Dúvidas, suporte e pedidos sobre estes termos: ${supportPhrase()}.`],
         },
       ]}
     />

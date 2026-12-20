@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { Logo } from "@/components/brand/Logo";
+import { supportUrl } from "@/lib/support";
 
 // Addresses and e-mails written in the text become links (the policies cite Google's and YouTube's pages).
 const LINKABLE = /(https?:\/\/[^\s,;()]+[^\s.,;()]|[a-z0-9._-]+@[a-z0-9-]+\.[a-z.]+[a-z])/gi;
@@ -28,6 +29,7 @@ function Linked({ text }: { text: string }) {
 }
 
 export function LegalPage({ title, updated, intro, sections }: { title: string; updated: string; intro?: string; sections: { h: string; p: string[] }[] }) {
+  const support = supportUrl("Olá! Tenho uma dúvida sobre o Clipo.");
   return (
     <main className="min-h-dvh px-4 py-6 sm:px-8">
       <header className="mx-auto flex max-w-3xl items-center justify-between">
@@ -62,7 +64,7 @@ export function LegalPage({ title, updated, intro, sections }: { title: string; 
         <Link href="/termos" className="hover:text-ink-2">Termos de uso</Link>
         <Link href="/privacidade" className="hover:text-ink-2">Política de privacidade</Link>
         <Link href="/assinar" className="hover:text-ink-2">Planos</Link>
-        <a href="mailto:suporte@clipo.app" className="hover:text-ink-2">Suporte</a>
+        {support && <a href={support} className="hover:text-ink-2">Suporte</a>}
       </footer>
     </main>
   );

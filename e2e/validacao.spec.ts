@@ -295,7 +295,8 @@ test.describe("páginas públicas (verificação do Google)", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Um vídeo bruto");
     for (const href of ["/login", "/login?teste=1", "/termos", "/privacidade", "/assinar"]) await expect(page.locator(`a[href="${href}"]`).first()).toBeAttached();
-    await expect(page.locator('a[href^="mailto:suporte@"], a[href^="https://wa.me/"]').first()).toBeAttached();
+    await expect(page.locator('a[href="mailto:suporte-e2e@example.com"]').first()).toBeAttached();
+    await expect(page.locator('a[href*="clipo.app"]')).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Como o Clipo usa sua Conta Google e o YouTube" })).toBeVisible();
     await expect(page.getByText("youtube.upload", { exact: true })).toBeVisible();
     await expect(page.getByText("youtube.readonly", { exact: true })).toBeVisible();
@@ -305,6 +306,9 @@ test.describe("páginas públicas (verificação do Google)", () => {
     await expect(page.locator('a[href="https://security.google.com/settings/security/permissions"]')).toBeVisible();
     await expect(page.locator('a[href="https://www.youtube.com/t/terms"]')).toBeVisible();
     await expect(page.getByText(/including the Limited Use requirements/)).toBeVisible();
+    // the privacy channel is the configured one (LGPD and Google's review need a real inbox)
+    await expect(page.getByText(/exclusão dos seus dados pelo e-mail suporte-e2e@example\.com/)).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/privacidade$/);
     await page.goto("/termos");
     await expect(page.locator('a[href="https://www.youtube.com/t/terms"]')).toBeVisible();
   });

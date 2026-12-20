@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/LegalPage";
+import { supportPhrase } from "@/lib/support";
 
 export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: "/privacidade" } };
 
 // Keep in step with the code: what the Clipo really reads, stores and deletes (see lib/networks/*, lib/trial*,
 // lib/session, lib/feedback-client). Google's OAuth review and the YouTube API Services policies read this page.
 export default function PrivacyPage() {
+  const contact = supportPhrase();
   return (
     <LegalPage
       title="Política de privacidade"
-      updated="12 de dezembro de 2026"
-      intro="Esta política explica quais dados o Clipo coleta, como usa, com quem compartilha, por quanto tempo guarda e como você pode apagá-los. Ao usar o Clipo você concorda com ela. Dúvidas ou reclamações sobre privacidade: suporte@clipo.app."
+      updated="19 de dezembro de 2026"
+      intro={`Esta política explica quais dados o Clipo coleta, como usa, com quem compartilha, por quanto tempo guarda e como você pode apagá-los. Ao usar o Clipo você concorda com ela. Dúvidas ou reclamações sobre privacidade: ${contact}.`}
       sections={[
         {
           h: "1. Dados que coletamos",
@@ -76,14 +78,14 @@ export default function PrivacyPage() {
         {
           h: "9. Seus direitos (LGPD) e exclusão de dados",
           p: [
-            "Você pode pedir a qualquer momento acesso, correção, portabilidade ou exclusão dos seus dados pelo e-mail suporte@clipo.app. Atendemos pedidos de exclusão o quanto antes e em até 7 dias para dados recebidos das APIs do Google, e em até 15 dias para os demais.",
+            `Você pode pedir a qualquer momento acesso, correção, portabilidade ou exclusão dos seus dados ${contact}. Atendemos pedidos de exclusão o quanto antes e em até 7 dias para dados recebidos das APIs do Google, e em até 15 dias para os demais.`,
             "Instagram e Facebook: para apagar os dados que o Clipo recebeu da Meta, (1) desconecte a conta em Conexões, ou (2) no Facebook, abra Configurações e privacidade → Configurações → Integrações comerciais (ou Apps e sites), selecione o Clipo e toque em Remover. Ao remover, a Meta avisa o Clipo automaticamente e apagamos na hora os tokens e os dados das contas do Instagram e do Facebook ligadas a você; você recebe um código de confirmação para acompanhar o pedido.",
           ],
         },
         {
           h: "10. Alterações e contato",
           p: [
-            "Se esta política mudar, atualizamos a data no topo. Responsável: equipe Clipo, suporte@clipo.app.",
+            `Se esta política mudar, atualizamos a data no topo. Responsável: equipe Clipo, contato ${contact}.`,
           ],
         },
       ]}
