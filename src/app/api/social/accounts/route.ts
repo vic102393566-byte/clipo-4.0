@@ -13,18 +13,21 @@ import { socialError, socialSession } from "../_shared";
 export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (session.role === "demo" || !socialAvailable()) return NextResponse.json({ configured: socialAvailable(), demo: session.role === "demo", accounts: [], networks: networks(session) });
+  // TikTok Sandbox (test app) is offered only to administrators, and never in Production
+  const sandbox = session.role === "admin" && tiktokSandboxEnabled() ? { tiktokSandbox: true, tiktokOfficial: directEnabled("tiktok") } : {};
+  if (session.role === "demo" || !socialAvailable()) return NextResponse.json({ configured: socialAvailable(), demo: session.role === "demo", accounts: [], networks: networks(session), ...sandbox });
   try {
     const [{ accounts, partial }, { limit, plan }] = await Promise.all([listAccountsDetailed(session.uid), accountLimit(session)]);
     const distinct = distinctAccounts(accounts);
     const pending = (await pendingConnections(session.uid, distinct.length).catch(() => [])).length;
     const usage = usageOf(distinct.map((a) => a.id), limit, pending);
     const allowed = allowedIds(accounts, limit);
-    // TikTok Sandbox (test app) is offered only to administrators, and never in Production
-    const tiktokSandbox = session.role === "admin" && tiktokSandboxEnabled();
-    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial, ...(tiktokSandbox ? { tiktokSandbox } : {}) });
+    return NextResponse.json({ configured: true, demo: false, accounts, plan, ...usage, overLimit: accounts.filter((a) => !allowed.has(a.id)).map((a) => a.id), networks: networks(session), partial, ...sandbox });
   } catch (err) {
-    return socialError(err, session);
+    const res = socialError(err, session);
+    if (!("tiktokSandbox" in sandbox)) return res;
+    // a partner-integration failure must not hide the admin's Sandbox button
+    return NextResponse.json({ ...(await res.json()), ...sandbox }, { status: res.status });
   }
 }
 

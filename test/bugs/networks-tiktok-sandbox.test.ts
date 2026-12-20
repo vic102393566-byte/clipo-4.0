@@ -96,7 +96,12 @@ afterEach(() => {
 
 describe("TikTok Sandbox: quem pode usar", () => {
   it("só administradores veem e abrem o Sandbox", async () => {
-    expect((await (await accountsRoute()).json()).tiktokSandbox).toBe(true);
+    expect(await (await accountsRoute()).json()).toMatchObject({ tiktokSandbox: true, tiktokOfficial: true });
+    process.env.SOCIAL_DIRECT = "youtube";
+    expect(await (await accountsRoute()).json()).toMatchObject({ tiktokSandbox: true, tiktokOfficial: false });
+    // the sandbox login page does not depend on any other network being on
+    expect((await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"))).status).toBe(200);
+    process.env.SOCIAL_DIRECT = "tiktok";
     vi.mocked(getSession).mockResolvedValue(ana);
     expect((await (await accountsRoute()).json()).tiktokSandbox).toBeUndefined();
     expect((await sandboxRoute(new Request("http://localhost/api/social/tiktok/sandbox"))).status).toBe(403);

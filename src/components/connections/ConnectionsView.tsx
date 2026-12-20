@@ -41,18 +41,18 @@ export function ConnectionsView() {
   const search = useSearchParams();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   type Usage = { limit?: number | null; plan?: string; used?: number; remaining?: number | null; overLimit?: string[]; partial?: boolean };
-  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string; networks?: Record<string, NetworkStatus>; tiktokSandbox?: boolean } & Usage) | null>(null);
+  const [state, setState] = useState<({ configured: boolean; demo: boolean; error?: string; networks?: Record<string, NetworkStatus>; tiktokSandbox?: boolean; tiktokOfficial?: boolean } & Usage) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/social/accounts", { cache: "no-store" }).catch(() => null);
-    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string; networks?: Record<string, NetworkStatus>; tiktokSandbox?: boolean } & Usage) | null;
+    const j = (await r?.json().catch(() => null)) as ({ configured?: boolean; demo?: boolean; accounts?: Account[]; error?: string; networks?: Record<string, NetworkStatus>; tiktokSandbox?: boolean; tiktokOfficial?: boolean } & Usage) | null;
     if (!r?.ok) {
-      setState({ configured: true, demo: false, error: j?.error ?? "Não consegui falar com as redes agora." });
+      setState({ configured: true, demo: false, error: j?.error ?? "Não consegui falar com as redes agora.", tiktokSandbox: j?.tiktokSandbox === true, tiktokOfficial: j?.tiktokOfficial === true });
       setAccounts([]);
       return;
     }
-    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [], partial: !!j?.partial, tiktokSandbox: j?.tiktokSandbox === true });
+    setState({ configured: !!j?.configured, demo: !!j?.demo, networks: j?.networks, limit: j?.limit, plan: j?.plan, used: j?.used, remaining: j?.remaining, overLimit: j?.overLimit ?? [], partial: !!j?.partial, tiktokSandbox: j?.tiktokSandbox === true, tiktokOfficial: j?.tiktokOfficial === true });
     setAccounts(j?.accounts ?? []);
   }, []);
 
@@ -215,9 +215,12 @@ export function ConnectionsView() {
                 )}
               </div>
               {n.id === "tiktok" && state?.tiktokSandbox && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line-2 px-3 py-2 text-[11px] text-ink-3">
-                  <span>Administrador: teste com o app Sandbox do TikTok (só contas de teste, publica como “Somente eu”).</span>
-                  <button type="button" onClick={() => connect("tiktok", true)} disabled={busy !== null} className="btn btn-ghost btn-sm" data-testid="connect-tiktok-sandbox">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-accent/40 bg-accent-soft/40 px-3 py-2 text-[11px] text-ink-2" data-testid="tiktok-sandbox-box">
+                  <span className="min-w-0 flex-1">
+                    <strong className="text-ink">Teste do administrador:</strong> use <strong>Conectar Sandbox</strong> (app Sandbox do TikTok: só contas de teste, publica como “Somente eu”).
+                    {" "}O botão “Conectar” acima usa {state?.tiktokOfficial ? "o app oficial do TikTok, não o Sandbox" : "a integração parceira (Zernio), não o Sandbox"}.
+                  </span>
+                  <button type="button" onClick={() => connect("tiktok", true)} disabled={busy !== null} className="btn btn-primary btn-sm shrink-0" data-testid="connect-tiktok-sandbox">
                     {busy === "tiktok" ? "Abrindo…" : "Conectar Sandbox"}
                   </button>
                 </div>
