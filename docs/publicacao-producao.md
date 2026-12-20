@@ -1,74 +1,68 @@
-# Publicação em produção (página inicial pública, jurídico e teste grátis)
+# Publicação em produção — plano seguro (opção A: login e teste grátis só com Google)
 
-Situação em 19/12/2026. Produção (`https://clipo-4-0.vercel.app`) roda a `main` em `02e1364`
-(deploy `dpl_G1MAjEhaASRDfXx8wuJNE7BB7VqY`). A `main` é ancestral da `dev/motor-edicao`: não há nada
-só na `main`, então a publicação é um avanço rápido (fast-forward), sem merge e sem conflito.
+Atualizado em 19/12/2026. Produção roda a `main` em `02e1364` (deploy `dpl_G1MAjEhaASRDfXx8wuJNE7BB7VqY`).
+**Nada é publicado sem a autorização final do responsável.**
 
-## Por que a página inicial e o teste grátis não aparecem
+## A falha
 
-- A página inicial pública (`3103bf3`) e o teste grátis de 24 h (`ae1668d`) existem só na `dev/motor-edicao`.
-  Na `main`, o `src/proxy.ts` manda todo visitante sem sessão de `/` para `/login`, e não há rotas `/api/trial/*`.
-- Não é configuração: é código que ainda não foi publicado.
+Na `main`, `POST /api/auth/email` abre a sessão de quem digitar o e-mail de um assinante, sem prova de posse da
+caixa de entrada (vale também para e-mails de `ADMIN_EMAILS`). Os tokens da `main` não têm marca de origem, então
+não dá para separar sessões legítimas das abertas pela falha: **todas** precisam cair.
 
-## Achados que a publicação resolve ou exige
+## Correções prontas
 
-| Item | Hoje em produção | Na versão a publicar |
+| | Correção emergencial `6c7e910` (branch `claude/hotfix-login`, sobre a `main`) | Versão completa `dev/motor-edicao` |
 | --- | --- | --- |
-| Login por e-mail | **Entra quem digitar o e-mail de um assinante, sem código** (inclui e-mails de administrador) | Código de 6 dígitos enviado ao e-mail, ou login com Google |
-| Contato de suporte | `suporte@clipo.app`, domínio que não é do Clipo (à venda, e-mails vão para terceiros) | `NEXT_PUBLIC_SUPPORT_EMAIL` (precisa ser definido) |
-| Canônico | sem canônico na raiz | `https://clipo-4-0.vercel.app` (e páginas `/privacidade`, `/termos`) |
-| robots.txt / sitemap.xml | 404 | só páginas públicas; prévias não indexadas |
-| Meta tag do Search Console | presente | presente (coberta por teste) |
-| Arquivo de verificação do TikTok | presente | idêntico |
+| Login por e-mail | rota recusa sempre (403) | rotas de e-mail e do teste por e-mail recusam na Vercel, salvo `AUTH_EMAIL_CODE=1` com remetente |
+| Sessões antigas | recusadas (sessão versão 2: `sv`, audience do ambiente, método `amr`) | idem, e o cookie inválido é apagado |
+| Formato da sessão | igual ao da versão completa | quem entrar após a correção continua conectado |
+| Página inicial pública, privacidade, termos, teste de 24 h | não | sim (teste começa pelo Google) |
+| Tag do Google Search Console | mantida | mantida (com teste) |
+| Mudanças | 8 arquivos, só autenticação | 115+ commits |
 
-## Pré-requisitos (decisões do responsável)
+`AUTH_SECRET` não muda em nenhum dos dois. Efeito para todos (clientes e administradores): entrar de novo com o Google
+uma vez. Quem não tem conta Google com o e-mail da compra fica sem entrar até o envio de código ser configurado.
 
-1. **E-mail de suporte real** → variável `NEXT_PUBLIC_SUPPORT_EMAIL` em Production e Preview. Não é segredo.
-   Ele aparece na página inicial, na política de privacidade (pedidos LGPD e exclusão) e nos termos.
-2. **Envio do código por e-mail.** Production tem `RESEND_API_KEY`, mas não `EMAIL_FROM`; a Resend só envia
-   de um domínio verificado, e o Clipo não tem domínio próprio. Sem `EMAIL_FROM`, o login e o teste por e-mail
-   respondem “indisponível, entre com o Google”. Opções sem custo:
-   - a) publicar assim: login e teste só com Google (quem usa e-mail que não é conta Google fica sem entrar até o item b);
-   - b) remetente gratuito sem domínio próprio (ex.: SMTP do Gmail com senha de app, ou plano gratuito da Brevo com remetente
-     verificado): exige uma pequena mudança no `src/lib/mailer.ts` e a criação da credencial pelo responsável;
-   - c) manter a produção atual até decidir (a falha do login por e-mail continua aberta).
-3. **Google Cloud (OAuth)** — conferir no console, conta proprietária:
-   - Origens JavaScript autorizadas do Client ID do login: `https://clipo-4-0.vercel.app` (já usada pelo login atual).
-   - Tela de consentimento: página inicial `https://clipo-4-0.vercel.app`, privacidade `https://clipo-4-0.vercel.app/privacidade`,
-     termos `https://clipo-4-0.vercel.app/termos`, domínio autorizado `clipo-4-0.vercel.app` (verificado no Search Console),
-     e-mail de suporte igual ao do item 1.
-   - Os escopos do YouTube (`youtube.upload`, `youtube.readonly`) só são usados quando a integração oficial for ligada
-     em produção; hoje ela está ligada só na prévia.
+## Ordem recomendada
 
-## O que muda para quem já usa (revisado)
+**Etapa 1 — correção emergencial** (pequena, conferida: tipos, lint dos arquivos alterados, 6 testes dedicados,
+build `READY` na Vercel, login sem campo de e-mail e com a tag do Google):
+`git push origin 6c7e910:main` (avanço rápido a partir de `02e1364`).
 
-- Pagamentos (Cakto): mesmos checkouts (`NEXT_PUBLIC_CAKTO_*`) e mesmo segredo do webhook (CAKTO_WEBHOOK_SECRET).
-  Assinantes atuais mantêm os limites contratados (`planTerms`).
-- Contas: a `main` já exigia assinatura para entrar; a nova versão reconfere a cada minuto, então reembolso/cancelamento
-  encerram a sessão. Se o banco falhar, a sessão é mantida.
-- Conexões e agendamentos: em produção não há `SOCIAL_DIRECT` nem credenciais oficiais, então tudo continua pela Zernio,
-  como hoje. **Não adicionar** `SOCIAL_DIRECT`, `META_*`, `TIKTOK_*`, `YOUTUBE_*` em produção nesta etapa.
-- Crons diários passam a rodar em produção: `/api/cron/storage` (limpa reservas de envio vencidas; sem R2 não apaga
-  arquivos) e `/api/cron/social` (avança envios da integração oficial, que está desligada). Ambos exigem `CRON_SECRET`.
-- Envio para a nuvem: continua indisponível em produção (sem Blob/R2); a nova versão avisa em vez de dar erro técnico.
-- Cabeçalhos de segurança (anti-clickjacking) e CSP só em modo relatório: nada é bloqueado.
+**Etapa 2 — versão completa**, depois de definir `NEXT_PUBLIC_SUPPORT_EMAIL` (Production e Preview):
+`git push origin <commit aprovado da dev>:main` (avanço rápido: a dev contém `6c7e910`).
 
-## Atenção: prévia e produção usam o mesmo banco
+Publicar direto a versão completa, sem a etapa 1, deixaria como único ponto de retorno o deploy vulnerável.
 
-`DATABASE_URL` é a mesma variável para Preview e Production. Testes na prévia gravam no banco real. Recomenda-se
-criar um branch gratuito do Neon só para a prévia (exige login do Neon pelo responsável).
+## Recuperação sem reabrir a falha
 
-## Roteiro de publicação (somente com autorização)
+- **Nunca** voltar (Instant Rollback ou push) para `02e1364` ou qualquer deploy anterior à etapa 1.
+- Falha na etapa 2 → Vercel → Deployments → deploy da etapa 1 → Instant Rollback (gratuito, segundos).
+  Depois, `git push --force-with-lease origin 6c7e910:main` só com autorização.
+- Falha na etapa 1 → corrigir para frente a partir de `6c7e910` (a mudança é pequena); se o login com Google
+  parar, o site fica sem login, nunca com o login vulnerável.
 
-1. Confirmar CI verde no commit aprovado da `dev/motor-edicao` e a prévia conferida.
-2. Definir `NEXT_PUBLIC_SUPPORT_EMAIL` (Production e Preview) e, se escolhido, a opção 2b.
-3. Publicar por avanço rápido, sem merge: `git push origin <commit-aprovado>:main`. A Vercel gera o deploy de produção
-   com as variáveis de Production.
-4. Conferência imediata (sem cadastrar ninguém):
-   - `/`, `/privacidade`, `/termos`, `/assinar`, `/login?teste=1`, `/robots.txt`, `/sitemap.xml` → 200 sem login;
-   - `/dashboard` → `/login`; meta tag do Google e canônico `https://clipo-4-0.vercel.app` presentes;
-   - `/api/cron/social` e `/api/cron/storage` sem segredo → 401; logs de erro da Vercel vazios.
-5. Testes reais com autorização: o responsável entra como administrador (Google) e, com uma conta Google nova, faz um
-   teste grátis (cria um registro real de teste no banco).
-6. Retorno, se algo falhar: Vercel → Deployments → `dpl_G1MAjEhaASRDfXx8wuJNE7BB7VqY` → Instant Rollback (gratuito).
-   Depois, `git push --force-with-lease origin 02e1364:main` só com autorização. Lembrar que o retorno reabre a falha do login por e-mail.
+## Compatibilidade da versão completa (conferida no código)
+
+- Banco: mesmas coleções e chaves (`members`, `users`, `social`, `posts:<uid>`, `webhook-events`); o `uid` é o
+  e-mail normalizado nas duas versões. A prévia já roda esta versão sobre o mesmo banco.
+- Pagamentos (Cakto): mesmo segredo e mesmo webhook; agora ignora o cancelamento do plano antigo após upgrade e
+  atualiza o acesso na hora.
+- Assinaturas: assinantes atuais mantêm os limites antigos (2/5/15 contas, `planTerms: legacy`); nada é desconectado.
+- Conexões e agendamentos: continuam pela Zernio (mesmo `profileId`); em produção não há `SOCIAL_DIRECT`.
+  **Não adicionar** `SOCIAL_DIRECT`, `META_*`, `TIKTOK_*`, `YOUTUBE_*` ou `TIKTOK_SANDBOX_*` em produção.
+- Armazenamento: continua indisponível em produção (sem Blob/R2), com aviso em vez de erro técnico.
+- Crons diários: `/api/cron/storage` (sem R2, não apaga arquivos) e `/api/cron/social` (integração oficial desligada).
+
+## Conferência após cada etapa (sem cadastrar ninguém)
+
+- `POST /api/auth/email` → 403; `/login` sem campo de e-mail; `/dashboard` sem sessão → `/login`.
+- Tag `google-site-verification` presente; logs de erro da Vercel vazios.
+- Etapa 2: `/`, `/privacidade`, `/termos`, `/assinar`, `/login?teste=1`, `/robots.txt`, `/sitemap.xml` → 200;
+  canônico `https://clipo-4-0.vercel.app`; crons sem segredo → 401.
+- Teste real, com autorização: o responsável entra como administrador pelo Google e faz um teste grátis com uma
+  conta Google nova (cria um registro real de teste no banco).
+
+## Observação
+
+Prévia e produção usam o mesmo `DATABASE_URL`. Recomenda-se um branch gratuito do Neon para a prévia.
