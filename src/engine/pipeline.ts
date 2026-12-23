@@ -1,11 +1,11 @@
 "use client";
 
 import { detectFillers, detectRetakes, detectSilences, energyProfile, backgroundOf, sentences } from "./analysis";
-import { categoryOf } from "./calibration";
+import { calibrationFor, categoryOf } from "./calibration";
 import { cloudEnabled, uploadToCloud } from "./cloud";
 import { trackFaces } from "./face";
 import { ContentBoxCollector } from "./contentBox";
-import { autoClipCap, findClips, findClipsBySilence, selectClips, splitWholeVideo, type Candidate } from "./hooks";
+import { autoClipCap, cutEstimator, findClips, findClipsBySilence, selectClips, splitWholeVideo, type Candidate, type CutEstimator } from "./hooks";
 import { bedUnder, detectStutters } from "./speech";
 import { expectedLanguage, languageLabel, languageNotice, needsTranslation, transcriptionLanguage, translationNotice } from "./language";
 import { translateProject } from "./translate";
@@ -175,10 +175,12 @@ export async function processVideo(
       project.retakes = [];
       project.notices = [...(project.notices ?? []), "Cortes, silêncios, legendas e efeitos desligados: o vídeo foi mantido inteiro, com a duração original."];
     }
+    // the chosen length is the clip the creator gets: measured after the pauses, retakes and fillers the edit removes
+    const cut = original ? undefined : finalCuts(project, settings);
     let candidates: (Candidate & { hookLine?: string })[] = original
       ? [originalCandidate(info.duration, project.name, project.words)]
       : settings.wholeVideo && hasWords
-        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage })
+        ? splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage, cut })
         : hasWords
           ? findClips({
               words: project.words,
@@ -191,13 +193,14 @@ export async function processVideo(
               extra: settings.useAI ? Math.min(8, settings.maxClips > 0 ? settings.maxClips : autoClipCap(info.duration)) : 0,
               category,
               language: project.detectedLanguage,
+              cut,
             })
           : findClipsBySilence({ duration: info.duration, silences, energy: project.energy, length: settings.clipLength, maxClips: settings.maxClips > 0 ? settings.maxClips : autoClipCap(info.duration), category });
 
     // a video shorter than the category's minimum (or with no span of the right length) still
     // gets clips: the whole speech, split on sentences, instead of an empty project
     if (!original && !candidates.length && hasWords)
-      candidates = splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage });
+      candidates = splitWholeVideo({ words: project.words, energy: project.energy, silences, length: settings.clipLength, category, language: project.detectedLanguage, cut });
 
     // the AI reads every candidate and scores it; the rules keep pace and duration honest
     if (settings.useAI && hasWords && !original) {
@@ -392,4 +395,16 @@ function merge(c: Candidate, ai: AiResult | undefined): Candidate & { hookLine?:
     scoreInfo,
     reasons: scoreInfo.strengths,
   };
+}
+
+/** What the timeline of a new clip will remove, with the same edits the clips get (engine/timing.ts). */
+function finalCuts(project: Project, settings: ProjectSettings): CutEstimator | undefined {
+  const edits = defaultEdits({ ...settings }, "");
+  const ranges = [
+    ...(settings.removeRetakes ? project.retakes : []),
+    ...(settings.removeFillers ? project.fillers.map((i) => project.words[i]).filter(Boolean).map((w) => ({ s: w.s - 0.02, e: w.e + 0.03 })) : []),
+  ];
+  if (!edits.removeSilence && !ranges.length) return undefined;
+  const pad = calibrationFor(edits.preset, settings.category).silence.pad;
+  return cutEstimator({ silences: edits.removeSilence ? project.silences : [], minSilence: edits.minSilence, pad, ranges });
 }

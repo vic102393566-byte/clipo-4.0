@@ -123,6 +123,8 @@ export type SpanInput = {
   ideal: number;
   min: number;
   max: number;
+  /** length of the final clip (after the automatic cuts); defaults to end − start */
+  finalLength?: number;
   /** spoken language of the video; null reads PT, EN and ES */
   lang?: HookLang | null;
 };
@@ -179,12 +181,13 @@ export function scoreSpan(x: SpanInput): ClipScore {
   if (pace >= 8) strengths.push("ritmo de fala bom para vídeo curto");
   else if (pace < 5) weaknesses.push("fala lenta ou com muitas pausas");
 
-  // 5. fit — duration close to the target for the chosen format
+  // 5. fit — duration of the final clip close to the target for the chosen format
+  const len = x.finalLength && x.finalLength > 0 ? x.finalLength : dur;
   let fit: number;
-  if (dur >= x.ideal * 0.75 && dur <= x.ideal * 1.25) fit = 10;
-  else if (dur < x.min || dur > x.max) fit = 2;
-  else if (dur < x.ideal) fit = 4 + 6 * ((dur - x.min) / Math.max(1, x.ideal * 0.75 - x.min));
-  else fit = 4 + 6 * ((x.max - dur) / Math.max(1, x.max - x.ideal * 1.25));
+  if (len >= x.ideal * 0.75 && len <= x.ideal * 1.25) fit = 10;
+  else if (len < x.min || len > x.max) fit = 2;
+  else if (len < x.ideal) fit = 4 + 6 * ((len - x.min) / Math.max(1, x.ideal * 0.75 - x.min));
+  else fit = 4 + 6 * ((x.max - len) / Math.max(1, x.max - x.ideal * 1.25));
   fit = clamp10(fit);
 
   // a promise the clip never comes back to is a warning, never a rejection (word overlap is only a floor)

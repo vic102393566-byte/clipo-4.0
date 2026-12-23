@@ -221,7 +221,8 @@ export const LENGTH_PRESETS: Record<ClipLength, { label: string; hint: string; m
   short: { label: "Até 30 s", hint: "viral rápido", min: 12, max: 32, ideal: 24 },
   medium: { label: "30–60 s", hint: "padrão Reels/TikTok", min: 28, max: 62, ideal: 45 },
   long: { label: "60–90 s", hint: "monetização TikTok (>1 min)", min: 58, max: 92, ideal: 72 },
-  xl: { label: "Até 3 min", hint: "profundo, máx. Reels/Shorts", min: 80, max: 178, ideal: 120 },
+  // measured on the final clip (after pauses are cut): aims at ~2.5 min, never past the 3 min of Reels/Shorts
+  xl: { label: "Até 3 min", hint: "profundo, máx. Reels/Shorts", min: 100, max: 178, ideal: 150 },
 };
 
 export const FORMAT_RATIO: Record<Format, number> = { "9:16": 9 / 16, "16:9": 16 / 9, "1:1": 1, "4:5": 4 / 5 };
