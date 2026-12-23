@@ -27,7 +27,7 @@ import {
   type DirectPost,
   type DirectTarget,
 } from "./store";
-import { DIRECT_PLATFORMS, NetworkError, platformOfId, type DirectAccount, type DirectPlatform, type MediaSource, type PublishContext, type TargetResult, type Tokens } from "./types";
+import { DIRECT_PLATFORMS, isSandboxId, NetworkError, platformOfId, type DirectAccount, type DirectPlatform, type MediaSource, type PublishContext, type TargetResult, type Tokens } from "./types";
 import { contas } from "../plans";
 import type { TikTokCreator, TikTokPostOptions } from "../tiktok-post";
 import { creatorInfo as tiktokDirectCreator } from "./providers/tiktok";
@@ -327,6 +327,9 @@ export async function publish(uid: string, input: PublishInput, opts: { maxAccou
   if (!targets.length) throw new NetworkError("Escolha pelo menos uma conta conectada", 400, "no_target");
   const direct = targets.filter((t) => platformOfId(t.accountId));
   const viaZernio = targets.filter((t) => !platformOfId(t.accountId));
+  // refused when the post is created (also scheduled ones), not only when it is sent at the time
+  if (direct.some((t) => isSandboxId(t.accountId)) && input.tiktokPrivacy !== "SELF_ONLY")
+    throw new NetworkError("No Sandbox do TikTok, os vídeos só podem ser publicados como “Somente eu”. Escolha essa opção e tente de novo.", 400, "privacy_level_option_mismatch");
 
   const when = input.scheduledFor ? new Date(input.scheduledFor) : null;
   // queue networks: the external scheduler must have confirmed it will call at that time
@@ -504,7 +507,9 @@ export async function tiktokCreator(uid: string, accountId: string): Promise<Tik
     const a = await getDirect(uid, accountId);
     if (!a || a.platform !== "tiktok") throw new NetworkError("Conta do TikTok não encontrada. Conecte de novo em Conexões.", 404, "not_found");
     const { account, tokens } = await freshTokens(a);
-    return tiktokDirectCreator(tokens.access, account.id, account.name || account.username);
+    const info = await tiktokDirectCreator(tokens.access, account.id, account.name || account.username);
+    // TikTok's creator info lists every option even for the Sandbox app, which only posts as SELF_ONLY
+    return a.sandbox || isSandboxId(a.id) ? { ...info, privacyOptions: ["SELF_ONLY"], sandbox: true } : info;
   }
   const own = (await zernioAccounts(uid)).accounts.find((x) => x.id === accountId && x.platform === "tiktok");
   if (!own) throw new NetworkError("Conta do TikTok não encontrada. Conecte de novo em Conexões.", 404, "not_found");

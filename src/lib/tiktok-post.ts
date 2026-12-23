@@ -30,6 +30,8 @@ export type TikTokCreator = {
   maxDurationSec: number | null;
   canPost: boolean;
   reason?: string;
+  /** TikTok Sandbox test account: only "Somente eu" (SELF_ONLY) is offered */
+  sandbox?: boolean;
 };
 
 /** The creator's choices on the screen. */
@@ -69,6 +71,7 @@ export function combineCreators(list: TikTokCreator[]): TikTokCreator | null {
       maxDurationSec: a.maxDurationSec && b.maxDurationSec ? Math.min(a.maxDurationSec, b.maxDurationSec) : (a.maxDurationSec ?? b.maxDurationSec),
       canPost: a.canPost && b.canPost,
       reason: a.reason ?? b.reason,
+      ...(a.sandbox || b.sandbox ? { sandbox: true } : {}),
     }),
     first,
   );

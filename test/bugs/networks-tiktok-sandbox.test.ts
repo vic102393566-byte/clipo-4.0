@@ -9,11 +9,12 @@ import { GET as connectRoute } from "@/app/api/social/connect/route";
 import { GET as oauthRoute } from "@/app/api/social/oauth/[platform]/route";
 import { POST as publishRoute } from "@/app/api/social/publish/route";
 import { GET as sandboxRoute } from "@/app/api/social/tiktok/sandbox/route";
+import { GET as creatorRoute } from "@/app/api/social/tiktok/creator/route";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import type { Session } from "@/lib/jwt";
 import { setMemberStatus } from "@/lib/members";
-import { freshTokens } from "@/lib/networks/hub";
+import { advance, freshTokens } from "@/lib/networks/hub";
 import { seal, unseal } from "@/lib/networks/secure";
 import type { DirectAccount } from "@/lib/networks/types";
 import { getSession } from "@/lib/session";
@@ -30,6 +31,7 @@ type Call = { url: URL; body: string; auth: string | null };
 let calls: Call[] = [];
 let n = 0;
 let userInfoFail: { status: number; body: unknown } | null = null;
+let initBusy = 0;
 
 function fake() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -59,7 +61,11 @@ function fake() {
     }
     if (url.pathname === "/v2/post/publish/creator_info/query/")
       return Response.json({ data: { creator_nickname: "Teste", privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"], comment_disabled: false, duet_disabled: false, stitch_disabled: false, max_video_post_duration_sec: 600 }, error: { code: "ok" } });
-    if (url.pathname === "/v2/post/publish/video/init/") return Response.json({ data: { publish_id: "pub_sbx" }, error: { code: "ok" } });
+    if (url.pathname === "/v2/post/publish/video/init/") {
+      // a busy TikTok (HTTP 429 with no error code) is retried later by the queue
+      if (initBusy > 0 && initBusy--) return Response.json({}, { status: 429 });
+      return Response.json({ data: { publish_id: "pub_sbx" }, error: { code: "ok" } });
+    }
     if (url.pathname === "/v2/post/publish/status/fetch/") return Response.json({ data: { status: "PUBLISH_COMPLETE", publicaly_available_post_id: [1] }, error: { code: "ok" } });
     return Response.json({}, { status: 404 });
   });
@@ -76,9 +82,13 @@ const accounts = () => db.list<DirectAccount>("net-accounts:dono@x.com");
 const publish = (accountId: string, tiktokPrivacy: string) =>
   publishRoute(new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "Legenda", title: "Corte", videoUrl: "https://cdn.example.com/v.mp4", clipId: "c1", projectId: "p_proj00001", targets: [{ platform: "tiktok", accountId }], tiktokPrivacy, tiktok: { comment: false, duet: false, stitch: false, yourBrand: false, branded: false } }) }));
 
+const publishAt = (accountId: string, tiktokPrivacy: string, scheduledFor: string) =>
+  publishRoute(new Request("http://localhost/api/social/publish", { method: "POST", body: JSON.stringify({ caption: "Legenda", title: "Corte", videoUrl: "https://cdn.example.com/v.mp4", clipId: "c1", projectId: "p_proj00001", targets: [{ platform: "tiktok", accountId }], tiktokPrivacy, scheduledFor, tiktok: { comment: false, duet: false, stitch: false, yourBrand: false, branded: false } }) }));
+
 beforeEach(async () => {
   (db as unknown as { reset(): void }).reset();
   userInfoFail = null;
+  initBusy = 0;
   Object.assign(process.env, {
     AUTH_SECRET: "segredo-de-teste-com-tamanho-suficiente-123",
     SOCIAL_DIRECT: "tiktok",
@@ -98,7 +108,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const k of ["SOCIAL_DIRECT", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_SANDBOX_CLIENT_KEY", "TIKTOK_SANDBOX_CLIENT_SECRET", "VERCEL_ENV"]) delete process.env[k];
+  for (const k of ["SOCIAL_DIRECT", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_SANDBOX_CLIENT_KEY", "TIKTOK_SANDBOX_CLIENT_SECRET", "VERCEL_ENV", "SOCIAL_SCHEDULER"]) delete process.env[k];
 });
 
 describe("TikTok Sandbox: quem pode usar", () => {
@@ -204,9 +214,52 @@ describe("TikTok Sandbox: publicação", () => {
     await connectSandbox();
     calls = [];
     const r = await publish("tts_sbx_open_1", "PUBLIC_TO_EVERYONE");
-    expect(r.status).toBe(502);
+    expect(r.status).toBe(400);
     expect((await r.json()).error).toMatch(/Somente eu/);
     expect(calls.some((c) => c.url.pathname === "/v2/post/publish/video/init/")).toBe(false);
+  });
+
+  it("a tela recebe só “Somente eu” para a conta do Sandbox, mesmo que o TikTok liste outras opções", async () => {
+    await connectSandbox();
+    const r = await creatorRoute(new Request("http://localhost/api/social/tiktok/creator?accountId=tts_sbx_open_1"));
+    const [info] = ((await r.json()) as { creators: { privacyOptions: string[]; sandbox?: boolean }[] }).creators;
+    expect(info.privacyOptions).toEqual(["SELF_ONLY"]);
+    expect(info.sandbox).toBe(true);
+  });
+
+  it("agendado com outra privacidade é recusado na criação: nada entra na fila", async () => {
+    process.env.SOCIAL_SCHEDULER = "1";
+    await connectSandbox();
+    calls = [];
+    const when = new Date(Date.now() + 3 * 3600_000).toISOString();
+    for (const privacy of ["PUBLIC_TO_EVERYONE", "FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS"]) {
+      const r = await publishAt("tts_sbx_open_1", privacy, when);
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toMatch(/Somente eu/);
+    }
+    expect(await db.list("net-posts:dono@x.com")).toEqual([]);
+    expect(calls.some((c) => c.url.pathname.startsWith("/v2/post/"))).toBe(false);
+  });
+
+  it("agendado como “Somente eu”: a escolha fica salva e vai no envio e na nova tentativa", async () => {
+    process.env.SOCIAL_SCHEDULER = "1";
+    await connectSandbox();
+    const at = Date.now() + 3 * 3600_000;
+    const r = await publishAt("tts_sbx_open_1", "SELF_ONLY", new Date(at).toISOString());
+    expect(r.status).toBe(200);
+    const [post] = await db.list<{ tiktokPrivacy?: string; targets: { state: string }[] }>("net-posts:dono@x.com");
+    expect(post.tiktokPrivacy).toBe("SELF_ONLY");
+    expect(post.targets[0].state).toBe("queued");
+    calls = [];
+    initBusy = 1;
+    await advance("dono@x.com", undefined, at + 1000); // TikTok busy: retried later
+    const [later] = await db.list<{ tiktokPrivacy?: string; targets: { state: string; retryAt?: string }[] }>("net-posts:dono@x.com");
+    expect(later.tiktokPrivacy).toBe("SELF_ONLY");
+    expect(later.targets[0]).toMatchObject({ state: "queued" });
+    await advance("dono@x.com", undefined, Date.parse(later.targets[0].retryAt!) + 1000);
+    const inits = calls.filter((c) => c.url.pathname === "/v2/post/publish/video/init/");
+    expect(inits).toHaveLength(2);
+    for (const c of inits) expect(JSON.parse(c.body).post_info.privacy_level).toBe("SELF_ONLY");
   });
 
   it("com “Somente eu”, envia com o token do Sandbox", async () => {

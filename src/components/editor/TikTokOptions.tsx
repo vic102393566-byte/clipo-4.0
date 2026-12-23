@@ -96,6 +96,11 @@ export function TikTokOptions({
         <p className="mt-1 text-xs" data-testid="tiktok-nickname">
           Publicando na conta <span className="font-semibold">{info.nickname}</span>
         </p>
+        {info.sandbox && (
+          <p className="mt-1 text-xs text-ink-3" data-testid="tiktok-sandbox-privacy">
+            Conta de teste do Sandbox do TikTok: o vídeo só pode ser publicado como “Somente eu”.
+          </p>
+        )}
         {!info.canPost && (
           <p className="mt-1.5 flex gap-1.5 text-xs text-danger" role="alert">
             <WarningCircle weight="fill" className="mt-px size-3.5 shrink-0" /> {info.reason ?? "O TikTok não permite novas publicações desta conta agora. Tente de novo mais tarde."}
