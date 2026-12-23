@@ -260,6 +260,7 @@ export async function processVideo(
         const cuts: number[] = [];
         const saliency: NonNullable<Project["saliency"]> = [];
         const borders = new ContentBoxCollector();
+        const subjects: NonNullable<Project["subjects"]> = [];
         project.faces = await trackFaces(
           file,
           project.clips.map((c) => ({ s: c.start, e: c.end })),
@@ -268,9 +269,11 @@ export async function processVideo(
           cuts,
           saliency,
           borders,
+          subjects,
         );
         project.sceneCuts = cuts;
         project.saliency = saliency;
+        project.subjects = subjects;
         project.contentBox = borders.result();
       } catch (err) {
         console.warn("face tracking failed", err);

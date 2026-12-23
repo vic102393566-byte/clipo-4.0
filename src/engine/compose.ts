@@ -6,7 +6,7 @@ import { faceBandFill, faceBandFit, placeCaption, type Band } from "./placement"
 import { planEdit, shotAt, type Cue, type EditPlan, type Overlay } from "./director";
 import { faceSizePath, faceYPath } from "./face";
 import { translatedWords } from "./translate";
-import { framingAt, planFraming, SPLIT_TOP, type CamBox, type FrameState } from "./framing";
+import { framingAt, planFraming, SPLIT_TOP, wideWidth, type CamBox, type FrameState } from "./framing";
 import { trackBpm } from "./music";
 import { eventsFor } from "./sfx";
 import { buildTimeline, type Timeline } from "./timing";
@@ -40,6 +40,7 @@ export type Scene = {
   box: { x: number; y: number; w: number; h: number } | null;
   boxCanvas?: AnyCanvas; // the source frame cropped to the box
   scratch?: AnyCanvas; // tiny canvas used for the cheap blur
+  blurSteps?: AnyCanvas[]; // progressive upscale of the blurred background (smooth, no blocks)
   noise?: AnyCanvas; // film grain tile
 };
 
@@ -71,7 +72,7 @@ import { intoBox } from "./contentBox";
 export { outputSize };
 
 export function buildScene(
-  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency"> & Partial<Pick<Project, "captionTranslation" | "contentBox">>,
+  project: Pick<Project, "words" | "silences" | "retakes" | "fillers" | "settings" | "energy" | "faces" | "file" | "sceneCuts" | "saliency"> & Partial<Pick<Project, "captionTranslation" | "contentBox" | "subjects">>,
   clip: Clip,
   fullCropX: (t: number) => number,
   fonts: Record<CaptionFont, string>,
@@ -87,6 +88,9 @@ export function buildScene(
   const saliency = inBox
     ? (project.saliency ?? []).map((s) => ({ ...s, cols: s.cols.map((_, i) => s.cols[Math.min(s.cols.length - 1, Math.floor((box!.x + ((i + 0.5) / s.cols.length) * box!.w) * s.cols.length))] ?? 0) }))
     : (project.saliency ?? []);
+  const subjects = inBox
+    ? (project.subjects ?? []).map((s) => ({ ...s, boxes: s.boxes.filter((b) => b.x >= box!.x && b.x <= box!.x + box!.w).map((b) => ({ ...b, x: inBox.x(b.x), y: inBox.y(b.y), w: inBox.w(b.w), h: inBox.h(b.h) })) }))
+    : (project.subjects ?? []);
   const cropX = inBox ? (t: number) => inBox.x(fullCropX(t)) : fullCropX;
   const timeline = buildTimeline(project, clip);
   const from = timeline.ranges[0].s;
@@ -163,6 +167,7 @@ export function buildScene(
       srcAspect,
       outAspect: out.width / out.height,
       preferSplit: cal.preferSplit,
+      subjects,
     });
     framing = (t: number) => framingAt(spans, t, cropX);
   }
@@ -279,19 +284,62 @@ function drawSplitCam(ctx: Ctx2D, src: CanvasImageSource, srcW: number, srcH: nu
   ctx.fillRect(0, topH - 2, W, 4);
 }
 
-function drawBlurred(ctx: Ctx2D, scene: Scene, src: CanvasImageSource, srcW: number, srcH: number, x: number, y: number, w: number, h: number) {
-  const tiny = (scene.scratch ??= newCanvas(36, 64));
+function drawBlurred(ctx: Ctx2D, scene: Scene, src: CanvasImageSource, srcW: number, srcH: number, x: number, y: number, w: number, h: number, cx = 0.5) {
+  // a soft background: the picture reduced to ~1/24, then enlarged in ×2 steps (each one smoothed), so the
+  // result is a smooth blur at any output size — one big ×30 stretch showed blocks. Same steps in the
+  // preview and in the export (sizes relative to the output), so both look the same.
+  // fixed tiny size per aspect (not per output size): the preview and the export blur exactly alike
+  const tw = w >= h ? 48 : 27;
+  const th = w >= h ? 27 : 48;
+  const tiny = (scene.scratch ??= newCanvas(tw, th));
+  if (tiny.width !== tw || tiny.height !== th) {
+    tiny.width = tw;
+    tiny.height = th;
+    scene.blurSteps = [];
+  }
   const tctx = tiny.getContext("2d") as Ctx2D;
-  tiny.width = w > h ? 64 : 36;
-  tiny.height = w > h ? 36 : 64;
-  drawSource(tctx, src, srcW, srcH, 0, 0, tiny.width, tiny.height, 0.5, 1);
+  tctx.imageSmoothingEnabled = true;
+  tctx.imageSmoothingQuality = "high";
+  drawSource(tctx, src, srcW, srcH, 0, 0, tw, th, cx, 1);
+  const steps = (scene.blurSteps ??= []);
+  let cur: AnyCanvas = tiny;
+  let k = 0;
+  while (cur.width * 2 <= 240) {
+    const nw = cur.width * 2;
+    const nh = cur.height * 2;
+    let next = steps[k];
+    if (!next || next.width !== nw || next.height !== nh) next = steps[k] = newCanvas(nw, nh);
+    const nctx = next.getContext("2d") as Ctx2D;
+    nctx.imageSmoothingEnabled = true;
+    nctx.imageSmoothingQuality = "high";
+    nctx.clearRect(0, 0, nw, nh);
+    nctx.drawImage(cur as CanvasImageSource, 0, 0, nw, nh);
+    cur = next;
+    k++;
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(tiny, x, y, w, h);
+  ctx.drawImage(cur as CanvasImageSource, x, y, w, h);
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.fillRect(x, y, w, h);
   ctx.restore();
+}
+
+/** Where the "wide" window lands on a vertical output: a square-ish window of the source, full width. */
+export function wideBand(W: number, H: number, srcW: number, srcH: number) {
+  const ww = wideWidth(srcW / srcH);
+  const winW = ww * srcW;
+  const dh = Math.min(H * 0.8, (W * srcH) / winW);
+  const dw = (winW * dh) / srcH;
+  return { ww, dw, dh, dx: (W - dw) / 2, dy: (H - dh) / 2 - H * 0.04 };
+}
+
+/** Safe framing: a wider window around the content over a soft copy of the picture. */
+function drawWide(ctx: Ctx2D, scene: Scene, src: CanvasImageSource, srcW: number, srcH: number, W: number, H: number, cx: number, zoom: number) {
+  drawBlurred(ctx, scene, src, srcW, srcH, 0, 0, W, H, cx);
+  const b = wideBand(W, H, srcW, srcH);
+  drawSource(ctx, src, srcW, srcH, b.dx, b.dy, b.dw, b.dh, cx, Math.min(1.06, zoom));
 }
 
 /** Where we are inside the current jump-cut segment (output time). */
@@ -411,6 +459,10 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     blur = 8 * (1 - tr.p);
   }
   const fr = scene.framing ? scene.framing(tSrc) : null;
+  // natural framing: never so close that the head or the chin leaves the picture (a face needs ~2× its
+  // height of room); the creator's manual zoom is theirs
+  const faceHNow = e.reframe === "auto" && src ? scene.faceH(tSrc) : null;
+  if (faceHNow !== null && (!fr || fr.mode === "face")) zoom = Math.min(zoom, Math.max(1, 1 / (faceHNow * 2)));
   const faceX = e.reframe === "manual" ? e.manualX : e.reframe === "auto" ? (fr && (fr.mode === "face" || fr.mode === "subject") ? fr.cx : scene.cropX(tSrc)) : 0.5;
   let cx = faceX;
   let cy = e.reframe === "manual" ? Math.min(1, Math.max(0, e.manualY ?? 0.46)) : 0.46;
@@ -427,9 +479,14 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     }
     cwFrac = cw / srcW;
     chFrac = ch / srcH;
-    if (cam) {
-      cx = faceX - cam.dx * cwFrac;
-      if (e.reframe === "auto" && zoom > 1.05) cy = scene.faceY(tSrc) + 0.08 * chFrac;
+    if (cam) cx = faceX - cam.dx * cwFrac;
+    if (e.reframe === "auto" && zoom > 1.02 && faceHNow !== null) {
+      // eyes around the upper third, with room above the head and below the chin
+      const fy = scene.faceY(tSrc);
+      cy = fy + 0.08 * chFrac;
+      const top = fy - faceHNow / 2 - 0.12 * chFrac + chFrac / 2;
+      const bottom = fy + faceHNow / 2 + 0.06 * chFrac - chFrac / 2;
+      cy = Math.max(bottom, Math.min(top, cy));
     }
   }
 
@@ -443,6 +500,7 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
       // one framing, or two cross-fading inside the same scene
       const paint = (s: { mode: string; cx: number; cam?: CamBox }, current: boolean) => {
         if (s.mode === "fit") drawFit(ctx, scene, src, srcW, srcH, W, H, zoom);
+        else if (s.mode === "wide" && H > W) drawWide(ctx, scene, src, srcW, srcH, W, H, s.cx, zoom);
         else if (s.mode === "split" && s.cam && H > W) drawSplitCam(ctx, src, srcW, srcH, W, H, s.cam, s.cx);
         else drawSource(ctx, src, srcW, srcH, 0, 0, W, H, current ? cx : s.cx, zoom, cy);
       };
@@ -524,9 +582,12 @@ export function drawFrame(ctx: Ctx2D, W: number, H: number, src: CanvasImageSour
     if (fh !== null && src) {
       const fy = scene.faceY(tMid);
       // the framing actually on screen (smart framing may show the whole picture or a split)
-      const shown = fr?.mode === "fit" ? "blur" : fr?.mode === "split" ? "split" : e.layout;
+      const shown = fr?.mode === "fit" ? "blur" : fr?.mode === "split" ? "split" : fr?.mode === "wide" ? "wide" : e.layout;
       if (shown === "fill") face = faceBandFill(fy, fh, cy, chFrac);
-      else if (shown === "blur" && H > W) {
+      else if (shown === "wide" && H > W) {
+        const b = wideBand(W, H, srcW, srcH);
+        face = faceBandFit(fy, fh, b.dy / H, b.dh / H);
+      } else if (shown === "blur" && H > W) {
         const fit = Math.min(W / srcW, (H * 0.62) / srcH);
         const bandH = (srcH * fit) / H;
         face = faceBandFit(fy, fh, (1 - bandH) / 2 - 0.04, bandH);

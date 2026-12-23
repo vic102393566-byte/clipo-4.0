@@ -7,6 +7,13 @@ export type Range = { s: number; e: number };
 export type FaceSample = { t: number; x: number; y: number; w: number; h: number; score: number; n?: number; x0?: number; x1?: number };
 /** Detail + motion per column of the picture (16 columns, 0–255): where the content is when there is no face. */
 export type SaliencySample = { t: number; cols: number[] };
+/**
+ * Something worth keeping in the picture at time t (normalised, centre x/y): a face (also small ones, a webcam),
+ * a person or animal/character body, or a visual region (what stands out from the background and moves —
+ * animation, characters without a human face). score 0–1.
+ */
+export type SubjectBox = { x: number; y: number; w: number; h: number; kind: "face" | "person" | "region"; score: number };
+export type SubjectSample = { t: number; boxes: SubjectBox[] };
 
 export type Format = "9:16" | "16:9" | "1:1" | "4:5";
 export type ClipLength = "auto" | "short" | "medium" | "long" | "xl";
@@ -199,6 +206,8 @@ export type Project = {
   retakes: Range[]; // ranges of repeated takes (to remove)
   sceneCuts?: number[]; // cuts already present in the source (an edited video)
   saliency?: SaliencySample[]; // where the content is, for framing without faces
+  /** faces, bodies and visual regions per sample (projects made before it have only faces/saliency) */
+  subjects?: SubjectSample[];
   /** the picture's real content inside the frame (black bars, blurred fill and empty borders excluded), normalised */
   contentBox?: { x: number; y: number; w: number; h: number; kind: "bars" | "blur" } | null;
   clips: Clip[];
