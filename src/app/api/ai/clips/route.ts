@@ -2,6 +2,7 @@ import { publicError } from "@/lib/public-error";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { chatJSON, LLMError, textProvider } from "@/lib/llm";
+import { condense } from "@/lib/clip-review";
 import { trialGate } from "@/lib/plan-guard";
 import { getSession } from "@/lib/session";
 
@@ -66,7 +67,9 @@ Também:
 - hookType: o tipo de gancho predominante.
 - why: 2 motivos curtos (até 70 caracteres cada), em minúsculas, explicando a nota.
 - keep: false se o trecho não funciona sozinho de jeito nenhum.
+Trechos longos chegam com o início e o fim, separados por "[…]": avalie o trecho inteiro (o fim mostra se a ideia fecha) e não penalize a parte omitida.
 Use exatamente os ids recebidos.`;
+
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -82,7 +85,7 @@ export async function POST(req: Request) {
   // the on-screen hook goes on top of the captions: same language as what is heard
   const LANGS: Record<string, string> = { pt: "português do Brasil", en: "inglês", es: "espanhol", fr: "francês", de: "alemão", it: "italiano" };
   const lang = LANGS[String(body?.language ?? "pt")] ?? "o mesmo idioma da fala";
-  const candidates = (body?.candidates ?? []).slice(0, 30).map((c) => ({ ...c, text: c.text.slice(0, 900) }));
+  const candidates = (body?.candidates ?? []).slice(0, 30).map((c) => ({ ...c, text: condense(String(c.text ?? "")) }));
   if (!candidates.length) return NextResponse.json({ error: "Nenhum candidato" }, { status: 400 });
 
   // small batches keep each request under the free tier's tokens-per-minute cap
