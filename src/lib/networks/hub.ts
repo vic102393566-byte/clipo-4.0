@@ -29,6 +29,7 @@ import {
 } from "./store";
 import { DIRECT_PLATFORMS, isSandboxId, NetworkError, platformOfId, type DirectAccount, type DirectPlatform, type MediaSource, type PublishContext, type TargetResult, type Tokens } from "./types";
 import { contas } from "../plans";
+import { normalizeStatus, type PublishStatus } from "../publish-status";
 import type { TikTokCreator, TikTokPostOptions } from "../tiktok-post";
 import { creatorInfo as tiktokDirectCreator } from "./providers/tiktok";
 
@@ -496,6 +497,91 @@ export async function deletePost(uid: string, id: string) {
     throw new NetworkError("O vídeo já está no YouTube como agendado. Para cancelar, exclua-o ou deixe-o privado no YouTube Studio.", 409, "manual_cancel");
   if (sent.length) throw new NetworkError("Este post já foi enviado à rede. Para removê-lo, exclua-o no app da rede.", 409, "manual_cancel");
   await removePost(post);
+}
+
+// ---------------------------------------------------------------- agenda records
+
+/** Records the member removed from the Agenda that stay on the network (a partial post: one network published). */
+const HIDDEN = (uid: string) => `agenda-hidden:${uid}`;
+
+export async function hiddenAgendaIds(uid: string): Promise<Set<string>> {
+  return new Set((await db.list<{ id: string }>(HIDDEN(uid), 1000)).map((x) => x.id));
+}
+
+export type AgendaRemoval = "canceled" | "deleted" | "hidden";
+
+/**
+ * Removes one of the member's own Agenda records. Never deletes the video, the project or anything already
+ * on a network:
+ *  - scheduled and not sent yet → canceled (it will not be published);
+ *  - failed on every network → the record is deleted (nothing was published);
+ *  - partial (published somewhere, failed elsewhere) → hidden from the Agenda; the published post stays;
+ *  - published, processing, or already handed to a network (YouTube scheduled) → refused.
+ * Ids are looked up only among this member's records: someone else's id is "not found".
+ */
+export async function removeFromAgenda(uid: string, id: string): Promise<AgendaRemoval> {
+  if (id.startsWith("np_")) {
+    const post = await getPost(uid, id);
+    if (!post) throw new NetworkError("Post não encontrado", 404, "not_found");
+    const states = post.targets.map((t) => t.state);
+    const sent = post.targets.filter((t) => t.remoteId && t.state !== "failed");
+    if (!sent.length) {
+      // processing without a remote id is a send in flight: wait for its result
+      if (states.some((x) => x === "processing")) throw new NetworkError("O envio está em andamento. Aguarde o resultado para excluir.", 409, "in_progress");
+      await removePost(post);
+      return states.every((x) => x === "failed") ? "deleted" : "canceled";
+    }
+    if (sent.some((t) => t.platform === "youtube" && t.state === "scheduled"))
+      throw new NetworkError("O vídeo já está no YouTube como agendado. Para cancelar, exclua-o ou deixe-o privado no YouTube Studio.", 409, "manual_cancel");
+    if (states.some((x) => x === "failed") && !states.some((x) => x === "processing" || x === "queued")) return hide(uid, id);
+    throw new NetworkError("Este post já foi enviado à rede. Para removê-lo, exclua-o no app da rede.", 409, "manual_cancel");
+  }
+  // partner integration (Zernio): only this member's profile is listed
+  const p = env.zernioKey ? (await zernio.listPosts(uid, 100)).find((x) => x.id === id) : undefined;
+  if (!p) {
+    const known = await db.get(`posts:${uid}`, id);
+    if (!known) throw new NetworkError("Post não encontrado", 404, "not_found");
+    // a record Clipo kept but the network list no longer has: just forget it
+    return "deleted";
+  }
+  const states: PublishStatus[] = (p.platforms.length ? p.platforms : [{ status: p.status }]).map((x) => normalizeStatus(x.status || p.status, p.scheduledFor));
+  if (states.every((x) => x === "scheduled")) {
+    await zernio.deletePost(uid, id);
+    return "canceled";
+  }
+  if (states.some((x) => x === "processing")) throw new NetworkError("O envio está em andamento. Aguarde o resultado para excluir.", 409, "in_progress");
+  // failed (all or some): nothing is deleted at the partner, so a published network post can never be touched
+  if (states.some((x) => x === "failed")) return hide(uid, id);
+  throw new NetworkError("Este post já foi publicado. Para removê-lo, exclua-o no app da rede.", 409, "manual_cancel");
+}
+
+async function hide(uid: string, id: string): Promise<AgendaRemoval> {
+  await db.put(HIDDEN(uid), id, { id, at: new Date().toISOString() });
+  return "hidden";
+}
+
+/** The member's fully failed records dated before the cutoff (0 days = every failure), removed one by one. */
+export async function clearFailed(uid: string, olderThanDays: number) {
+  const cutoff = Date.now() - Math.max(0, olderThanDays) * 86_400_000;
+  const hidden = await hiddenAgendaIds(uid);
+  const { posts } = await listPostsDetailed(uid, 100);
+  const ids: string[] = [];
+  let kept = 0;
+  for (const p of posts) {
+    if (hidden.has(p.id)) continue;
+    const states = (p.platforms.length ? p.platforms : [{ status: p.status }]).map((x) => normalizeStatus(x.status || p.status, p.scheduledFor));
+    if (!states.length || !states.every((x) => x === "failed")) continue;
+    const at = Date.parse(p.scheduledFor ?? p.publishedAt ?? "");
+    if (olderThanDays > 0 && !(at < cutoff)) continue;
+    try {
+      await removeFromAgenda(uid, p.id);
+      await db.del(`posts:${uid}`, p.id);
+      ids.push(p.id);
+    } catch {
+      kept++;
+    }
+  }
+  return { removed: ids.length, kept, ids };
 }
 
 /**

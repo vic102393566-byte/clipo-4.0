@@ -72,6 +72,10 @@ export function AgendaView({ demo }: { demo: boolean }) {
   const [posts, setPosts] = useState<RemotePost[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Item | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // "7 days ago" fixed when the page opens (render stays pure)
+  const [openedAt] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     if (demo) return setPosts([]);
@@ -164,21 +168,53 @@ export function AgendaView({ demo }: { demo: boolean }) {
   // only posts still waiting count as scheduled (a canceled or failed one is not)
   const upcoming = items.filter((i) => i.at > new Date() && i.status === "scheduled").length;
 
-  async function cancel(item: Item) {
-    if (!item.post || !confirm("Cancelar este agendamento? O post não será publicado.")) return;
-    const r = await fetch(`/api/social/posts?id=${encodeURIComponent(item.post.id)}`, { method: "DELETE" }).catch(() => null);
-    if (!r?.ok) return toast({ title: "Não foi possível cancelar", tone: "error" });
-    const ref = item.post.clipo;
+  // the clip stops showing "scheduled"/"failed" once its Agenda record is gone (the video and project stay)
+  async function forgetOnClip(ref: RemotePost["clipo"] | undefined) {
     const project = projects?.find((p) => p.id === ref?.projectId);
-    if (project && ref?.clipId) {
-      // the freshest copy: the list above may be a few seconds old
-      const p = (await getProject(project.id)) ?? structuredClone(project);
-      const c = p.clips.find((x) => x.id === ref.clipId);
-      if (c) setPublication(c, null);
-      await saveProject(p);
-    }
+    if (!project || !ref?.clipId) return;
+    // the freshest copy: the list above may be a few seconds old
+    const p = (await getProject(project.id)) ?? structuredClone(project);
+    const c = p.clips.find((x) => x.id === ref.clipId);
+    if (c) setPublication(c, null);
+    await saveProject(p);
+  }
+
+  /** Cancel a scheduled post, delete a failed record, or hide a partial one — always after confirmation. */
+  async function remove(item: Item) {
+    if (!item.post || busy) return;
+    const ask =
+      item.status === "scheduled"
+        ? "Cancelar e excluir este agendamento? O post não será publicado. O vídeo e o projeto continuam salvos."
+        : item.status === "partial"
+          ? "Remover este registro da Agenda? O que já foi publicado continua nas redes. O vídeo e o projeto continuam salvos."
+          : "Excluir este registro de falha da Agenda? Nada é apagado das redes, e o vídeo e o projeto continuam salvos.";
+    if (!confirm(ask)) return;
+    setBusy(true);
+    const r = await fetch(`/api/social/posts?id=${encodeURIComponent(item.post.id)}`, { method: "DELETE" }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as { removed?: string; error?: string } | null;
+    setBusy(false);
+    if (!r?.ok) return toast({ title: item.status === "scheduled" ? "Não foi possível cancelar" : "Não foi possível excluir", body: j?.error, tone: "error" });
+    if (j?.removed !== "hidden") await forgetOnClip(item.post.clipo);
     setOpen(null);
-    toast({ title: "Agendamento cancelado", tone: "info" });
+    toast({ title: j?.removed === "canceled" ? "Agendamento cancelado e excluído" : j?.removed === "hidden" ? "Removido da Agenda" : "Registro excluído", tone: "info" });
+    void load();
+  }
+
+  const failedItems = items.filter((i) => i.status === "failed" && !i.demo);
+  const oldFailed = failedItems.filter((i) => +i.at < openedAt - 7 * 86_400_000).length;
+
+  async function clearFailures(days: number) {
+    const n = days ? oldFailed : failedItems.length;
+    if (busy || !n) return;
+    if (!confirm(`Excluir ${n} ${n === 1 ? "registro de falha" : "registros de falha"} da Agenda? Nada é apagado das redes, e os vídeos e projetos continuam salvos.`)) return;
+    setBusy(true);
+    const r = await fetch(`/api/social/posts?falhas=${days}`, { method: "DELETE" }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as { removed?: number; ids?: string[]; error?: string } | null;
+    setBusy(false);
+    if (!r?.ok) return toast({ title: "Não foi possível limpar as falhas", body: j?.error, tone: "error" });
+    for (const id of j?.ids ?? []) await forgetOnClip(items.find((i) => i.id === id)?.post?.clipo);
+    setClearing(false);
+    toast({ title: `${j?.removed ?? 0} ${j?.removed === 1 ? "registro excluído" : "registros excluídos"}`, tone: "info" });
     void load();
   }
 
@@ -191,6 +227,11 @@ export function AgendaView({ demo }: { demo: boolean }) {
           <p className="mt-2 text-ink-3">{demo ? "Exemplo de agenda (conta de demonstração)." : `${upcoming} ${upcoming === 1 ? "post agendado" : "posts agendados"} · publicados automaticamente na hora marcada.`}</p>
         </div>
         <div className="flex items-center gap-2">
+          {failedItems.length > 0 && (
+            <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={() => setClearing(true)} data-testid="agenda-clear-failed">
+              <Trash className="size-4" /> Limpar falhas
+            </button>
+          )}
           <button type="button" className="btn btn-soft btn-icon" aria-label="Mês anterior" onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}>
             <CaretLeft className="size-4" />
           </button>
@@ -307,10 +348,28 @@ export function AgendaView({ demo }: { demo: boolean }) {
               </Link>
             )}
             {!open.demo && open.status === "scheduled" && (
-              <button type="button" onClick={() => cancel(open)} className="btn btn-ghost btn-sm mt-4 text-danger">
-                <Trash className="size-4" /> Cancelar agendamento
+              <button type="button" disabled={busy} onClick={() => remove(open)} className="btn btn-ghost btn-sm mt-4 text-danger" data-testid="agenda-cancel">
+                <Trash className="size-4" /> Cancelar e excluir agendamento
               </button>
             )}
+            {!open.demo && (open.status === "failed" || open.status === "partial") && (
+              <button type="button" disabled={busy} onClick={() => remove(open)} className="btn btn-ghost btn-sm mt-4 ml-2 text-danger" data-testid="agenda-delete">
+                <Trash className="size-4" /> {open.status === "partial" ? "Remover da Agenda" : "Excluir"}
+              </button>
+            )}
+          </Sheet>
+        )}
+        {clearing && (
+          <Sheet title="Limpar falhas" subtitle="Registros de publicações que falharam" onClose={() => setClearing(false)}>
+            <p className="mt-3 text-sm text-ink-3">Remove só os registros da Agenda. Nada é apagado das redes, e os vídeos e projetos continuam salvos. Publicações parciais não entram na limpeza.</p>
+            <div className="mt-4 flex flex-col gap-2">
+              <button type="button" disabled={busy || !oldFailed} onClick={() => clearFailures(7)} className="btn btn-soft btn-sm justify-start" data-testid="agenda-clear-old">
+                Falhas com mais de 7 dias ({oldFailed})
+              </button>
+              <button type="button" disabled={busy || !failedItems.length} onClick={() => clearFailures(0)} className="btn btn-soft btn-sm justify-start text-danger" data-testid="agenda-clear-all">
+                Todas as falhas ({failedItems.length})
+              </button>
+            </div>
           </Sheet>
         )}
       </AnimatePresence>

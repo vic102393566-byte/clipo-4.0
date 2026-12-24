@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { aggregateStatus, friendlyError, normalizeStatus } from "@/lib/publish-status";
-import { deletePost, listPostsDetailed } from "@/lib/networks/hub";
+import { clearFailed, hiddenAgendaIds, listPostsDetailed, removeFromAgenda } from "@/lib/networks/hub";
 import { NetworkError } from "@/lib/networks/types";
 import { ZernioError, type ClipoPost, type SocialPost } from "@/lib/zernio";
 import { socialError, socialSession } from "../_shared";
@@ -30,6 +30,8 @@ export async function GET() {
   const g = await socialSession();
   if ("error" in g) return g.error;
   const local = await db.list<ClipoPost>(`posts:${g.session.uid}`, 300);
+  // records the member removed from the Agenda that stay on the network (partial posts)
+  const hidden = await hiddenAgendaIds(g.session.uid);
   const byId = new Map(local.map((p) => [p.id, p]));
   let remote: SocialPost[] = [];
   let warning: string | null = null;
@@ -42,7 +44,8 @@ export async function GET() {
     if (!local.length) return socialError(err);
     warning = "Não consegui confirmar o status com as redes agora. Os agendamentos abaixo são os registrados pelo Clipo.";
   }
-  const seen = new Set(remote.map((p) => p.id));
+  remote = remote.filter((p) => !hidden.has(p.id));
+  const seen = new Set([...remote.map((p) => p.id), ...hidden]);
   const posts = [
     ...remote.map((p) => {
       const rec = byId.get(p.id);
@@ -68,18 +71,37 @@ export async function GET() {
   return NextResponse.json({ posts: withState, warning });
 }
 
+/**
+ * Removes Agenda records of the signed-in member only (never the video, the project or a network post):
+ *  - ?id=<post>: cancels a scheduled post not sent yet, deletes a failed record, hides a partial one;
+ *  - ?falhas=<dias>: clears every fully failed record older than <dias> days (0 = all failures).
+ */
 export async function DELETE(req: Request) {
   const g = await socialSession();
   if ("error" in g) return g.error;
-  const id = new URL(req.url).searchParams.get("id");
-  if (!id) return NextResponse.json({ error: "Post ausente" }, { status: 400 });
-  try {
-    await deletePost(g.session.uid, id);
-  } catch (err) {
-    // a post Clipo recorded but the network no longer has: just forget it
-    const known = await db.get<ClipoPost>(`posts:${g.session.uid}`, id);
-    if (!((err instanceof ZernioError || err instanceof NetworkError) && err.status === 404 && known)) return socialError(err, g.session);
+  const q = new URL(req.url).searchParams;
+  const uid = g.session.uid;
+  if (q.has("falhas")) {
+    const days = Number(q.get("falhas"));
+    if (!Number.isFinite(days) || days < 0 || days > 3650) return NextResponse.json({ error: "Período inválido" }, { status: 400 });
+    try {
+      return NextResponse.json({ ok: true, ...(await clearFailed(uid, Math.floor(days))) });
+    } catch (err) {
+      return socialError(err, g.session);
+    }
   }
-  await db.del(`posts:${g.session.uid}`, id);
-  return NextResponse.json({ ok: true });
+  const id = q.get("id");
+  if (!id) return NextResponse.json({ error: "Post ausente" }, { status: 400 });
+  let removed;
+  try {
+    removed = await removeFromAgenda(uid, id);
+  } catch (err) {
+    // a scheduled post Clipo recorded but the network no longer has: just forget it
+    const known = await db.get<ClipoPost>(`posts:${uid}`, id);
+    if (!((err instanceof ZernioError || err instanceof NetworkError) && err.status === 404 && known)) return socialError(err, g.session);
+    removed = "deleted" as const;
+  }
+  // the Clipo record goes too, except for a partial post: its published part still counts in the reports
+  if (removed !== "hidden") await db.del(`posts:${uid}`, id);
+  return NextResponse.json({ ok: true, removed });
 }
